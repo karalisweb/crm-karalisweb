@@ -1,0 +1,165 @@
+import { describe, it, expect } from "vitest";
+import { chiaveInterazione, normalizzaUrl, percorsoDi, statoPersona, type InterazionePerStato, type PersonaPerStato } from "../stato";
+
+const OGGI = new Date("2026-11-26T10:00:00Z");
+const giorniFa = (n: number) => new Date(OGGI.getTime() - n * 86_400_000);
+const i = (tipo: string, giorni: number, esito: string | null = null): InterazionePerStato => ({ tipo, quando: giorniFa(giorni), esito });
+
+const LINKEDIN: PersonaPerStato = { linkedinUrl: "https://www.linkedin.com/in/mario", facebookUrl: null, instagramUrl: null, socialPrincipale: "linkedin", gradoLinkedin: 2 };
+const INSTAGRAM: PersonaPerStato = { linkedinUrl: null, facebookUrl: null, instagramUrl: "https://instagram.com/mario", socialPrincipale: "instagram", gradoLinkedin: null };
+
+describe("Stato della persona — percorso LinkedIn", () => {
+  it("appena trovato: da commentare", () => {
+    const s = statoPersona(LINKEDIN, [], OGGI);
+    expect(s.codice).toBe("DA_COMMENTARE");
+    expect(s.numero).toBe(1);
+    expect(s.daCommentare).toBe(true);
+    expect(s.silenzioDal).toBeNull();
+  });
+
+  it("un commento solo: ancora da commentare", () => {
+    expect(statoPersona(LINKEDIN, [i("COMMENTO", 3)], OGGI).codice).toBe("DA_COMMENTARE");
+  });
+
+  it("2 commenti, non collegato: pronto per il collegamento", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 5), i("COMMENTO", 2)], OGGI);
+    expect(s.codice).toBe("PRONTO_COLLEGAMENTO");
+    expect(s.numero).toBe(2);
+  });
+
+  it("chi è già collegato (grado 1) non compare MAI tra i pronti per il collegamento", () => {
+    const s = statoPersona({ ...LINKEDIN, gradoLinkedin: 1 }, [i("COMMENTO", 5), i("COMMENTO", 2)], OGGI);
+    expect(s.codice).toBe("PRONTO_INVITO");
+    expect(s.collegato).toBe(true);
+  });
+
+  it("richiesta mandata: collegamento in attesa, e si continua a commentare", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 5), i("COMMENTO", 3), i("COLLEGAMENTO_CHIESTO", 2)], OGGI);
+    expect(s.codice).toBe("COLLEGAMENTO_IN_ATTESA");
+    expect(s.daCommentare).toBe(true);
+  });
+
+  it("collegamento accettato: pronto per l'invito alla newsletter", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 5), i("COMMENTO", 3), i("COLLEGAMENTO_CHIESTO", 2), i("COLLEGAMENTO_ACCETTATO", 1)], OGGI);
+    expect(s.codice).toBe("PRONTO_INVITO");
+    expect(s.numero).toBe(4);
+  });
+
+  it("invito mandato e nessuna risposta: si aspetta e si continua a commentare", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_ACCETTATO", 5), i("INVITO_MANDATO", 4)], OGGI);
+    expect(s.codice).toBe("ATTESA_RISPOSTA");
+    expect(s.daCommentare).toBe(true);
+  });
+
+  it("2 risposte ai commenti: pronto per la richiesta di call (anche senza collegamento)", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 9), i("RISPOSTA_A_COMMENTO", 8), i("COMMENTO", 5), i("RISPOSTA_A_COMMENTO", 4)], OGGI);
+    expect(s.codice).toBe("PRONTO_CALL");
+    expect(s.numero).toBe(5);
+    expect(s.daCommentare).toBe(false);
+  });
+
+  it("una risposta sola ai commenti non basta", () => {
+    expect(statoPersona(LINKEDIN, [i("COMMENTO", 9), i("COMMENTO", 5), i("RISPOSTA_A_COMMENTO", 4)], OGGI).codice).toBe("PRONTO_COLLEGAMENTO");
+  });
+
+  it("si iscrive alla newsletter: conta come risposta all'invito", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_ACCETTATO", 5), i("INVITO_MANDATO", 4), i("ISCRIZIONE", 2)], OGGI);
+    expect(s.codice).toBe("PRONTO_CALL");
+  });
+
+  it("dalla richiesta di call alla call di vendita", () => {
+    const pronto = [i("COMMENTO", 20), i("RISPOSTA_A_COMMENTO", 19), i("COMMENTO", 15), i("RISPOSTA_A_COMMENTO", 14)];
+    expect(statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 10)], OGGI).codice).toBe("CALL_RICHIESTA");
+    expect(statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 10), i("CALL_PRENOTATA", 8)], OGGI).codice).toBe("CALL_FISSATA");
+    const s = statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 10), i("CALL_PRENOTATA", 8), i("CALL_FATTA", 2, "BISOGNO")], OGGI);
+    expect(s.codice).toBe("PRONTO_VENDITA");
+    expect(s.numero).toBe(8);
+  });
+});
+
+describe("Stato della persona — Facebook e Instagram", () => {
+  it("2 commenti: niente collegamento, subito l'invito al blog o a Substack", () => {
+    const s = statoPersona(INSTAGRAM, [i("COMMENTO", 5), i("COMMENTO", 2)], OGGI);
+    expect(s.percorso).toBe("instagram");
+    expect(s.codice).toBe("PRONTO_INVITO");
+  });
+
+  it("dopo la risposta all'invito: pronto per la call", () => {
+    expect(statoPersona(INSTAGRAM, [i("COMMENTO", 5), i("COMMENTO", 4), i("INVITO_MANDATO", 3), i("RISPOSTA_INVITO", 1)], OGGI).codice).toBe("PRONTO_CALL");
+  });
+});
+
+describe("Uscite", () => {
+  it("4 settimane dal primo commento senza nessun segno suo: esce per silenzio", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 30), i("COMMENTO", 20), i("COLLEGAMENTO_CHIESTO", 19)], OGGI);
+    expect(s.codice).toBe("USCITO");
+    expect(s.motivo).toBe("SILENZIO");
+  });
+
+  it("i commenti di Alessio non fermano l'orologio: contano solo i segni suoi", () => {
+    expect(statoPersona(LINKEDIN, [i("COMMENTO", 30), i("COMMENTO", 2)], OGGI).motivo).toBe("SILENZIO");
+  });
+
+  it("un segno suo fa ripartire le 4 settimane", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 40), i("COMMENTO", 35), i("COLLEGAMENTO_CHIESTO", 34), i("COLLEGAMENTO_ACCETTATO", 10)], OGGI);
+    expect(s.codice).toBe("PRONTO_INVITO");
+    expect(s.silenzioDal?.getTime()).toBe(giorniFa(10).getTime());
+  });
+
+  it("27 giorni: ancora dentro", () => {
+    expect(statoPersona(LINKEDIN, [i("COMMENTO", 27)], OGGI).codice).toBe("DA_COMMENTARE");
+  });
+
+  it("call richiesta e mai prenotata per 4 settimane: esce", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 60), i("RISPOSTA_A_COMMENTO", 45), i("RISPOSTA_A_COMMENTO", 40), i("RICHIESTA_CALL", 39)], OGGI);
+    expect(s.motivo).toBe("SILENZIO");
+  });
+
+  it("call fissata: niente uscita per silenzio", () => {
+    expect(statoPersona(LINKEDIN, [i("COMMENTO", 90), i("RISPOSTA_A_COMMENTO", 80), i("RISPOSTA_A_COMMENTO", 70), i("RICHIESTA_CALL", 69), i("CALL_PRENOTATA", 60)], OGGI).codice).toBe("CALL_FISSATA");
+  });
+
+  it("rifiuta la call", () => {
+    expect(statoPersona(LINKEDIN, [i("RICHIESTA_CALL", 3), i("RIFIUTO", 1)], OGGI)).toMatchObject({ codice: "USCITO", motivo: "RIFIUTO" });
+  });
+
+  it("call conoscitiva senza un bisogno", () => {
+    expect(statoPersona(LINKEDIN, [i("CALL_PRENOTATA", 5), i("CALL_FATTA", 1, "NESSUN_BISOGNO")], OGGI)).toMatchObject({ codice: "USCITO", motivo: "NESSUN_BISOGNO" });
+  });
+
+  it("uscita segnata a mano con il motivo; motivo sconosciuto = altro", () => {
+    expect(statoPersona(LINKEDIN, [i("USCITA", 1, "NON_FIRMA")], OGGI).motivo).toBe("NON_FIRMA");
+    expect(statoPersona(LINKEDIN, [i("USCITA", 1, "boh")], OGGI).motivo).toBe("ALTRO");
+  });
+
+  it("cliente vince su tutto", () => {
+    expect(statoPersona(LINKEDIN, [i("USCITA", 5, "NON_FIRMA"), i("CLIENTE", 1)], OGGI).codice).toBe("CLIENTE");
+  });
+
+  it("l'ordine in cui arrivano le interazioni non conta", () => {
+    const a = [i("COMMENTO", 5), i("COLLEGAMENTO_ACCETTATO", 1), i("COMMENTO", 3)];
+    expect(statoPersona(LINKEDIN, a, OGGI).codice).toBe(statoPersona(LINKEDIN, [...a].reverse(), OGGI).codice);
+  });
+});
+
+describe("Percorso, chiavi e link", () => {
+  it("social principale senza profilo: si usa quello che c'è", () => {
+    expect(percorsoDi({ ...INSTAGRAM, socialPrincipale: "linkedin" })).toBe("instagram");
+    expect(percorsoDi({ linkedinUrl: null, facebookUrl: "https://facebook.com/m", instagramUrl: null, socialPrincipale: null, gradoLinkedin: null })).toBe("facebook");
+  });
+
+  it("stesso post scritto in modi diversi: stessa chiave", () => {
+    const d = giorniFa(1);
+    expect(chiaveInterazione("p1", "COMMENTO", "https://www.linkedin.com/feed/update/urn:li:activity:1/?utm=x", d))
+      .toBe(chiaveInterazione("p1", "COMMENTO", "http://linkedin.com/feed/update/urn:li:activity:1", d));
+  });
+
+  it("senza post la chiave è per giorno", () => {
+    expect(chiaveInterazione("p1", "INVITO_MANDATO", null, new Date("2026-11-26T08:00:00Z"))).toBe("p1:INVITO_MANDATO:2026-11-26");
+  });
+
+  it("i codici dei post Instagram tengono maiuscole e minuscole", () => {
+    expect(normalizzaUrl("https://www.Instagram.com/p/CxAbC/")).toBe("instagram.com/p/CxAbC");
+    expect(normalizzaUrl("https://instagram.com/p/CxAbC")).not.toBe(normalizzaUrl("https://instagram.com/p/cxabc"));
+  });
+});

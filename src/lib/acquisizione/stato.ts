@@ -1,0 +1,171 @@
+/**
+ * Acquisizione fuori BNI (v3.138, brief di Alessio 2026-11-26) — la regola degli stati di una persona.
+ *
+ * Lo stato NON si scrive mai a mano: si calcola dalle interazioni. Questa è l'unica copia della regola: la usano la coda
+ * "Passi di oggi", il contatore, il connettore degli agenti. Funzione pura (niente DB): si prova con i test.
+ *
+ * Percorso LinkedIn:   2 commenti di Alessio → collegamento senza nota → invito alla newsletter "Mad Chef"
+ * Percorso FB / IG:    2 commenti di Alessio → invito al blog o a Substack
+ * Poi, per tutti:      2 risposte ai commenti, oppure risposta all'invito (l'iscrizione conta) → richiesta di call
+ * Finché non risponde si continua a commentare (lavagna: "Non risponde: continui a commentare").
+ * 4 settimane senza nessun segno suo → esce (silenzio). Vedi PROGETTO-ACQUISIZIONE-FUORI-BNI.md, cap. 4.
+ */
+
+export const TIPI = [
+  "SEGUITO", // Alessio ha messo "segui"
+  "COMMENTO", // Alessio ha commentato un suo post
+  "RISPOSTA_A_COMMENTO", // lui ha risposto a un commento di Alessio
+  "COLLEGAMENTO_CHIESTO",
+  "COLLEGAMENTO_ACCETTATO",
+  "INVITO_MANDATO", // newsletter (LinkedIn) o blog/Substack (FB/IG)
+  "ISCRIZIONE", // si è iscritto alla newsletter o al blog
+  "RISPOSTA_INVITO", // ha risposto al messaggio d'invito
+  "RICHIESTA_CALL", // Alessio gli ha mandato il link al calendario
+  "CALL_PRENOTATA", // trovata nel calendario
+  "CALL_FATTA", // esito: BISOGNO | NESSUN_BISOGNO
+  "RIFIUTO", // ha rifiutato la call
+  "USCITA", // uscita segnata a mano, esito = motivo
+  "CLIENTE", // ha firmato
+] as const;
+export type Tipo = (typeof TIPI)[number];
+
+export type Piattaforma = "linkedin" | "facebook" | "instagram";
+
+export const MOTIVI_USCITA = ["SILENZIO", "RIFIUTO", "NESSUN_BISOGNO", "NON_FIRMA", "ALTRO"] as const;
+export type MotivoUscita = (typeof MOTIVI_USCITA)[number];
+
+export const NOMI_MOTIVO: Record<MotivoUscita, string> = {
+  SILENZIO: "4 settimane di silenzio",
+  RIFIUTO: "ha rifiutato la call",
+  NESSUN_BISOGNO: "nessun bisogno: si cerca una collaborazione",
+  NON_FIRMA: "non firma: resta nei canali Karalisweb",
+  ALTRO: "altro motivo",
+};
+
+/** Gli stati, nell'ordine del brief. ATTESA_RISPOSTA è il 4 dopo l'invito: si continua a commentare. */
+export const STATI = [
+  { codice: "DA_COMMENTARE", numero: 1, nome: "Da commentare" },
+  { codice: "PRONTO_COLLEGAMENTO", numero: 2, nome: "Pronto per il collegamento" },
+  { codice: "COLLEGAMENTO_IN_ATTESA", numero: 3, nome: "Collegamento in attesa" },
+  { codice: "PRONTO_INVITO", numero: 4, nome: "Pronto per l'invito" },
+  { codice: "ATTESA_RISPOSTA", numero: 4, nome: "Invito mandato: si aspetta una risposta" },
+  { codice: "PRONTO_CALL", numero: 5, nome: "Pronto per la richiesta di call" },
+  { codice: "CALL_RICHIESTA", numero: 6, nome: "Call richiesta" },
+  { codice: "CALL_FISSATA", numero: 7, nome: "Call fissata" },
+  { codice: "PRONTO_VENDITA", numero: 8, nome: "Pronto per la call di vendita" },
+  { codice: "USCITO", numero: 9, nome: "Uscito" },
+  { codice: "CLIENTE", numero: 9, nome: "Cliente" },
+] as const;
+export type Codice = (typeof STATI)[number]["codice"];
+
+export const GIORNI_SILENZIO = 28;
+export const COMMENTI_PRIMA_DEL_PASSO = 2;
+export const RISPOSTE_PER_LA_CALL = 2;
+
+/** I segni di vita suoi: fanno ripartire le 4 settimane. */
+const SEGNI_SUOI: Tipo[] = ["RISPOSTA_A_COMMENTO", "COLLEGAMENTO_ACCETTATO", "ISCRIZIONE", "RISPOSTA_INVITO", "CALL_PRENOTATA"];
+
+export interface PersonaPerStato {
+  linkedinUrl: string | null;
+  facebookUrl: string | null;
+  instagramUrl: string | null;
+  socialPrincipale: string | null;
+  gradoLinkedin: number | null;
+}
+
+export interface InterazionePerStato {
+  tipo: string;
+  quando: Date;
+  esito?: string | null;
+}
+
+export interface StatoCalcolato {
+  codice: Codice;
+  numero: number;
+  nome: string;
+  percorso: Piattaforma | null;
+  /** Solo per USCITO. */
+  motivo: MotivoUscita | null;
+  commenti: number;
+  risposte: number;
+  collegato: boolean;
+  /** Si propongono ancora commenti ai suoi post (non ha ancora risposto abbastanza). */
+  daCommentare: boolean;
+  /** Ultimo segno suo, o il primo commento di Alessio se non ha mai risposto: da qui contano le 4 settimane. */
+  silenzioDal: Date | null;
+}
+
+const PIATTAFORME: Piattaforma[] = ["linkedin", "facebook", "instagram"];
+
+/** Il social dove si lavora: quello principale se è noto e c'è il profilo, altrimenti LinkedIn, Instagram, Facebook. */
+export function percorsoDi(p: PersonaPerStato): Piattaforma | null {
+  const profilo: Record<Piattaforma, string | null> = { linkedin: p.linkedinUrl, facebook: p.facebookUrl, instagram: p.instagramUrl };
+  const scelto = PIATTAFORME.find((x) => x === p.socialPrincipale);
+  if (scelto && profilo[scelto]) return scelto;
+  if (p.linkedinUrl) return "linkedin";
+  if (p.instagramUrl) return "instagram";
+  if (p.facebookUrl) return "facebook";
+  return scelto ?? null;
+}
+
+const motivoValido = (m: string | null | undefined): MotivoUscita =>
+  (MOTIVI_USCITA as readonly string[]).includes(m ?? "") ? (m as MotivoUscita) : "ALTRO";
+
+export function statoPersona(persona: PersonaPerStato, interazioni: InterazionePerStato[], oggi: Date): StatoCalcolato {
+  const ordinate = [...interazioni].sort((a, b) => a.quando.getTime() - b.quando.getTime());
+  const conta = (t: Tipo) => ordinate.filter((i) => i.tipo === t).length;
+  const ultima = (t: Tipo) => [...ordinate].reverse().find((i) => i.tipo === t) ?? null;
+  const ha = (t: Tipo) => conta(t) > 0;
+
+  const percorso = percorsoDi(persona);
+  const commenti = conta("COMMENTO");
+  const risposte = conta("RISPOSTA_A_COMMENTO");
+  const collegato = persona.gradoLinkedin === 1 || ha("COLLEGAMENTO_ACCETTATO");
+  const rispostoAllInvito = ha("RISPOSTA_INVITO") || ha("ISCRIZIONE");
+
+  const segni = ordinate.filter((i) => SEGNI_SUOI.includes(i.tipo as Tipo));
+  const primoCommento = ordinate.find((i) => i.tipo === "COMMENTO") ?? null;
+  const silenzioDal = segni.length ? segni[segni.length - 1].quando : primoCommento?.quando ?? null;
+
+  const base = { percorso, commenti, risposte, collegato, silenzioDal };
+  const fai = (codice: Codice, extra: { motivo?: MotivoUscita | null; daCommentare?: boolean } = {}): StatoCalcolato => {
+    const s = STATI.find((x) => x.codice === codice)!;
+    return { ...base, codice, numero: s.numero, nome: s.nome, motivo: extra.motivo ?? null, daCommentare: extra.daCommentare ?? false };
+  };
+
+  // 1. Le fini, in ordine di peso: cliente, uscita a mano, rifiuto, call senza bisogno.
+  if (ha("CLIENTE")) return fai("CLIENTE");
+  const uscita = ultima("USCITA");
+  if (uscita) return fai("USCITO", { motivo: motivoValido(uscita.esito) });
+  if (ha("RIFIUTO")) return fai("USCITO", { motivo: "RIFIUTO" });
+  const call = ultima("CALL_FATTA");
+  if (call) return call.esito === "NESSUN_BISOGNO" ? fai("USCITO", { motivo: "NESSUN_BISOGNO" }) : fai("PRONTO_VENDITA");
+  if (ha("CALL_PRENOTATA")) return fai("CALL_FISSATA");
+
+  // 2. Prima della call: 4 settimane senza un segno suo → fuori.
+  if (silenzioDal && oggi.getTime() - silenzioDal.getTime() >= GIORNI_SILENZIO * 86_400_000) return fai("USCITO", { motivo: "SILENZIO" });
+
+  if (ha("RICHIESTA_CALL")) return fai("CALL_RICHIESTA");
+  if (risposte >= RISPOSTE_PER_LA_CALL || rispostoAllInvito) return fai("PRONTO_CALL");
+
+  // 3. Il riscaldamento: si commenta sempre, finché non risponde.
+  const commenta = { daCommentare: true };
+  if (commenti < COMMENTI_PRIMA_DEL_PASSO) return fai("DA_COMMENTARE", commenta);
+  if (percorso === "linkedin" && !collegato) return fai(ha("COLLEGAMENTO_CHIESTO") ? "COLLEGAMENTO_IN_ATTESA" : "PRONTO_COLLEGAMENTO", commenta);
+  if (!ha("INVITO_MANDATO")) return fai("PRONTO_INVITO", commenta);
+  return fai("ATTESA_RISPOSTA", commenta);
+}
+
+/** Chiave contro i doppioni: stessa persona, stesso tipo, stesso post (o stesso giorno se non c'è un post). */
+export function chiaveInterazione(personaId: string, tipo: Tipo, postUrl: string | null, quando: Date): string {
+  const dove = postUrl ? normalizzaUrl(postUrl) : quando.toISOString().slice(0, 10);
+  return `${personaId}:${tipo}:${dove}`;
+}
+
+/** Un link social senza parametri, senza "/" finale e senza "www.": per riconoscere la stessa persona o lo stesso post. */
+export function normalizzaUrl(url: string): string {
+  // Solo il dominio in minuscolo: i codici dei post Instagram distinguono maiuscole e minuscole.
+  const pulito = url.trim().replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/^https?:\/\//i, "").replace(/^(www\.|m\.|it\.)/i, "");
+  const barra = pulito.indexOf("/");
+  return barra < 0 ? pulito.toLowerCase() : pulito.slice(0, barra).toLowerCase() + pulito.slice(barra);
+}

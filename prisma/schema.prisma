@@ -1582,13 +1582,21 @@ model Persona {
   contattoInComune String?        @map("contatto_in_comune")
   chiaveId         String?        @map("chiave_id")
   chiave           ChiaveRicerca? @relation(fields: [chiaveId], references: [id], onDelete: SetNull)
-  fonte            String         @default("linkedin") // linkedin | rete_membro | sito
+  fonte            String         @default("linkedin") // linkedin | rete_membro | sito | upvizory | bni | altro
   note             String?        @db.Text
   createdAt        DateTime       @default(now()) @map("created_at")
   updatedAt        DateTime       @updatedAt @map("updated_at")
 
+  // Acquisizione fuori BNI (v3.138): gli altri profili, dove pubblica e se è già collegato ad Alessio.
+  facebookUrl      String?        @map("facebook_url")
+  instagramUrl     String?        @map("instagram_url")
+  socialPrincipale String?        @map("social_principale") // linkedin | facebook | instagram
+  gradoLinkedin    Int?           @map("grado_linkedin") // 1 = già collegato, 2, 3
+
   presentazioni BniPresentazione[]
   ritrovamenti  Ritrovamento[]
+  interazioni   Interazione[]
+  bozze         BozzaCommento[]
 
   @@index([leadId])
   @@index([bniMembroId])
@@ -1700,4 +1708,58 @@ model Lavorazione {
 
   @@index([fase])
   @@map("lavorazioni")
+}
+
+// ==========================================
+// ACQUISIZIONE FUORI BNI (v3.138) — vedi PROGETTO-ACQUISIZIONE-FUORI-BNI.md
+// ==========================================
+// Lo stato di una persona NON si salva: si calcola dalle sue interazioni (src/lib/acquisizione/stato.ts).
+
+/// Un fatto: un commento di Alessio, una risposta, un collegamento, un invito, una call, un'uscita.
+model Interazione {
+  id           String   @id @default(uuid())
+  personaId    String   @map("persona_id")
+  persona      Persona  @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  tipo         String // vedi TIPI in src/lib/acquisizione/stato.ts
+  piattaforma  String? // linkedin | facebook | instagram | calendario | altro
+  quando       DateTime @default(now())
+  postUrl      String?  @map("post_url")
+  testo        String?  @db.Text
+  esito        String? // motivo dell'uscita, esito della call
+  registrataDa String   @default("alessio") @map("registrata_da") // alessio | agente | calendario | import | crm
+  // Contro i doppioni: un agente che rilegge la stessa risposta non la conta due volte.
+  chiave       String   @unique
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([personaId, quando])
+  @@index([tipo, quando])
+  @@map("interazioni")
+}
+
+/// La bozza di un commento a un post, scritta dall'agente: la pubblica Alessio.
+model BozzaCommento {
+  id          String    @id @default(uuid())
+  personaId   String    @map("persona_id")
+  persona     Persona   @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  piattaforma String
+  postUrl     String    @map("post_url")
+  estratto    String?   @db.Text
+  testo       String    @db.Text
+  stato       String    @default("DA_PUBBLICARE") // DA_PUBBLICARE | PUBBLICATA | SCARTATA
+  createdAt   DateTime  @default(now()) @map("created_at")
+  decisaAt    DateTime? @map("decisa_at")
+
+  @@unique([personaId, postUrl])
+  @@index([stato, createdAt])
+  @@map("bozze_commento")
+}
+
+/// Testi fissi e limiti del flusso, modificabili da Impostazioni. Una riga sola.
+model AcquisizioneConfig {
+  id        String   @id @default("default")
+  testi     Json     @default("{}")
+  limiti    Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("acquisizione_config")
 }

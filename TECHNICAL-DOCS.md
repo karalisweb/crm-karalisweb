@@ -2189,3 +2189,23 @@ Voci di cassetta nuove: `VISITA_CAPITOLO` (approvare → capitolo `VISITA_PIANIF
 Pagine: `/bni`, `/bni/capitoli/[id]`, `/bni/membri`, `/bni/membri/[id]`, `/casi-studio`,
 `/casi-studio/[id]`, `/persone` (sezione di menu RICERCA). `/rete-bni` resta raggiungibile ma non è
 più nel menu; Opportunità è passata in VENDITA. La voce di menu attiva è la più specifica (`voceAttiva`).
+
+
+## Acquisizione fuori BNI (v3.138)
+
+Progetto: `PROGETTO-ACQUISIZIONE-FUORI-BNI.md`. Regola di fondo: sui social clicca solo Alessio (v3.137 ha spento le
+azioni automatiche, interruttore `AZIONI_SOCIAL_SPENTE` in `src/lib/agents/browser-regole.ts`).
+
+**Tabelle** (migrazione `prisma/migrations/20261126100000_acquisizione_fuori_bni/migration.sql`, additiva, a mano con psql):
+- `persone` + `facebook_url`, `instagram_url`, `social_principale` (linkedin|facebook|instagram), `grado_linkedin` (1 = collegato).
+- `interazioni`: un fatto per riga (`tipo` in `TIPI`), `chiave` unica contro i doppioni (`chiaveInterazione()`:
+  persona + tipo + post normalizzato, o + giorno se non c'è post), `registrata_da` alessio|agente|calendario|import|crm.
+- `bozze_commento`: bozza per post (unica per persona + post), stato DA_PUBBLICARE|PUBBLICATA|SCARTATA.
+- `acquisizione_config`: una riga (`default`), `testi` e `limiti` in JSON.
+
+**Regola degli stati**: `src/lib/acquisizione/stato.ts`, funzione pura `statoPersona(persona, interazioni, oggi)` con test
+in `__tests__/stato.test.ts`. Lo stato non si salva mai. Ordine: cliente → uscita a mano → rifiuto → call fatta (bisogno /
+nessun bisogno) → call prenotata → silenzio (28 giorni dall'ultimo segno suo, o dal primo commento; contano
+RISPOSTA_A_COMMENTO, COLLEGAMENTO_ACCETTATO, ISCRIZIONE, RISPOSTA_INVITO, CALL_PRENOTATA) → call richiesta → 2 risposte o
+risposta all'invito (l'iscrizione conta) → riscaldamento (2 commenti; LinkedIn: collegamento se grado ≠ 1; poi invito;
+poi ATTESA_RISPOSTA). `daCommentare` è vero finché non risponde.

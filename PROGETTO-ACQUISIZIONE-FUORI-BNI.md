@@ -2,7 +2,9 @@
 
 > Nasce dal brief di Alessio del 2026-11-26 ("Brief per Claude Code — CRM acquisizione fuori BNI") e dalla
 > [lavagna del processo](https://claude.ai/artifact/AqEKM1TAvii9KyCTWZZCh3) (letta il 2026-11-26: coincide col brief).
-> **Stato: proposta da confermare.** Niente si costruisce prima del sì di Alessio sulle decisioni in fondo.
+> **Stato (2026-11-26): decisioni D1-D7 approvate da Alessio** ("approvo tutto"). Fase 0 in produzione (v3.137.0).
+> D2: GetResponse, più avanti. D7: il file JSON lo esporta Claude in claude.ai con il messaggio in
+> `docs/acquisizione-export-prototipo.md` (Alessio lo incolla, non deve saperlo fare).
 
 **Obiettivo:** 10 richieste di call fuori BNI a settimana, con 20-30 minuti di lavoro di Alessio al giorno.
 **Regola di fondo:** Alessio fa solo i clic che i social vietano di automatizzare (commentare, seguire, collegarsi,
@@ -93,6 +95,7 @@ Una funzione pura `statoPersona(persona, interazioni, oggi)` con i suoi test. Ne
 | 2 | Pronto per il collegamento | LinkedIn, almeno 2 commenti, **non collegato** (grado 1 non ci entra mai) |
 | 3 | Collegamento in attesa | richiesta mandata, non ancora accettata |
 | 4 | Pronto per l'invito | LinkedIn: collegato → newsletter. Facebook/Instagram: 2 commenti → blog o Substack |
+| 4b | Invito mandato, si aspetta | invito mandato e nessuna risposta: si continua a commentare (aggiunto nel codice: v3.138) |
 | 5 | Pronto per la richiesta di call | 2 risposte ai commenti, oppure risposta all'invito (l'iscrizione conta come risposta) |
 | 6 | Call richiesta | messaggio con il link al calendario mandato |
 | 7 | Call fissata | prenotazione trovata nel calendario |
@@ -198,8 +201,8 @@ i testi fissi e i link, l'elenco dei collegati e degli iscritti.
 
 | Fase | Cosa | Stima |
 |---|---|---|
-| **0. Stop agli invii automatici** | Il server smette di commentare, collegare e scrivere da solo (lavori `scalda`, `collega`, `contatta_persona` spenti); i lavori di sola lettura per BNI restano | ½ giornata |
-| **1. Dati e regola degli stati** | campi su `persone`, `interazioni`, `bozze_commento`, testi fissi, `statoPersona` con test | 1½ giorni |
+| **0. Stop agli invii automatici** ✅ v3.137 | Il server smette di commentare, collegare e scrivere da solo (lavori `scalda`, `collega`, `contatta_persona` spenti); i lavori di sola lettura per BNI restano | ½ giornata |
+| **1. Dati e regola degli stati** ✅ v3.138 | campi su `persone`, `interazioni`, `bozze_commento`, testi fissi, `statoPersona` con test | 1½ giorni |
 | **2. Coda e contatore** | "Passi di oggi", contatore, rapporto del mattino, uscita dopo 4 settimane, call dal Calendar | 2 giorni |
 | **3. Connettore** | server MCP con accesso protetto, le 13 operazioni, limiti fatti rispettare dal CRM | 2-3 giorni |
 | **4. Regia e agenti** | sezione "Agenti esterni" in Squadra, istruzioni dei due agenti, routine Ricerca nel cloud, giri del Mac mini riscritti | 1½ giorni |
@@ -213,12 +216,12 @@ nascerebbe un secondo archivio. La Fase 0 invece va subito, perché oggi il CRM 
 
 ---
 
-## 11. Decisioni per Alessio
+## 11. Decisioni (approvate il 2026-11-26)
 
 | # | Decisione | Proposta |
 |---|---|---|
 | D1 | Spegnere subito gli invii automatici del server (commenti, collegamenti, messaggi). Cambia la scelta del 2026-11-01 ("deve funzionare anche se io non ci sono") | **Sì, subito** (il brief lo vuole non negoziabile) |
-| D2 | Il blog non ha l'iscrizione: con quale strumento (Sendy o GetResponse)? Senza, il percorso Facebook/Instagram si ferma allo stato 4 | da scegliere; intanto si parte con LinkedIn |
+| D2 | Il blog non ha l'iscrizione: con quale strumento (Sendy o GetResponse)? Senza, il percorso Facebook/Instagram si ferma allo stato 4 | **GetResponse, più avanti** (approvato); intanto si parte con LinkedIn |
 | D3 | Il CRM serve anche alle call BNI e ai lead Upvizory? | **Stesse persone, stessa tabella** (con la fonte); la coda "Passi di oggi" solo per questo flusso; BNI tiene le sue pagine |
 | D4 | Call prenotate: le legge il CRM da solo dal Calendar (c'è già, sola lettura) invece di un terzo agente | **Sì**: un pezzo in meno che si può rompere |
 | D5 | Il vecchio percorso per aziende e la home "Oggi" | **Si congelano** il giorno del passaggio; "Passi di oggi" diventa la home |

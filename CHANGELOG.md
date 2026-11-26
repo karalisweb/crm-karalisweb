@@ -14,6 +14,13 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.138.0] - 2026-11-26
+
+### Added
+- **Le fondamenta del nuovo flusso "acquisizione fuori BNI".** Il CRM ora può tenere, per ogni persona, i profili Facebook e Instagram oltre a LinkedIn, il social dove pubblica e se è già collegata a te. Ogni fatto (un tuo commento, una sua risposta, un collegamento, un invito, una call, un'uscita) diventa una riga nel suo storico, e i doppioni vengono rifiutati. Ci sono anche il posto per le bozze dei commenti e per i testi fissi (invito alla newsletter, richiesta di call).
+- **La regola degli stati.** Da quello storico il CRM calcola da solo a che punto è ogni persona: da commentare, pronta per il collegamento, collegamento in attesa, pronta per l'invito, in attesa di risposta, pronta per la richiesta di call, call richiesta, call fissata, pronta per la call di vendita, uscita (con il motivo) o cliente. Chi è già collegato non finisce mai tra i "pronti per il collegamento"; dopo 4 settimane senza un suo segno la persona esce da sola.
+- Per ora non si vede niente di nuovo nelle schermate: la coda "Passi di oggi" e il contatore arrivano il giorno del passaggio, insieme all'import dal prototipo.
+
 ## [3.137.0] - 2026-11-26
 
 ### Changed
