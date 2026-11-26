@@ -14,7 +14,7 @@ import { type AziendaPercorso, type CosaDiOggi, type DatiPercorso } from "@/comp
 // Le 3 cose di oggi (v3.64; dalla v3.67 tutte, senza tetto): ogni azienda con la sua cosa da fare.
 const COSE: { k: CosaDiOggi; titolo: string; spiega: string }[] = [
   { k: "contatta", titolo: "Da contattare", spiega: "Passo 4: scrivi a chi decide su WhatsApp o mail, con il caso studio." },
-  { k: "scalda", titolo: "Da scaldare", spiega: "Lo fa il CRM da solo: chiede il collegamento a chi decide e commenta i suoi post. Tu non devi fare niente." },
+  { k: "scalda", titolo: "Da scaldare", spiega: "In pausa: dal 26 novembre il CRM non commenta e non chiede collegamenti da solo. Arriva la coda «Passi di oggi»." },
   { k: "valida", titolo: "Da validare", spiega: "Basta un sì o un no." },
 ];
 
@@ -264,7 +264,7 @@ export default function HomePage() {
                     ))}
                   </div>
                 )) : p.aziende.some((a) => a.tocca !== "te" && cosaInAttesa(a) === k) ? null : (
-                  <div className="rounded-lg border p-3 text-sm text-muted-foreground">{k === "scalda" ? "Niente da fare per te: commenta il CRM." : finite ? "Fatte tutte. Le prossime le prepara il CRM." : "Per ora nessuna: le prepara il CRM."}</div>
+                  <div className="rounded-lg border p-3 text-sm text-muted-foreground">{k === "scalda" ? "In pausa: il CRM non commenta più da solo." : finite ? "Fatte tutte. Le prossime le prepara il CRM." : "Per ora nessuna: le prepara il CRM."}</div>
                 )}
               </Sezione>
             );

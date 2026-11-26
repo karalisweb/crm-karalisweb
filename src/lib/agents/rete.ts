@@ -15,6 +15,7 @@ import { chiediJSON, REGOLE_COMUNI, type Schema } from "./ai";
 import { budgetDisponibile } from "./costi";
 import { KIND_FASCICOLO_BASE } from "./turno";
 import { mezzanotteRoma, norm } from "./bni-regole";
+import { AZIONI_SOCIAL_SPENTE } from "./browser-regole";
 import { indirizzoSardo, linkedinPermette, mandaAScaldare, verificaCollegamento } from "./motore";
 import {
   canaleDallaNota, testoCambioCanale, type ContattoManuale,
@@ -449,6 +450,7 @@ async function archiviaSeNonRiuscito(voceId: string, leadId: string): Promise<bo
 }
 
 async function accodaContatti(oggi: Date): Promise<number> {
+  if (AZIONI_SOCIAL_SPENTE) return 0; // v3.137: i messaggi li manda solo Alessio
   await ridaiPossibilita();
   const voci = await db.approvalItem.findMany({
     where: { kind: { in: [KIND_RETE_DIRETTO, KIND_RETE_CONTATTO] }, status: "IN_ATTESA", leadId: { not: null } },
@@ -632,6 +634,7 @@ export const COLLEGAMENTI_AL_GIORNO = 10;
  * Fatto (o se non c'è nessun profilo) l'azienda passa ai commenti ai suoi post (passo 3).
  */
 async function accodaCollega(oggi: Date): Promise<number> {
+  if (AZIONI_SOCIAL_SPENTE) return 0; // v3.137: collegamenti e "segui" li fa solo Alessio
   const lav = await db.lavorazione.findMany({ where: { fase: "MAPPATA", strada: STRADA_COLLEGARE }, orderBy: { updatedAt: "asc" }, select: { id: true, leadId: true, decisore: true, lead: { select: { name: true } } }, take: 40 });
   const mezzanotte = mezzanotteRoma(oggi);
   let fatti = await db.agentRun.count({ where: { agent: "collega", queuedAt: { gte: mezzanotte } } });
@@ -1284,6 +1287,7 @@ export async function decisioneRete(voceId: string, decisione: "APPROVATO" | "SC
 const GIRI_SCALDA_AL_GIORNO = 3; // v3.82: tre giri (6:45, 14:45, 18:15)
 
 async function accodaScalda(oggi: Date): Promise<boolean> {
+  if (AZIONI_SOCIAL_SPENTE) return false; // v3.137: i commenti li pubblica solo Alessio
   const mezzanotte = mezzanotteRoma(oggi);
   if (await db.agentRun.findFirst({ where: { agent: "scalda", status: { in: ["IN_CODA", "IN_CORSO"] } }, select: { id: true } })) return false;
   if ((await db.agentRun.count({ where: { agent: "scalda", queuedAt: { gte: mezzanotte } } })) >= GIRI_SCALDA_AL_GIORNO) return false;

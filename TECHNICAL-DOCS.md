@@ -1507,6 +1507,11 @@ giorni → FALLITO), poi le approvate (`ceil(limit/4)`), poi la raccolta base.
 
 ### Agenti di browser
 
+> **v3.137 (2026-11-26): i lavori che agiscono a nome di Alessio (`scalda`, `collega`, `contatta_persona`) sono spenti.**
+> Interruttore unico `AZIONI_SOCIAL_SPENTE` in `src/lib/agents/browser-regole.ts`: `agentiPrendibili()` non li dà mai
+> all'agente e `accodaContatti`/`accodaCollega`/`accodaScalda` in `rete.ts` non li accodano. Restano i lavori di sola
+> lettura. Motivo e seguito: `PROGETTO-ACQUISIZIONE-FUORI-BNI.md`.
+
 Istruzioni operative in `agenti-browser/ISTRUZIONI.md`. **Dalla v3.134 girano sul VPS**, non più
 sull'app Claude del Mac (che si fermava per Mac spento, estensione scollegata, permessi Chrome senza risposta).
 

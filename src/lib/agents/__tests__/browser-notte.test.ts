@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { agentiPrendibili, AZIONI_BROWSER } from "../browser-regole";
+import { agentiPrendibili, AZIONI_BROWSER, AZIONI_SOCIAL_SPENTE } from "../browser-regole";
 
 /** Gli agenti di browser come sono nel registro (v3.133). */
 const TUTTI = [
@@ -8,11 +8,13 @@ const TUTTI = [
 ];
 
 describe("Agente di browser: giorno e notte (v3.134)", () => {
-  it("di giorno prende tutto, con i lavori BNI davanti", () => {
+  it("v3.137: anche di giorno non prende i lavori che commentano, collegano o scrivono (li clicca solo Alessio)", () => {
+    expect(AZIONI_SOCIAL_SPENTE).toBe(true);
     const { bni, altri } = agentiPrendibili(TUTTI, false);
-    expect([...bni, ...altri].sort()).toEqual([...TUTTI].sort());
+    for (const a of AZIONI_BROWSER) expect([...bni, ...altri]).not.toContain(a);
     expect(bni).toEqual(["cartografo_bni", "rete_membro", "linkedin_membri"]);
-    expect(altri).toContain("scalda");
+    expect(altri).toContain("decision_maker");
+    expect(bni.length + altri.length).toBe(TUTTI.length - AZIONI_BROWSER.length);
   });
 
   it("di notte non prende i lavori che commentano, collegano o scrivono", () => {

@@ -6,6 +6,9 @@ di Alessio: Social (6), Meta Ad Library (7), LinkedIn azienda (8), Decision make
 BNI (B1), Rete del membro (B5), Cercatore Meta (R2), Cercatore LinkedIn (R3). L'app li mette in coda
 (i lavori BNI per primi); tu li prendi, li fai, consegni il referto.
 
+> **Dalla v3.137 (2026-11-26) i lavori `collega`, `scalda` e `contatta_persona` sono spenti:** l'app non li dà più.
+> Non commentare, non collegarti, non seguire e non scrivere a nessuno: lo fa solo Alessio.
+
 ## 0. Prima di tutto
 
 1. Per parlare con il CRM usa **solo** il comando `~/.karalisweb/crm-agenti.sh`, scritto da solo

@@ -14,6 +14,11 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.137.0] - 2026-11-26
+
+### Changed
+- **Il CRM non agisce più sui social al posto tuo.** Commenti, richieste di collegamento, "segui" e messaggi su LinkedIn e Instagram li fai solo tu, come chiede il brief "CRM acquisizione fuori BNI". L'agente sul server non riceve più questi lavori e il CRM non li prepara più. Gli agenti che leggono (social, chi decide, mappa e rete BNI) continuano come prima. Nella home, "Da scaldare" ora dice che è in pausa: al suo posto arriva la coda "Passi di oggi" (progetto in `PROGETTO-ACQUISIZIONE-FUORI-BNI.md`).
+
 ## [3.136.0] - 2026-11-19
 
 ### Fixed
