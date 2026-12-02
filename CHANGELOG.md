@@ -14,6 +14,19 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.139.0] - 2026-12-02
+
+### Added
+- **Passi di oggi** (menu FUORI BNI): la coda di quello che devi cliccare oggi sui social per le persone fuori da BNI, prima chi è più vicino alla call: richieste di call, inviti, collegamenti, commenti, persone nuove da seguire. Ogni voce ha il link al profilo o al post, il testo da copiare e il tasto **Fatto**. Si ferma a 30 minuti al giorno: il resto passa a domani, con il conteggio.
+- **Il contatore della settimana**: richieste di call su 10, risposte, call fissate, call fatte. C'è in cima alla pagina e nella mail delle 6.
+- **Aspettano una sua risposta**: chi ha il collegamento in attesa, l'invito mandato, la call richiesta o fissata, con i tasti per segnare cosa è successo. La call fatta con un bisogno apre da sola la trattativa (origine "Fuori BNI").
+- Le call prenotate nel tuo calendario si segnano da sole per chi aveva la call richiesta (stesso nome).
+- In fondo alla pagina: **Aggiungi una persona** (finché non c'è l'agente Ricerca) e **Testi e limiti** (invito newsletter, invito blog, richiesta di call, link al calendario, minuti al giorno, obiettivo).
+- Esce da sola dopo 4 settimane senza un segno suo; ogni voce ha anche **Esci** con il motivo.
+
+### Note
+- Le persone del Motore 121 e i membri BNI non entrano nella coda. La home "Oggi" non cambia: diventerà questa pagina il giorno del passaggio dall'archivio «Commenti LinkedIn».
+
 ## [3.138.0] - 2026-11-26
 
 ### Added

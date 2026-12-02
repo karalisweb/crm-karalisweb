@@ -49,6 +49,7 @@ export const ORIGINI_DEFAULT: Origine[] = [
   { id: "sito", nome: "Dal sito" },
   { id: "passaparola", nome: "Passaparola" },
   { id: "squadra", nome: "Squadra (ricerca)" },
+  { id: "fuori_bni", nome: "Fuori BNI (social)" },
   { id: "opportunita", nome: "Opportunità" },
   { id: "cliente", nome: "Cliente esistente" },
 ];

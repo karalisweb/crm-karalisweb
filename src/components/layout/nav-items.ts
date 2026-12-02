@@ -12,6 +12,7 @@ import {
   Users,
   FileText,
   Footprints,
+  ListChecks,
 } from "lucide-react";
 
 // Badge types per colore
@@ -51,6 +52,13 @@ export const navSections: NavSection[] = [
       { href: "/bni", label: "Incontri BNI", icon: Handshake },
       { href: "/bni/membri", label: "Rubrica BNI", icon: Users },
       { href: "/casi-studio", label: "Casi studio", icon: FileText },
+    ],
+  },
+  {
+    // Acquisizione fuori BNI (v3.139): le persone sui social, fino alla call. PROGETTO-ACQUISIZIONE-FUORI-BNI.md
+    title: "FUORI BNI",
+    items: [
+      { href: "/passi", label: "Passi di oggi", icon: ListChecks },
     ],
   },
   {

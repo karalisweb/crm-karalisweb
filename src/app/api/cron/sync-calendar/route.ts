@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getRecentAppointments } from "@/lib/google-calendar";
 import { creaTrattativa } from "@/lib/vendita/trattative";
 import { sincronizzaIncontri } from "@/lib/ricerca/calendario";
+import { callDalCalendario } from "@/lib/acquisizione/server";
 
 /**
  * POST /api/cron/sync-calendar
@@ -34,11 +35,21 @@ export async function POST(request: NextRequest) {
   try {
     const appointments = await getRecentAppointments(24);
 
+    // Acquisizione fuori BNI (v3.139, D4): chi aveva la call richiesta e ha prenotato → CALL_PRENOTATA.
+    let fuoriBni: { registrate: string[] } | { errore: string };
+    try {
+      fuoriBni = await callDalCalendario(appointments);
+    } catch (err) {
+      fuoriBni = { errore: err instanceof Error ? err.message : String(err) };
+    }
+    console.log("[calendario fuori BNI]", JSON.stringify(fuoriBni));
+
     if (appointments.length === 0) {
       return NextResponse.json({
         synced: 0,
         message: "Nessun appuntamento trovato o Google Calendar non configurato",
         incontriBni,
+        fuoriBni,
       });
     }
 
@@ -161,6 +172,7 @@ export async function POST(request: NextRequest) {
       alreadySynced,
       unmatched,
       totalEvents: appointments.length,
+      fuoriBni,
     });
   } catch (error) {
     console.error("[CRON] Errore sync calendar:", error);

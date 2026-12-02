@@ -4,6 +4,8 @@ import { TrattativaStadio } from "@prisma/client";
 import { mezzanotteRoma } from "@/lib/agents/bni-regole";
 import { KIND_AVVISO_SETTORE, MESSAGGI_121_AL_GIORNO } from "@/lib/agents/avvisi-settore";
 import { promemoriaVendita } from "@/lib/vendita/config";
+import { contatoreSettimana } from "@/lib/acquisizione/server";
+import type { ContatoreSettimana } from "@/lib/acquisizione/coda";
 
 /**
  * Report del mattino (v3.92): tre blocchi, nell'ordine in cui servono ad Alessio.
@@ -45,6 +47,8 @@ export interface DatiReport {
   daSistemare: { presentazioniFerme: number; segnalazioni: number };
   cassettaTotale: number;
   url: string;
+  /** v3.139: il contatore della settimana dell'acquisizione fuori BNI (null se non si è potuto calcolare). */
+  fuoriBni?: ContatoreSettimana | null;
 }
 
 // Il punto delle migliaia anche sotto 10.000 (l'italiano di Intl lo toglie: "8000").
@@ -84,7 +88,16 @@ function righe(d: DatiReport) {
   if (d.daSistemare.presentazioniFerme) sistemare.push(`${d.daSistemare.presentazioniFerme} presentazioni chieste da più di 7 giorni senza risposta: richiamale`);
   if (d.daSistemare.segnalazioni) sistemare.push(`${d.daSistemare.segnalazioni} segnalazioni da dare ai membri BNI`);
 
-  return { oggi, ieri, soldi, sistemare };
+  const f = d.fuoriBni;
+  const fuoriBni = f
+    ? [
+        `Richieste di call: ${f.richiesteCall}/${f.obiettivo}`,
+        `Risposte: ${f.risposte} · call fissate: ${f.callFissate} · call fatte: ${f.callFatte}`,
+        ...(f.uscitiPerSilenzio ? [`${plur(f.uscitiPerSilenzio, "persona uscita", "persone uscite")} per 4 settimane di silenzio`] : []),
+      ]
+    : [];
+
+  return { oggi, ieri, soldi, sistemare, fuoriBni };
 }
 
 /**
@@ -97,6 +110,7 @@ export function componiReport(d: DatiReport): { oggetto: string; testo: string; 
 
   const blocchi: [string, string[]][] = [
     ["📅 IERI", r.ieri],
+    ...(r.fuoriBni.length ? ([["🎯 FUORI BNI, QUESTA SETTIMANA", r.fuoriBni]] as [string, string[]][]) : []),
     ["💰 SOLDI", r.soldi],
   ];
 
@@ -150,6 +164,10 @@ export async function raccogliDati(adesso = new Date()): Promise<DatiReport> {
       db.approvalItem.count({ where: { status: "IN_ATTESA" } }),
     ]);
   const vendita = await promemoriaVendita(adesso).catch(() => []);
+  const fuoriBni = await contatoreSettimana(adesso).catch((err) => {
+    console.error("[daily-report] contatore fuori BNI:", err);
+    return null;
+  });
 
   return {
     giorno: adesso.toLocaleDateString("it-IT", { timeZone: "Europe/Rome", weekday: "long", day: "numeric", month: "long" }),
@@ -173,6 +191,7 @@ export async function raccogliDati(adesso = new Date()): Promise<DatiReport> {
     },
     daSistemare: { presentazioniFerme: ferme, segnalazioni },
     cassettaTotale,
+    fuoriBni,
     url: (process.env.NEXTAUTH_URL || "https://crm.karalisdemo.it").replace(/\/$/, ""),
   };
 }

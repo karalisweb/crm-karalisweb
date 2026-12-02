@@ -1,0 +1,270 @@
+/**
+ * Acquisizione fuori BNI (v3.139) — la parte che parla con il DB. Le regole stanno in stato.ts e coda.ts (pure).
+ * Le stesse funzioni le useranno il connettore degli agenti (Fase 3) e l'import del prototipo (Fase 5).
+ */
+
+import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { settimanaDi } from "@/lib/agents/bni-regole";
+import { creaTrattativa } from "@/lib/vendita/trattative";
+import type { CalendarAppointment } from "@/lib/google-calendar";
+import { chiaveInterazione, MOTIVI_USCITA, statoPersona, TIPI, type Tipo } from "./stato";
+import {
+  calcolaCoda,
+  chiHaPrenotato,
+  contaSettimana,
+  FONTI_DEL_FLUSSO,
+  normalizzaConfig,
+  type ContatoreSettimana,
+  type Coda,
+  type LimitiAcquisizione,
+  type PersonaDelFlusso,
+  type TestiAcquisizione,
+} from "./coda";
+
+export class ErroreAcquisizione extends Error {
+  constructor(public status: number, messaggio: string) {
+    super(messaggio);
+  }
+}
+
+// ─── Configurazione ─────────────────────────────────────────────────────────
+
+export async function caricaConfig(): Promise<{ testi: TestiAcquisizione; limiti: LimitiAcquisizione }> {
+  const r = await db.acquisizioneConfig.findUnique({ where: { id: "default" } });
+  return normalizzaConfig(r?.testi, r?.limiti);
+}
+
+export async function salvaConfig(input: { testi?: unknown; limiti?: unknown }) {
+  const attuale = await caricaConfig();
+  const nuova = normalizzaConfig(input.testi ?? attuale.testi, input.limiti ?? attuale.limiti);
+  const data = { testi: nuova.testi as unknown as Prisma.InputJsonValue, limiti: nuova.limiti as unknown as Prisma.InputJsonValue };
+  await db.acquisizioneConfig.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
+  return nuova;
+}
+
+// ─── Le persone del flusso ──────────────────────────────────────────────────
+
+const WHERE_FLUSSO: Prisma.PersonaWhereInput = {
+  bniMembroId: null,
+  fonte: { not: "bni" },
+  OR: [{ fonte: { in: [...FONTI_DEL_FLUSSO] } }, { interazioni: { some: {} } }],
+};
+
+export async function caricaFlusso(): Promise<PersonaDelFlusso[]> {
+  const persone = await db.persona.findMany({
+    where: WHERE_FLUSSO,
+    select: {
+      id: true,
+      nome: true,
+      ruolo: true,
+      aziendaNome: true,
+      leadId: true,
+      linkedinUrl: true,
+      facebookUrl: true,
+      instagramUrl: true,
+      socialPrincipale: true,
+      gradoLinkedin: true,
+      interazioni: { select: { tipo: true, quando: true, esito: true }, orderBy: { quando: "asc" } },
+    },
+  });
+  return persone;
+}
+
+export interface OggiAcquisizione {
+  coda: Coda;
+  settimana: ContatoreSettimana;
+  testi: TestiAcquisizione;
+  limiti: LimitiAcquisizione;
+  persone: number;
+}
+
+export async function oggiAcquisizione(adesso = new Date()): Promise<OggiAcquisizione> {
+  const [persone, config] = await Promise.all([caricaFlusso(), caricaConfig()]);
+  const bozze = await db.bozzaCommento.findMany({
+    where: { stato: "DA_PUBBLICARE", personaId: { in: persone.map((p) => p.id) } },
+    select: { id: true, personaId: true, postUrl: true, estratto: true, testo: true, createdAt: true },
+  });
+  const coda = calcolaCoda(persone, bozze, config, adesso);
+  const silenzi = persone
+    .map((p) => statoPersona(p, p.interazioni, adesso))
+    .filter((s) => s.codice === "USCITO" && s.motivo === "SILENZIO")
+    .map((s) => s.silenzioDal);
+  const settimana = contaSettimana(persone.flatMap((p) => p.interazioni), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
+  return { coda, settimana, testi: config.testi, limiti: config.limiti, persone: persone.length };
+}
+
+/** Solo il contatore (per il rapporto del mattino). */
+export async function contatoreSettimana(adesso = new Date()): Promise<ContatoreSettimana> {
+  const o = await oggiAcquisizione(adesso);
+  return o.settimana;
+}
+
+// ─── Registrare un fatto ────────────────────────────────────────────────────
+
+export interface NuovaInterazione {
+  personaId: string;
+  tipo: string;
+  piattaforma?: string | null;
+  postUrl?: string | null;
+  testo?: string | null;
+  esito?: string | null;
+  quando?: Date;
+  registrataDa?: "alessio" | "agente" | "calendario" | "import" | "crm";
+  /** Il commento pubblicato partendo da una bozza: la bozza passa a PUBBLICATA. */
+  bozzaId?: string | null;
+}
+
+const ESITI_CALL = ["BISOGNO", "NESSUN_BISOGNO"];
+
+/**
+ * Registra un'interazione. Se c'è già (stessa chiave: persona + tipo + post, o + giorno) non la duplica.
+ * Effetti: la bozza usata diventa PUBBLICATA; una call conoscitiva con un bisogno apre la Trattativa.
+ */
+export async function registraInterazione(n: NuovaInterazione, userId?: string): Promise<{ id: string; nuova: boolean; trattativaId: string | null }> {
+  if (!(TIPI as readonly string[]).includes(n.tipo)) throw new ErroreAcquisizione(400, `Tipo sconosciuto: ${n.tipo}`);
+  const tipo = n.tipo as Tipo;
+  if (tipo === "CALL_FATTA" && !ESITI_CALL.includes(n.esito ?? "")) throw new ErroreAcquisizione(400, "Com'è andata la call? Serve BISOGNO o NESSUN_BISOGNO");
+  if (tipo === "USCITA" && !(MOTIVI_USCITA as readonly string[]).includes(n.esito ?? "")) throw new ErroreAcquisizione(400, "Serve il motivo dell'uscita");
+
+  const persona = await db.persona.findUnique({
+    where: { id: n.personaId },
+    select: { id: true, nome: true, aziendaNome: true, leadId: true, socialPrincipale: true, linkedinUrl: true, instagramUrl: true, facebookUrl: true },
+  });
+  if (!persona) throw new ErroreAcquisizione(404, "Persona non trovata");
+
+  const bozza = n.bozzaId ? await db.bozzaCommento.findUnique({ where: { id: n.bozzaId } }) : null;
+  if (n.bozzaId && (!bozza || bozza.personaId !== persona.id)) throw new ErroreAcquisizione(404, "Bozza non trovata");
+
+  const quando = n.quando ?? new Date();
+  const postUrl = n.postUrl ?? bozza?.postUrl ?? null;
+  const piattaforma = n.piattaforma ?? bozza?.piattaforma ?? persona.socialPrincipale ?? (persona.linkedinUrl ? "linkedin" : persona.instagramUrl ? "instagram" : persona.facebookUrl ? "facebook" : null);
+  const chiave = chiaveInterazione(persona.id, tipo, postUrl, quando);
+
+  const esistente = await db.interazione.findUnique({ where: { chiave }, select: { id: true } });
+  const riga =
+    esistente ??
+    (await db.interazione.create({
+      data: {
+        personaId: persona.id,
+        tipo,
+        piattaforma,
+        quando,
+        postUrl,
+        testo: n.testo?.trim() || (tipo === "COMMENTO" ? bozza?.testo : null) || null,
+        esito: n.esito ?? null,
+        registrataDa: n.registrataDa ?? "alessio",
+        chiave,
+      },
+      select: { id: true },
+    }));
+
+  if (bozza && tipo === "COMMENTO" && bozza.stato === "DA_PUBBLICARE") {
+    await db.bozzaCommento.update({ where: { id: bozza.id }, data: { stato: "PUBBLICATA", decisaAt: new Date() } });
+  }
+
+  let trattativaId: string | null = null;
+  if (!esistente && tipo === "CALL_FATTA" && n.esito === "BISOGNO") {
+    const t = await creaTrattativa(
+      {
+        nome: persona.aziendaNome || persona.nome,
+        origine: "fuori_bni",
+        leadId: persona.leadId ?? undefined,
+        referente: persona.nome,
+        nota: `Call conoscitiva fatta (fuori BNI): ha un bisogno.${n.testo?.trim() ? ` ${n.testo.trim()}` : ""} Prossimo passo: la call di vendita.`,
+      },
+      userId,
+    );
+    trattativaId = t.id;
+  }
+
+  return { id: riga.id, nuova: !esistente, trattativaId };
+}
+
+export async function scartaBozza(bozzaId: string): Promise<void> {
+  const b = await db.bozzaCommento.findUnique({ where: { id: bozzaId }, select: { stato: true } });
+  if (!b) throw new ErroreAcquisizione(404, "Bozza non trovata");
+  if (b.stato === "DA_PUBBLICARE") await db.bozzaCommento.update({ where: { id: bozzaId }, data: { stato: "SCARTATA", decisaAt: new Date() } });
+}
+
+// ─── Aggiungere una persona a mano ──────────────────────────────────────────
+
+export interface NuovaPersona {
+  nome: string;
+  ruolo?: string | null;
+  aziendaNome?: string | null;
+  linkedinUrl?: string | null;
+  facebookUrl?: string | null;
+  instagramUrl?: string | null;
+  socialPrincipale?: string | null;
+  gradoLinkedin?: number | null;
+  fonte?: string;
+}
+
+const pulisci = (s: string | null | undefined) => (s?.trim() ? s.trim() : null);
+const SOCIAL = ["linkedin", "facebook", "instagram"];
+
+/** Una persona nuova nel flusso. Se il profilo LinkedIn c'è già, si riusa quella persona (e la si porta nel flusso). */
+export async function aggiungiPersona(n: NuovaPersona): Promise<{ id: string; nuova: boolean }> {
+  const nome = pulisci(n.nome);
+  if (!nome) throw new ErroreAcquisizione(400, "Serve il nome");
+  const linkedinUrl = pulisci(n.linkedinUrl)?.replace(/[?#].*$/, "").replace(/\/+$/, "") ?? null;
+  const facebookUrl = pulisci(n.facebookUrl);
+  const instagramUrl = pulisci(n.instagramUrl);
+  if (!linkedinUrl && !facebookUrl && !instagramUrl) throw new ErroreAcquisizione(400, "Serve almeno un profilo social");
+  const socialPrincipale = SOCIAL.includes(n.socialPrincipale ?? "") ? n.socialPrincipale! : linkedinUrl ? "linkedin" : instagramUrl ? "instagram" : "facebook";
+  const grado = n.gradoLinkedin === 1 || n.gradoLinkedin === 2 || n.gradoLinkedin === 3 ? n.gradoLinkedin : null;
+  const fonte = (FONTI_DEL_FLUSSO as readonly string[]).includes(n.fonte ?? "") ? n.fonte! : "altro";
+
+  if (linkedinUrl) {
+    const gia = await db.persona.findFirst({ where: { OR: [linkedinUrl, `${linkedinUrl}/`].map((u) => ({ linkedinUrl: { equals: u, mode: "insensitive" as const } })) }, select: { id: true, bniMembroId: true, fonte: true } });
+    if (gia) {
+      if (gia.bniMembroId || gia.fonte === "bni") throw new ErroreAcquisizione(409, "È un membro BNI: lo segui dalle pagine BNI");
+      await db.persona.update({
+        where: { id: gia.id },
+        data: {
+          fonte: (FONTI_DEL_FLUSSO as readonly string[]).includes(gia.fonte) ? undefined : fonte,
+          facebookUrl: facebookUrl ?? undefined,
+          instagramUrl: instagramUrl ?? undefined,
+          socialPrincipale,
+          gradoLinkedin: grado ?? undefined,
+        },
+      });
+      return { id: gia.id, nuova: false };
+    }
+  }
+
+  const p = await db.persona.create({
+    data: { nome, ruolo: pulisci(n.ruolo), aziendaNome: pulisci(n.aziendaNome), linkedinUrl, facebookUrl, instagramUrl, socialPrincipale, gradoLinkedin: grado, fonte },
+    select: { id: true },
+  });
+  return { id: p.id, nuova: true };
+}
+
+// ─── Le call prenotate dal calendario ───────────────────────────────────────
+
+/**
+ * Per ogni prenotazione nel calendario cerca chi aveva la call richiesta e registra CALL_PRENOTATA (D4).
+ * Una prenotazione si registra una volta sola (la chiave contiene l'id dell'evento).
+ */
+export async function callDalCalendario(appuntamenti: CalendarAppointment[], adesso = new Date()): Promise<{ registrate: string[] }> {
+  if (!appuntamenti.length) return { registrate: [] };
+  const persone = await caricaFlusso();
+  const candidati = persone.filter((p) => statoPersona(p, p.interazioni, adesso).codice === "CALL_RICHIESTA").map((p) => ({ id: p.id, nome: p.nome }));
+  const registrate: string[] = [];
+  for (const a of appuntamenti) {
+    const id = chiHaPrenotato(a, candidati);
+    if (!id) continue;
+    const r = await registraInterazione({
+      personaId: id,
+      tipo: "CALL_PRENOTATA",
+      piattaforma: "calendario",
+      postUrl: `gcal:${a.eventId}`,
+      testo: `Call il ${a.startTime.toLocaleString("it-IT", { timeZone: "Europe/Rome", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}`,
+      quando: a.createdAt,
+      registrataDa: "calendario",
+    });
+    if (r.nuova) registrate.push(candidati.find((c) => c.id === id)!.nome);
+  }
+  return { registrate };
+}

@@ -28,3 +28,15 @@ describe("report del mattino (v3.98: solo ieri)", () => {
     expect(componiReport(base).html).toContain("apri Oggi");
   });
 });
+
+describe("report del mattino — fuori BNI (v3.139)", () => {
+  it("mostra il contatore della settimana quando c'è", () => {
+    const r = componiReport({ ...base, fuoriBni: { richiesteCall: 3, obiettivo: 10, risposte: 5, callFissate: 1, callFatte: 0, uscitiPerSilenzio: 2 } });
+    expect(r.testo).toContain("FUORI BNI, QUESTA SETTIMANA");
+    expect(r.testo).toContain("Richieste di call: 3/10");
+    expect(r.testo).toContain("2 persone uscite per 4 settimane di silenzio");
+  });
+  it("senza contatore il blocco non c'è", () => {
+    expect(componiReport(base).testo).not.toContain("FUORI BNI");
+  });
+});

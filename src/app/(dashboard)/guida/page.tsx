@@ -16,6 +16,7 @@ import {
   CalendarCheck,
   Handshake,
   Bot,
+  ListChecks,
 } from "lucide-react";
 
 function Section({
@@ -89,8 +90,22 @@ export default function GuidaPage() {
       </div>
 
       <div className="space-y-3">
+        {/* v3.139: acquisizione fuori BNI */}
+        <Section title="Fuori BNI: Passi di oggi" icon={ListChecks} defaultOpen={true}>
+          <p>
+            Fuori da BNI il CRM ti accompagna da una persona trovata fino alla call. <strong>Sui social clicchi solo tu</strong>
+            (commenti, segui, collegamenti, messaggi); il CRM conta, ricorda e ti dice cosa fare. La pagina è <strong>Passi di
+            oggi</strong>, nel menu FUORI BNI. Le persone BNI restano nelle loro pagine.
+          </p>
+          <Step n={1}><strong>Il percorso di ogni persona</strong>: la segui → 2 commenti ai suoi post → su LinkedIn chiedi il collegamento (senza nota) → invito alla newsletter Mad Chef (su Facebook e Instagram invito al blog) → quando risponde 2 volte ai commenti o all&apos;invito (anche solo iscrivendosi) → richiesta di call con il link al calendario → call conoscitiva. Finché non risponde, continui a commentare.</Step>
+          <Step n={2}><strong>La coda</strong>: prima le richieste di call (almeno 2 al giorno quando ci sono), poi inviti, collegamenti, commenti, persone nuove da seguire. Si ferma a 30 minuti al giorno: il resto passa a domani e vedi quanti sono. Per ogni voce: apri il profilo o il post, copia il testo, premi <strong>Fatto</strong>.</Step>
+          <Step n={3}><strong>Aspettano una sua risposta</strong>: quando accetta, si iscrive, risponde, prenota o fai la call, lo segni lì (poi lo farà l&apos;agente che legge i social). Le call prenotate dal calendario le trova il CRM da solo. Call fatta con un bisogno: si apre la trattativa. 4 settimane senza nessun segno suo: esce da solo. Ogni voce ha <strong>Esci</strong> con il motivo.</Step>
+          <Step n={4}><strong>Il contatore</strong> in alto: richieste di call della settimana su 10, risposte, call fissate, call fatte. Lo trovi anche nella mail delle 6.</Step>
+          <Tip>I testi fissi (invito newsletter, richiesta di call, link al calendario) e i minuti al giorno si cambiano in fondo alla pagina, in <strong>Testi e limiti</strong>. Le persone nuove, finché l&apos;agente Ricerca non è acceso, le aggiungi tu in <strong>Aggiungi una persona</strong>.</Tip>
+        </Section>
+
         {/* SEZIONE 0: Squadra di agenti (v3.44) */}
-        <Section title="Il motore 121 (come si lavora da ottobre 2026)" icon={Handshake} defaultOpen={true}>
+        <Section title="Il motore 121 (come si lavora da ottobre 2026)" icon={Handshake}>
           <p>
             Il 121 è il centro di tutto. I membri BNI sono <strong>partner, non clienti</strong>: al primo 121 non si
             vende, si dà (contatti da segnalare) e si chiede (presentazioni). Si vende solo ai contatti che i membri ti

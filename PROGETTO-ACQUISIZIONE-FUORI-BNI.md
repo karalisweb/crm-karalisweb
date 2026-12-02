@@ -203,7 +203,7 @@ i testi fissi e i link, l'elenco dei collegati e degli iscritti.
 |---|---|---|
 | **0. Stop agli invii automatici** ✅ v3.137 | Il server smette di commentare, collegare e scrivere da solo (lavori `scalda`, `collega`, `contatta_persona` spenti); i lavori di sola lettura per BNI restano | ½ giornata |
 | **1. Dati e regola degli stati** ✅ v3.138 | campi su `persone`, `interazioni`, `bozze_commento`, testi fissi, `statoPersona` con test | 1½ giorni |
-| **2. Coda e contatore** | "Passi di oggi", contatore, rapporto del mattino, uscita dopo 4 settimane, call dal Calendar | 2 giorni |
+| **2. Coda e contatore** ✅ v3.139 | "Passi di oggi" (`/passi`), contatore, rapporto del mattino, uscita dopo 4 settimane (calcolata), call dal Calendar; in più "Aggiungi una persona" e "Testi e limiti" | 2 giorni |
 | **3. Connettore** | server MCP con accesso protetto, le 13 operazioni, limiti fatti rispettare dal CRM | 2-3 giorni |
 | **4. Regia e agenti** | sezione "Agenti esterni" in Squadra, istruzioni dei due agenti, routine Ricerca nel cloud, giri del Mac mini riscritti | 1½ giorni |
 | **5. Import e passaggio** | script, prova sulla copia, giorno del passaggio | 1 giorno |
@@ -213,6 +213,9 @@ i testi fissi e i link, l'elenco dei collegati e degli iscritti.
 **Ordine.** Coda e contatore si costruiscono per primi, come chiede il brief, ma **vanno in produzione il giorno del
 passaggio insieme a connettore e import**: messi prima, la coda sarebbe vuota (i dati stanno ancora nel prototipo) o
 nascerebbe un secondo archivio. La Fase 0 invece va subito, perché oggi il CRM fa da solo quello che il brief vieta.
+**Cambio del 2026-12-02 (Alessio: "parti"):** la pagina `/passi` è in produzione da subito come voce di menu, ma la home
+"Oggi" resta quella di prima fino al giorno del passaggio (D5). È vuota finché non arrivano le persone (agente, import o
+"Aggiungi una persona"): attenzione a non tenere la stessa persona sia qui sia nel prototipo.
 
 ---
 

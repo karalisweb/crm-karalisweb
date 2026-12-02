@@ -2209,3 +2209,28 @@ nessun bisogno) → call prenotata → silenzio (28 giorni dall'ultimo segno suo
 RISPOSTA_A_COMMENTO, COLLEGAMENTO_ACCETTATO, ISCRIZIONE, RISPOSTA_INVITO, CALL_PRENOTATA) → call richiesta → 2 risposte o
 risposta all'invito (l'iscrizione conta) → riscaldamento (2 commenti; LinkedIn: collegamento se grado ≠ 1; poi invito;
 poi ATTESA_RISPOSTA). `daCommentare` è vero finché non risponde.
+
+### Fase 2: coda "Passi di oggi" e contatore (v3.139)
+
+- **Logica pura**: `src/lib/acquisizione/coda.ts` (test in `__tests__/coda.test.ts`). `calcolaCoda(persone, bozze, config, oggi)`
+  usa solo `statoPersona()`: CALL (PRONTO_CALL) → INVITO (PRONTO_INVITO) → COLLEGAMENTO (PRONTO_COLLEGAMENTO) → COMMENTO
+  (`daCommentare`, già seguito o già commentato; un commento al giorno per persona; la bozza DA_PUBBLICARE più vecchia,
+  altrimenti solo dopo `giorniTraCommenti`) → SEGUI (mai seguito né commentato). Dentro ogni gruppo prima chi è più vicino
+  alla call (stato, risposte, commenti). Tempo: `minutiAlGiorno` con i minuti per passo; le prime `richiesteCallMinime`
+  entrano comunque. `inAttesa`: COLLEGAMENTO_IN_ATTESA, ATTESA_RISPOSTA, CALL_RICHIESTA, CALL_FISSATA, PRONTO_VENDITA.
+  `contaSettimana()` (lunedì-lunedì, ora di Roma via `settimanaDi`): RICHIESTA_CALL, risposte (RISPOSTA_A_COMMENTO,
+  RISPOSTA_INVITO, ISCRIZIONE), CALL_PRENOTATA, CALL_FATTA, usciti per silenzio (calcolati, nessuna scrittura).
+  `chiHaPrenotato()`: tutte le parole del nome (≥2) nel nome/email/titolo dell'evento, una sola persona o nessuna.
+- **Chi è nel flusso** (`nelFlusso`, D3): `fonte` in `ricerca|upvizory|prototipo|altro` o almeno un'interazione; mai
+  `fonte = bni` o `bni_membro_id` valorizzato. Le persone del Motore 121 (`linkedin`, `rete_membro`, `sito`) restano fuori.
+- **Configurazione**: `acquisizione_config` (`testi`, `limiti` JSON) letta con `normalizzaConfig()` (default e limiti
+  numerici). `{link}` nella richiesta di call diventa `linkCalendario`.
+- **DB**: `src/lib/acquisizione/server.ts`: `oggiAcquisizione()`, `registraInterazione()` (chiave anti-doppione, bozza →
+  PUBBLICATA, CALL_FATTA BISOGNO → `creaTrattativa` origine `fuori_bni`), `scartaBozza()`, `aggiungiPersona()` (riusa la
+  persona con lo stesso LinkedIn; rifiuta i membri BNI), `callDalCalendario()` (chiamata da `/api/cron/sync-calendar`,
+  chiave `gcal:<eventId>`). Le userà anche il connettore (Fase 3).
+- **API** (sessione): `GET /api/acquisizione/oggi`, `POST /api/acquisizione/fatto` `{personaId, tipo, bozzaId?, postUrl?,
+  testo?, esito?}`, `POST /api/acquisizione/bozza` `{bozzaId}` (scarta), `GET|PUT /api/acquisizione/config`,
+  `POST /api/acquisizione/persona`. Errori `{passo, error, dettaglio?, ora}`; la pagina li mostra con "Copia errore".
+- **UI**: `/passi` (menu FUORI BNI). Rapporto del mattino: blocco "FUORI BNI, QUESTA SETTIMANA" (`DatiReport.fuoriBni`).
+
