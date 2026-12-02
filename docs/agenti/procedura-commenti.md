@@ -64,6 +64,21 @@ L'invito mandato NON vuol dire iscritto: l'iscrizione si registra SOLO quando la
 3. Per ogni nuovo iscritto presente nel CRM: registra_interazione ISCRIZIONE (anche senza invito). Poi proponi_messaggio tipo CALL: stile di Alessio, breve, ringrazia per l'iscrizione, propone 20 minuti, con {link} al posto del calendario.
 4. Nel riassunto: "Iscritti alla newsletter: N nuovi (nomi): pronti per la proposta di call".
 
+## Stato dei collegamenti (a ogni giro, senza aprire i profili uno per uno)
+- Richieste mandate: aprire https://www.linkedin.com/mynetwork/invitation-manager/sent/ , scorrere fino in fondo (scrollIntoView sull'ultimo profilo, ripetuto finché il numero non cresce più, in una chiamata sotto i 40 secondi) e leggere id del profilo e "Inviato X fa". Per ogni persona del CRM (cerca con lo slug) senza COLLEGAMENTO_CHIESTO: registra_interazione COLLEGAMENTO_CHIESTO con quando = oggi meno i giorni indicati (minuti/ore = oggi).
+- Collegamenti accettati: aprire https://www.linkedin.com/mynetwork/invite-connect/connections/ (i più recenti in alto), scorrere fino a collegamenti di almeno 14 giorni fa e leggere id del profilo e "Data collegamento". Per ogni persona del CRM senza COLLEGAMENTO_ACCETTATO: registra_interazione COLLEGAMENTO_ACCETTATO con quella data.
+- Solo per i casi dubbi (richiesta da più di 30 giorni e in nessuno dei due elenchi) aprire il profilo e guardare il grado, massimo 10 a giro.
+
+## Messaggi mandati da Alessio (solo ricerca, non si scrive a nessuno)
+Aprire https://www.linkedin.com/messaging/?searchTerm=<parole> e scorrere tutto l'elenco delle conversazioni trovate raccogliendo nome e data in una mappa mentre si scorre il contenitore a passi di 350 px (l'elenco carica e scarica le righe).
+- Inviti alla newsletter: parole "scrivo una newsletter". Per ogni persona del CRM (cerca per nome e cognome) senza INVITO_MANDATO: registra_interazione INVITO_MANDATO con la data della conversazione.
+- Proposte di call: parole "conoscerci meglio". Per ogni persona del CRM senza RICHIESTA_CALL: registra_interazione RICHIESTA_CALL con la data. Se nella conversazione fissano un giorno ma non c'è un evento in calendario, scriverlo nel riassunto (le call prenotate dal calendario le trova il CRM da solo).
+- Se una persona scrive che non le interessa: dirlo nel riassunto (l'uscita la segna Alessio).
+
+## Filtro sulle persone nuove
+Tenere solo chi pubblica almeno una volta a settimana (almeno 4 post o condivisioni negli ultimi 30 giorni, l'ultimo entro 7 giorni); i casi al limite si scrivono nelle note. Guardare il grado sul profilo: "1°" = aggiungi_persona con collegato true. Scartare colleghi del marketing, agenzie, consulenti, formatori, pagine aziendali senza una persona, post stranieri, post con centinaia di commenti, temi personali delicati, membri BNI.
+Bozze: niente link, niente "contattami", niente Karalisweb né Metodo SD.
+
 ## Riassunto di fine giro
 fine_giro con le righe sopra, più: profili letti, bozze lasciate, persone nuove, usciti. Errori completi, così come sono.
 
