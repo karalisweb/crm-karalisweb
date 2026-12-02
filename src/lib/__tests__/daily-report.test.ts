@@ -4,7 +4,7 @@ import { componiReport, type DatiReport } from "@/lib/daily-report";
 const base: DatiReport = {
   giorno: "martedì 3 novembre",
   oggi: { incontri: [{ nome: "Sergio Piras", ora: "10:20" }], call: [], vendita: [], messaggiDaMandare: 2, membriDaContattare: 5, daPreparare: 0, daRegistrare: 0, aziendeDaDecidere: 0 },
-  ieri: { approvateDaTe: 3, fatti121: 1, presentazioniChieste: 0, presentazioniOttenute: 0, commentiCrm: 4, messaggiCrm: 1, callFissate: 0 },
+  ieri: { approvateDaTe: 3, fatti121: 1, presentazioniChieste: 0, presentazioniOttenute: 0, passiFuoriBni: 12, callFissate: 0 },
   soldi: { trattativeAperte: 2, valoreAperte: 8000, clientiMese: 1, valoreMese: 4000 },
   daSistemare: { presentazioniFerme: 0, segnalazioni: 0 },
   cassettaTotale: 40,
@@ -19,8 +19,11 @@ describe("report del mattino (v3.98: solo ieri)", () => {
     expect(r.testo).not.toContain("OGGI");
     expect(r.testo).not.toContain("121 alle 10:20 con Sergio Piras");
     expect(r.testo).not.toContain("DA SISTEMARE");
-    expect(r.testo).not.toContain("Cassetta");
-    expect(r.testo).toContain("Il CRM da solo: 4 commenti pubblicati, 1 messaggio LinkedIn a chi decide");
+    expect(r.testo).not.toContain("40"); // il totale della Cassetta non c'è
+    expect(r.testo).toContain("121 fatti: 1");
+    expect(r.testo).toContain("Fuori BNI: 12 passi fatti sui social");
+    expect(r.testo).toContain("Hai approvato in Cassetta: 3 cose");
+    expect(r.testo).not.toContain("Il CRM da solo");
     expect(r.testo).toContain("8.000 € in ballo");
   });
 
@@ -38,5 +41,16 @@ describe("report del mattino — fuori BNI (v3.139)", () => {
   });
   it("senza contatore il blocco non c'è", () => {
     expect(componiReport(base).testo).not.toContain("FUORI BNI");
+  });
+});
+
+describe("report del mattino — solo righe che dicono qualcosa (v3.140)", () => {
+  it("presentazioni, call e decisioni a zero non compaiono; 121 e fuori BNI sempre", () => {
+    const r = componiReport({ ...base, ieri: { approvateDaTe: 0, fatti121: 0, presentazioniChieste: 0, presentazioniOttenute: 0, passiFuoriBni: 0, callFissate: 0 } });
+    expect(r.testo).toContain("121 fatti: 0");
+    expect(r.testo).toContain("Fuori BNI: 0 passi fatti sui social");
+    expect(r.testo).not.toContain("Presentazioni");
+    expect(r.testo).not.toContain("Cassetta");
+    expect(r.testo).not.toContain("Call fissate");
   });
 });

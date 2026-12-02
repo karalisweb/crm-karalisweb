@@ -20,6 +20,8 @@ import type { ContatoreSettimana } from "@/lib/acquisizione/coda";
 const CHIUSE: TrattativaStadio[] = [TrattativaStadio.INCARICO, TrattativaStadio.EXIT, TrattativaStadio.NURTURING];
 const SETTE_GIORNI = 7 * 24 * 3600_000;
 const KIND_MESSAGGI = ["RETE_DIRETTO", "RETE_CONTATTO", "RETE_PAGINA"];
+/** I passi che Alessio fa sui social nel flusso fuori BNI (i tasti "Fatto" di Passi di oggi). */
+const PASSI_DI_ALESSIO = ["SEGUITO", "COMMENTO", "COLLEGAMENTO_CHIESTO", "INVITO_MANDATO", "RICHIESTA_CALL"] as const;
 
 export interface DatiReport {
   giorno: string;
@@ -35,12 +37,13 @@ export interface DatiReport {
     aziendeDaDecidere: number;
   };
   ieri: {
+    /** Solo le decisioni di Alessio: quelle del CRM (decidedBy "crm…") non contano (v3.140). */
     approvateDaTe: number;
     fatti121: number;
     presentazioniChieste: number;
     presentazioniOttenute: number;
-    commentiCrm: number;
-    messaggiCrm: number;
+    /** v3.140: i passi fatti da Alessio sui social nel flusso fuori BNI (segui, commenti, collegamenti, inviti, richieste di call). */
+    passiFuoriBni: number;
     callFissate: number;
   };
   soldi: { trattativeAperte: number; valoreAperte: number; clientiMese: number; valoreMese: number };
@@ -71,12 +74,15 @@ function righe(d: DatiReport) {
   if (o.aziendeDaDecidere) oggi.push(`${plur(o.aziendeDaDecidere, "azienda", "aziende")} da decidere`);
 
   const i = d.ieri;
+  // v3.140 (Alessio: "16 cose approvate che vuol dire? Tutti gli altri sono a 0"): sempre i due motori (121 e fuori
+  // BNI), il resto solo se è successo qualcosa. Via "Il CRM da solo": dalla v3.137 non commenta né scrive più.
   const ieri = [
-    `Tu: ${plur(i.approvateDaTe, "cosa approvata", "cose approvate")} · 121 fatti: ${i.fatti121}`,
-    `Presentazioni: ${i.presentazioniChieste} chieste, ${i.presentazioniOttenute} ottenute`,
-    `Il CRM da solo: ${plur(i.commentiCrm, "commento pubblicato", "commenti pubblicati")}, ${plur(i.messaggiCrm, "messaggio LinkedIn", "messaggi LinkedIn")} a chi decide`,
+    `121 fatti: ${i.fatti121}`,
+    `Fuori BNI: ${plur(i.passiFuoriBni, "passo fatto", "passi fatti")} sui social`,
   ];
   if (i.callFissate) ieri.push(`Call fissate: ${i.callFissate}`);
+  if (i.presentazioniChieste || i.presentazioniOttenute) ieri.push(`Presentazioni BNI: ${i.presentazioniChieste} chieste, ${i.presentazioniOttenute} ottenute`);
+  if (i.approvateDaTe) ieri.push(`Hai approvato in Cassetta: ${plur(i.approvateDaTe, "cosa", "cose")}`);
 
   const s = d.soldi;
   const soldi = [
@@ -141,7 +147,7 @@ export async function raccogliDati(adesso = new Date()): Promise<DatiReport> {
   const giornoDelMese = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Rome", day: "numeric" }).format(adesso));
   const inizioMese = mezzanotteRoma(adesso, 1 - giornoDelMese);
 
-  const [incontri, call, messaggiDaMandare, membri, daPreparare, daRegistrare, aziendeDaDecidere, approvateDaTe, fatti121, chieste, ottenute, commentiCrm, messaggiCrm, callFissate, aperte, chiuseMese, ferme, segnalazioni, cassettaTotale] =
+  const [incontri, call, messaggiDaMandare, membri, daPreparare, daRegistrare, aziendeDaDecidere, approvateDaTe, fatti121, chieste, ottenute, passiFuoriBni, callFissate, aperte, chiuseMese, ferme, segnalazioni, cassettaTotale] =
     await Promise.all([
       db.bniMembro.findMany({ where: { next121At: { gte: oggi, lt: domani } }, orderBy: { next121At: "asc" }, select: { name: true, next121At: true } }),
       db.trattativa.findMany({ where: { stadio: "CALL_FISSATA", callAt: { gte: oggi, lt: domani } }, orderBy: { callAt: "asc" }, select: { nome: true, callAt: true } }),
@@ -150,12 +156,12 @@ export async function raccogliDati(adesso = new Date()): Promise<DatiReport> {
       db.approvalItem.count({ where: { status: "IN_ATTESA", kind: "PREPARAZIONE_121" } }),
       db.approvalItem.count({ where: { status: "IN_ATTESA", kind: "DOPO_121" } }),
       db.approvalItem.count({ where: { status: "IN_ATTESA", kind: "FASCICOLO_BASE" } }),
-      db.approvalItem.count({ where: { status: "APPROVATO", decidedAt: finestra, NOT: { decidedBy: "crm_auto" } } }),
+      // Le decisioni del CRM hanno decidedBy "crm", "crm_auto", "crm_scalda", "crm_bni"…: non sono di Alessio.
+      db.approvalItem.count({ where: { status: "APPROVATO", decidedAt: finestra, OR: [{ decidedBy: null }, { NOT: { decidedBy: { startsWith: "crm" } } }] } }),
       db.oneToOne.count({ where: { date: finestra } }),
       db.bniPresentazione.count({ where: { chiestaAt: finestra } }),
       db.bniPresentazione.count({ where: { presentatoAt: finestra } }),
-      db.approvalItem.count({ where: { decidedBy: "crm_auto", decidedAt: finestra, kind: "COMMENTO_LINKEDIN" } }),
-      db.approvalItem.count({ where: { decidedBy: "crm_auto", decidedAt: finestra, kind: { in: KIND_MESSAGGI } } }),
+      db.interazione.count({ where: { registrataDa: "alessio", quando: finestra, tipo: { in: [...PASSI_DI_ALESSIO] } } }),
       db.trattativa.count({ where: { createdAt: finestra, callAt: { not: null } } }),
       db.trattativa.aggregate({ where: { stadio: { notIn: CHIUSE } }, _count: { _all: true }, _sum: { valoreEuro: true } }),
       db.trattativa.aggregate({ where: { stadio: TrattativaStadio.INCARICO, chiusaAt: { gte: inizioMese } }, _count: { _all: true }, _sum: { valoreEuro: true } }),
@@ -182,7 +188,7 @@ export async function raccogliDati(adesso = new Date()): Promise<DatiReport> {
       daRegistrare,
       aziendeDaDecidere,
     },
-    ieri: { approvateDaTe, fatti121, presentazioniChieste: chieste, presentazioniOttenute: ottenute, commentiCrm, messaggiCrm, callFissate },
+    ieri: { approvateDaTe, fatti121, presentazioniChieste: chieste, presentazioniOttenute: ottenute, passiFuoriBni, callFissate },
     soldi: {
       trattativeAperte: aperte._count._all,
       valoreAperte: aperte._sum.valoreEuro ?? 0,

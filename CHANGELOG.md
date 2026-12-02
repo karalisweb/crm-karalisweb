@@ -14,6 +14,14 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.140.0] - 2026-12-02
+
+### Fixed
+- **Mail delle 6: "cose approvate" contava anche quelle del CRM.** Le 16 del 1° dicembre erano aziende che il CRM aveva mandato avanti da solo nel vecchio Percorso, non decisioni tue. Ora contano solo le tue.
+
+### Changed
+- **Mail delle 6 più corta e chiara.** Sempre i due motori: "121 fatti" e "Fuori BNI: passi fatti sui social" (i tuoi Fatto in Passi di oggi). Presentazioni, call fissate e approvazioni in Cassetta compaiono solo se ce ne sono. Tolta la riga "Il CRM da solo": dal 26 novembre non commenta e non scrive più.
+
 ## [3.139.0] - 2026-12-02
 
 ### Added

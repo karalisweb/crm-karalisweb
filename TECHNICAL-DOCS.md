@@ -2233,4 +2233,7 @@ poi ATTESA_RISPOSTA). `daCommentare` è vero finché non risponde.
   testo?, esito?}`, `POST /api/acquisizione/bozza` `{bozzaId}` (scarta), `GET|PUT /api/acquisizione/config`,
   `POST /api/acquisizione/persona`. Errori `{passo, error, dettaglio?, ora}`; la pagina li mostra con "Copia errore".
 - **UI**: `/passi` (menu FUORI BNI). Rapporto del mattino: blocco "FUORI BNI, QUESTA SETTIMANA" (`DatiReport.fuoriBni`).
+- **Rapporto del mattino (v3.140)**: `ieri.approvateDaTe` esclude ogni `decidedBy` che inizia con `crm` (crm, crm_auto,
+  crm_scalda, crm_bni, crm_concorrente); `ieri.passiFuoriBni` = interazioni di ieri `registrata_da = alessio` di tipo
+  SEGUITO, COMMENTO, COLLEGAMENTO_CHIESTO, INVITO_MANDATO, RICHIESTA_CALL. Righe a zero nascoste tranne 121 e fuori BNI.
 
