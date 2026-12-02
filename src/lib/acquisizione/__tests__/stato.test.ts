@@ -21,8 +21,14 @@ describe("Stato della persona — percorso LinkedIn", () => {
     expect(statoPersona(LINKEDIN, [i("COMMENTO", 3)], OGGI).codice).toBe("DA_COMMENTARE");
   });
 
-  it("2 commenti, non collegato: pronto per il collegamento", () => {
+  it("2 commenti senza risposta, non collegato: si continua a commentare (regola del 27/11)", () => {
     const s = statoPersona(LINKEDIN, [i("COMMENTO", 5), i("COMMENTO", 2)], OGGI);
+    expect(s.codice).toBe("DA_COMMENTARE");
+    expect(s.daCommentare).toBe(true);
+  });
+
+  it("2 commenti e una risposta, non collegato: pronto per il collegamento", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 5), i("RISPOSTA_A_COMMENTO", 4), i("COMMENTO", 2)], OGGI);
     expect(s.codice).toBe("PRONTO_COLLEGAMENTO");
     expect(s.numero).toBe(2);
   });

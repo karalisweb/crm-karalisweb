@@ -16,6 +16,16 @@ import { Loader2, ArrowLeft, Mail } from "lucide-react";
 
 type LoginStep = "credentials" | "2fa";
 
+/**
+ * v3.141: chi arriva da Claude (connettore) e non è dentro torna alla pagina del permesso dopo l'accesso.
+ * Solo /collega: il parametro non diventa un modo per mandare chiunque ovunque.
+ */
+function dopoLAccesso(): string {
+  if (typeof window === "undefined") return "/";
+  const r = new URLSearchParams(window.location.search).get("ritorno");
+  return r && r.startsWith("/collega?") && !r.includes("//") && !r.includes("\\") ? r : "/";
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [step, setStep] = useState<LoginStep>("credentials");
@@ -70,7 +80,7 @@ export default function LoginPage() {
         if (result?.error) {
           setError("Credenziali non valide");
         } else {
-          router.push("/");
+          router.push(dopoLAccesso());
           router.refresh();
         }
       }
@@ -104,7 +114,7 @@ export default function LoginPage() {
       if (result?.error) {
         setError("Codice non valido o scaduto. Riprova o richiedi un nuovo codice.");
       } else {
-        router.push("/");
+        router.push(dopoLAccesso());
         router.refresh();
       }
     } catch {

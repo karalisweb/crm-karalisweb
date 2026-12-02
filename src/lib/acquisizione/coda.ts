@@ -22,7 +22,10 @@ export interface TestiAcquisizione {
   invitoNewsletter: string;
   /** Invito al blog o a Substack (Facebook / Instagram). Vuoto finché non c'è l'iscrizione (D2). */
   invitoBlog: string;
-  /** Richiesta di call: `{link}` diventa il link al calendario (se manca, il link si aggiunge in fondo). */
+  /**
+   * Richiesta di call: `{link}` (o `{calendario}`) diventa il link al calendario (se manca, il link si aggiunge in fondo);
+   * `{nome}` e `{azienda}` diventano quelli della persona.
+   */
   richiestaCall: string;
   linkCalendario: string;
 }
@@ -91,8 +94,21 @@ export function testoRichiestaCall(t: TestiAcquisizione): string {
   const base = t.richiestaCall.trim();
   const link = t.linkCalendario.trim();
   if (!base) return link;
-  if (base.includes("{link}")) return base.split("{link}").join(link);
+  const segnaposto = ["{link}", "{calendario}"].find((s) => base.includes(s));
+  if (segnaposto) return ["{link}", "{calendario}"].reduce((t, s) => t.split(s).join(link), base);
   return link ? `${base}\n${link}` : base;
+}
+
+/** Nei messaggi scritti dall'agente `{link}` / `{calendario}` diventano il link al calendario (se c'è). */
+export function conIlLink(testo: string, link: string): string {
+  const l = link.trim();
+  return l ? ["{link}", "{calendario}"].reduce((t, s) => t.split(s).join(l), testo) : testo;
+}
+
+/** `{nome}` (solo il nome) e `{azienda}` nel testo diventano quelli della persona. */
+export function personalizza(testo: string, p: { nome: string; aziendaNome: string | null }): string {
+  const nome = p.nome.trim().split(/\s+/)[0] ?? "";
+  return testo.split("{nome}").join(nome).split("{azienda}").join(p.aziendaNome?.trim() || "la tua azienda");
 }
 
 // ─── Chi è nel flusso ───────────────────────────────────────────────────────
@@ -148,6 +164,8 @@ export interface PersonaDelFlusso {
 export interface BozzaPerCoda {
   id: string;
   personaId: string;
+  /** COMMENTO (su un post) | CALL | INVITO (messaggio scritto dall'agente per questa persona). */
+  tipo?: string;
   postUrl: string;
   estratto: string | null;
   testo: string;
@@ -223,7 +241,16 @@ export function calcolaCoda(
   const inAttesa: PersonaInAttesa[] = [];
   const perStato: Record<string, number> = {};
   const bozzePer = new Map<string, BozzaPerCoda[]>();
-  for (const b of bozze) bozzePer.set(b.personaId, [...(bozzePer.get(b.personaId) ?? []), b]);
+  const messaggi = new Map<string, BozzaPerCoda>(); // `${tipo}:${personaId}` → il messaggio più recente
+  for (const b of bozze) {
+    const tipo = b.tipo ?? "COMMENTO";
+    if (tipo === "COMMENTO") bozzePer.set(b.personaId, [...(bozzePer.get(b.personaId) ?? []), b]);
+    else {
+      const k = `${tipo}:${b.personaId}`;
+      const gia = messaggi.get(k);
+      if (!gia || gia.createdAt < b.createdAt) messaggi.set(k, b);
+    }
+  }
 
   for (const p of persone) {
     const stato = statoPersona(p, p.interazioni, oggi);
@@ -249,12 +276,15 @@ export function calcolaCoda(
     if (STATI_IN_ATTESA.includes(stato.codice)) inAttesa.push({ personaId: p.id, nome: p.nome, azienda: p.aziendaNome, piattaforma, link: profilo, stato });
 
     if (stato.codice === "PRONTO_CALL") {
-      const t = testoRichiestaCall(testi);
-      candidati.push(passo("CALL", { testo: t || null, testoMancante: !testi.richiestaCall.trim() || !testi.linkCalendario.trim() }));
+      // Il messaggio scritto dall'agente per lui, se c'è; altrimenti il testo fisso.
+      const m = messaggi.get(`CALL:${p.id}`);
+      const t = m ? personalizza(conIlLink(m.testo, testi.linkCalendario), p) : personalizza(testoRichiestaCall(testi), p);
+      candidati.push(passo("CALL", { testo: t || null, testoMancante: !m && (!testi.richiestaCall.trim() || !testi.linkCalendario.trim()), bozzaId: m?.id ?? null }));
     }
     if (stato.codice === "PRONTO_INVITO") {
-      const t = (piattaforma === "linkedin" ? testi.invitoNewsletter : testi.invitoBlog).trim();
-      candidati.push(passo("INVITO", { testo: t || null, testoMancante: !t }));
+      const m = messaggi.get(`INVITO:${p.id}`);
+      const t = m ? personalizza(m.testo, p) : (piattaforma === "linkedin" ? testi.invitoNewsletter : testi.invitoBlog).trim();
+      candidati.push(passo("INVITO", { testo: t || null, testoMancante: !t, bozzaId: m?.id ?? null }));
     }
     if (stato.codice === "PRONTO_COLLEGAMENTO") candidati.push(passo("COLLEGAMENTO", { link: p.linkedinUrl }));
 

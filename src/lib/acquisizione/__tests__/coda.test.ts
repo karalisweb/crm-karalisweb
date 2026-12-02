@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcolaCoda, chiHaPrenotato, contaSettimana, LIMITI_DEFAULT, nelFlusso, normalizzaConfig, testoRichiestaCall, TESTI_DEFAULT, type BozzaPerCoda, type PersonaDelFlusso } from "../coda";
+import { calcolaCoda, chiHaPrenotato, contaSettimana, LIMITI_DEFAULT, nelFlusso, normalizzaConfig, personalizza, conIlLink, testoRichiestaCall, TESTI_DEFAULT, type BozzaPerCoda, type PersonaDelFlusso } from "../coda";
 
 const OGGI = new Date("2026-12-02T09:00:00Z");
 const giorniFa = (n: number) => new Date(OGGI.getTime() - n * 86_400_000);
@@ -74,8 +74,13 @@ describe("La coda di oggi — un passo giusto per ogni stato", () => {
     expect(calcolaCoda([persona([i("SEGUITO", 5), i("COMMENTO", 2)])], [], CONFIG, OGGI).passi.map((p) => p.tipo)).toEqual(["COMMENTO"]);
   });
 
-  it("2 commenti, LinkedIn, non collegato: collegamento (e niente commento lo stesso giorno se l'ha appena fatto)", () => {
+  it("2 commenti senza risposta, LinkedIn: niente collegamento, si continua a commentare (regola del 27/11)", () => {
     const c = calcolaCoda([persona([i("SEGUITO", 9), i("COMMENTO", 6), i("COMMENTO", 3)])], [], CONFIG, OGGI);
+    expect(c.passi.map((p) => p.tipo)).toEqual(["COMMENTO"]);
+  });
+
+  it("2 commenti e una risposta, LinkedIn, non collegato: collegamento (e il commento)", () => {
+    const c = calcolaCoda([persona([i("SEGUITO", 9), i("COMMENTO", 6), i("RISPOSTA_A_COMMENTO", 5), i("COMMENTO", 3)])], [], CONFIG, OGGI);
     expect(c.passi.map((p) => p.tipo).sort()).toEqual(["COLLEGAMENTO", "COMMENTO"]);
   });
 
@@ -122,7 +127,7 @@ describe("La coda di oggi — ordine e tempo", () => {
       [
         persona(),
         persona([i("SEGUITO", 5)]),
-        persona([i("COMMENTO", 6), i("COMMENTO", 3)]),
+        persona([i("COMMENTO", 6), i("RISPOSTA_A_COMMENTO", 5), i("COMMENTO", 3)]),
         persona([i("COMMENTO", 6), i("COMMENTO", 3)], { gradoLinkedin: 1 }),
         persona([i("ISCRIZIONE", 1)]),
       ],
@@ -192,6 +197,29 @@ describe("Configurazione", () => {
     expect(testoRichiestaCall({ ...TESTI_DEFAULT, richiestaCall: "Ciao", linkCalendario: "https://c" })).toBe("Ciao\nhttps://c");
     expect(testoRichiestaCall({ ...TESTI_DEFAULT, linkCalendario: "https://c" })).toBe("https://c");
   });
+  it("{calendario} vale come {link}; {nome} e {azienda} sono quelli della persona (v3.141)", () => {
+    expect(testoRichiestaCall({ ...TESTI_DEFAULT, richiestaCall: "Scegli qui: {calendario}", linkCalendario: "https://c" })).toBe("Scegli qui: https://c");
+    expect(personalizza("Ciao {nome}, come va {azienda}?", { nome: "Mario Rossi", aziendaNome: "Rossi srl" })).toBe("Ciao Mario, come va Rossi srl?");
+  });
+});
+
+describe("Messaggi scritti dall'agente (v3.141)", () => {
+  const pronto = () => persona([i("COMMENTO", 9), i("RISPOSTA_A_COMMENTO", 8), i("COMMENTO", 5), i("RISPOSTA_A_COMMENTO", 4)], { nome: "Mario Rossi", aziendaNome: "Rossi srl" });
+  it("senza messaggio la richiesta di call usa il testo fisso, personalizzato", () => {
+    const p = pronto();
+    const c = calcolaCoda([p], [], { ...CONFIG, testi: { ...TESTI, richiestaCall: "Ciao {nome}! {link}" } }, OGGI);
+    expect(c.passi[0].testo).toBe("Ciao Mario! https://cal.example/alessio");
+    expect(c.passi[0].bozzaId).toBeNull();
+  });
+  it("con il messaggio dell'agente usa quello, e non diventa una bozza di commento", () => {
+    const p = pronto();
+    const msg: BozzaPerCoda = { id: "m1", personaId: p.id, tipo: "CALL", postUrl: "messaggio:CALL:2026-12-01", estratto: null, testo: "Ciao Mario, scritto per te", createdAt: giorniFa(1) };
+    const c = calcolaCoda([p], [msg], CONFIG, OGGI);
+    const call = c.passi.find((x) => x.tipo === "CALL")!;
+    expect(call.testo).toBe("Ciao Mario, scritto per te");
+    expect(call.bozzaId).toBe("m1");
+    expect(c.passi.some((x) => x.tipo === "COMMENTO" && x.bozzaId === "m1")).toBe(false);
+  });
 });
 
 describe("Call prenotate dal calendario", () => {
@@ -210,3 +238,11 @@ describe("Call prenotate dal calendario", () => {
     expect(chiHaPrenotato(ev("Mario Rossi"), [...candidati, { id: "d", nome: "Rossi Mario" }])).toBeNull();
   });
 });
+
+describe("Messaggi dell'agente con i segnaposto", () => {
+  it("{link} e {nome} diventano il calendario e il nome", () => {
+    expect(personalizza(conIlLink("Ciao {nome}, ecco: {link}", "https://cal"), { nome: "Anna Rossi", aziendaNome: null })).toBe("Ciao Anna, ecco: https://cal");
+    expect(conIlLink("prenota {calendario}", "")).toBe("prenota {calendario}");
+  });
+});
+

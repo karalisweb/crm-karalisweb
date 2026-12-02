@@ -2237,3 +2237,30 @@ poi ATTESA_RISPOSTA). `daCommentare` è vero finché non risponde.
   crm_scalda, crm_bni, crm_concorrente); `ieri.passiFuoriBni` = interazioni di ieri `registrata_da = alessio` di tipo
   SEGUITO, COMMENTO, COLLEGAMENTO_CHIESTO, INVITO_MANDATO, RICHIESTA_CALL. Righe a zero nascoste tranne 121 e fuori BNI.
 
+
+### Connettore per gli agenti (v3.141)
+
+Server MCP senza SDK: JSON-RPC in POST, una richiesta una risposta, niente sessioni (`src/lib/connettore/protocollo.ts`:
+`initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `prompts/list`; risposte tagliate a 180k caratteri).
+- **Indirizzi**: `POST /api/mcp` (chiave Bearer, senza → 401 con `WWW-Authenticate` che punta ai metadati),
+  `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `POST /api/connettore/registra`
+  (registrazione dinamica, solo indirizzi di ritorno claude.ai/claude.com, 20/ora per rete), `POST /api/connettore/token`
+  (`authorization_code` con PKCE S256, `refresh_token`), `/collega` (pagina del permesso: login con ritorno, Consenti/Annulla).
+  Pubblici nel middleware; `/collega` senza sessione → `/login?ritorno=…` (il login accetta solo `ritorno` che inizia con `/collega?`).
+- **Chiavi** (`src/lib/connettore/chiavi.ts`): codice 5 minuti monouso; chiave d'accesso = JWT di next-auth/jwt con sale
+  `crm-connettore`, 1 ora, non nel DB; rinnovo cambiato a ogni uso, nel DB solo l'impronta sha256. A ogni richiesta si
+  ricontrolla il permesso (ritirato = chiuso subito). Scollegare: `POST /api/acquisizione/connettore {scollega}` o la sezione
+  "Collegamento con Claude" in `/passi`.
+- **Tabelle** (migrazione `prisma/migrations/20261202120000_connettore_agenti/migration.sql`, additiva, a mano con psql):
+  `connettore_app`, `connettore_permessi`; in più `bozze_commento.tipo` (COMMENTO | CALL | INVITO; i messaggi hanno
+  `post_url = messaggio:<TIPO>:<giorno>`) e `acquisizione_config.istruzioni` (JSON per agente: procedura, stile, lezioni).
+- **Strumenti** (`src/lib/connettore/strumenti.ts`): `inizio_giro` (apre un `AgentRun` `esterno:<agente>`, dà istruzioni
+  con le ultime 60k caratteri di lezioni), `leggi_istruzioni`, `fine_giro`, `profili_da_controllare` (max 20, prima i più
+  vicini alla call, con i post visti negli ultimi 45 giorni), `cerca`, `leggi_persona`, `aggiungi_persona`,
+  `registra_interazione` (registrata_da `agente`; niente CALL_FATTA/CLIENTE/USCITA), `esci`, `proponi_commento`,
+  `proponi_messaggio` (CALL/INVITO: sostituisce il testo fisso nella coda, con `{nome}`, `{azienda}`, `{link}`),
+  `coda_di_oggi`, `conteggi_settimana`, `aggiungi_lezione`.
+- **Regola degli stati (v3.141)**: su LinkedIn, senza collegamento, `PRONTO_COLLEGAMENTO` solo con almeno 1 risposta a un
+  commento (`RISPOSTE_PER_IL_COLLEGAMENTO`, regola di Alessio del 27/11); altrimenti resta `DA_COMMENTARE`.
+- **Import dal prototipo**: `npx tsx scripts/import-prototipo.ts <cartella> [--fai]`, idempotente; procedura dell'agente
+  da `docs/agenti/procedura-commenti.md`. Vedi cap. 9 del progetto.

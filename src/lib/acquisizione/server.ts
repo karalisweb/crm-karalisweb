@@ -83,7 +83,7 @@ export async function oggiAcquisizione(adesso = new Date()): Promise<OggiAcquisi
   const [persone, config] = await Promise.all([caricaFlusso(), caricaConfig()]);
   const bozze = await db.bozzaCommento.findMany({
     where: { stato: "DA_PUBBLICARE", personaId: { in: persone.map((p) => p.id) } },
-    select: { id: true, personaId: true, postUrl: true, estratto: true, testo: true, createdAt: true },
+    select: { id: true, personaId: true, tipo: true, postUrl: true, estratto: true, testo: true, createdAt: true },
   });
   const coda = calcolaCoda(persone, bozze, config, adesso);
   const silenzi = persone
@@ -117,6 +117,9 @@ export interface NuovaInterazione {
 
 const ESITI_CALL = ["BISOGNO", "NESSUN_BISOGNO"];
 
+/** Quale fatto consuma quale bozza: il commento la bozza del post, la richiesta di call e l'invito i loro messaggi. */
+const BOZZA_DEL_FATTO: Partial<Record<Tipo, string>> = { COMMENTO: "COMMENTO", RICHIESTA_CALL: "CALL", INVITO_MANDATO: "INVITO" };
+
 /**
  * Registra un'interazione. Se c'è già (stessa chiave: persona + tipo + post, o + giorno) non la duplica.
  * Effetti: la bozza usata diventa PUBBLICATA; una call conoscitiva con un bisogno apre la Trattativa.
@@ -137,7 +140,9 @@ export async function registraInterazione(n: NuovaInterazione, userId?: string):
   if (n.bozzaId && (!bozza || bozza.personaId !== persona.id)) throw new ErroreAcquisizione(404, "Bozza non trovata");
 
   const quando = n.quando ?? new Date();
-  const postUrl = n.postUrl ?? bozza?.postUrl ?? null;
+  // Una bozza di messaggio non ha un post: il suo "messaggio:…" non diventa il post dell'interazione.
+  const bozzaGiusta = bozza && BOZZA_DEL_FATTO[tipo] === bozza.tipo ? bozza : null;
+  const postUrl = n.postUrl ?? (bozzaGiusta?.tipo === "COMMENTO" ? bozzaGiusta.postUrl : null);
   const piattaforma = n.piattaforma ?? bozza?.piattaforma ?? persona.socialPrincipale ?? (persona.linkedinUrl ? "linkedin" : persona.instagramUrl ? "instagram" : persona.facebookUrl ? "facebook" : null);
   const chiave = chiaveInterazione(persona.id, tipo, postUrl, quando);
 
@@ -151,7 +156,7 @@ export async function registraInterazione(n: NuovaInterazione, userId?: string):
         piattaforma,
         quando,
         postUrl,
-        testo: n.testo?.trim() || (tipo === "COMMENTO" ? bozza?.testo : null) || null,
+        testo: n.testo?.trim() || bozzaGiusta?.testo || null,
         esito: n.esito ?? null,
         registrataDa: n.registrataDa ?? "alessio",
         chiave,
@@ -159,8 +164,8 @@ export async function registraInterazione(n: NuovaInterazione, userId?: string):
       select: { id: true },
     }));
 
-  if (bozza && tipo === "COMMENTO" && bozza.stato === "DA_PUBBLICARE") {
-    await db.bozzaCommento.update({ where: { id: bozza.id }, data: { stato: "PUBBLICATA", decisaAt: new Date() } });
+  if (bozzaGiusta && bozzaGiusta.stato === "DA_PUBBLICARE") {
+    await db.bozzaCommento.update({ where: { id: bozzaGiusta.id }, data: { stato: "PUBBLICATA", decisaAt: new Date() } });
   }
 
   let trattativaId: string | null = null;
@@ -187,6 +192,80 @@ export async function scartaBozza(bozzaId: string): Promise<void> {
   if (b.stato === "DA_PUBBLICARE") await db.bozzaCommento.update({ where: { id: bozzaId }, data: { stato: "SCARTATA", decisaAt: new Date() } });
 }
 
+// ─── Le bozze dell'agente ───────────────────────────────────────────────────
+
+export const TIPI_BOZZA = ["COMMENTO", "CALL", "INVITO"] as const;
+
+export interface NuovaBozza {
+  personaId: string;
+  tipo?: string;
+  /** Il post da commentare (obbligatorio per un commento). */
+  postUrl?: string | null;
+  piattaforma?: string | null;
+  estratto?: string | null;
+  testo: string;
+  quando?: Date;
+}
+
+/**
+ * L'agente lascia una bozza: il commento a un post, o il messaggio per la richiesta di call o l'invito.
+ * Lo stesso post per la stessa persona non si ripropone (nuova = false, con lo stato che ha).
+ * Un messaggio nuovo dello stesso tipo prende il posto di quello non ancora usato.
+ */
+export async function proponiBozza(n: NuovaBozza): Promise<{ id: string; nuova: boolean; stato: string }> {
+  const tipo = (n.tipo ?? "COMMENTO").toUpperCase();
+  if (!(TIPI_BOZZA as readonly string[]).includes(tipo)) throw new ErroreAcquisizione(400, `Tipo di bozza sconosciuto: ${n.tipo} (COMMENTO, CALL o INVITO)`);
+  const testo = n.testo?.trim();
+  if (!testo) throw new ErroreAcquisizione(400, "Serve il testo della bozza");
+  const persona = await db.persona.findUnique({ where: { id: n.personaId }, select: { id: true, socialPrincipale: true, linkedinUrl: true } });
+  if (!persona) throw new ErroreAcquisizione(404, "Persona non trovata");
+  const quando = n.quando ?? new Date();
+  const piattaforma = n.piattaforma ?? persona.socialPrincipale ?? "linkedin";
+
+  if (tipo === "COMMENTO") {
+    const postUrl = n.postUrl?.trim();
+    if (!postUrl) throw new ErroreAcquisizione(400, "Per un commento serve il link del post");
+    const gia = await db.bozzaCommento.findFirst({ where: { personaId: persona.id, postUrl }, select: { id: true, stato: true } });
+    if (gia) return { id: gia.id, nuova: false, stato: gia.stato };
+    // Già commentato (registrato senza bozza): non si ripropone.
+    const commentato = await db.interazione.findFirst({ where: { personaId: persona.id, tipo: "COMMENTO", postUrl }, select: { id: true } });
+    if (commentato) return { id: commentato.id, nuova: false, stato: "PUBBLICATA" };
+    const b = await db.bozzaCommento.create({
+      data: { personaId: persona.id, tipo, piattaforma, postUrl, estratto: n.estratto?.trim() || null, testo, createdAt: quando },
+      select: { id: true, stato: true },
+    });
+    return { id: b.id, nuova: true, stato: b.stato };
+  }
+
+  await db.bozzaCommento.updateMany({ where: { personaId: persona.id, tipo, stato: "DA_PUBBLICARE" }, data: { stato: "SCARTATA", decisaAt: new Date() } });
+  const b = await db.bozzaCommento.upsert({
+    where: { personaId_postUrl: { personaId: persona.id, postUrl: `messaggio:${tipo}:${quando.toISOString().slice(0, 10)}` } },
+    create: { personaId: persona.id, tipo, piattaforma, postUrl: `messaggio:${tipo}:${quando.toISOString().slice(0, 10)}`, testo, createdAt: quando },
+    update: { testo, stato: "DA_PUBBLICARE", decisaAt: null },
+    select: { id: true, stato: true },
+  });
+  return { id: b.id, nuova: true, stato: b.stato };
+}
+
+// ─── Le istruzioni degli agenti esterni ─────────────────────────────────────
+
+export type IstruzioniAgente = Record<string, string>;
+
+export async function caricaIstruzioni(): Promise<Record<string, IstruzioniAgente>> {
+  const r = await db.acquisizioneConfig.findUnique({ where: { id: "default" }, select: { istruzioni: true } });
+  const v = r?.istruzioni;
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, IstruzioniAgente>) : {};
+}
+
+/** Cambia uno o più campi delle istruzioni di un agente (gli altri restano). */
+export async function salvaIstruzioni(agente: string, campi: IstruzioniAgente): Promise<IstruzioniAgente> {
+  const tutte = await caricaIstruzioni();
+  const nuove = { ...(tutte[agente] ?? {}), ...campi };
+  const istruzioni = { ...tutte, [agente]: nuove } as unknown as Prisma.InputJsonValue;
+  await db.acquisizioneConfig.upsert({ where: { id: "default" }, create: { id: "default", istruzioni }, update: { istruzioni } });
+  return nuove;
+}
+
 // ─── Aggiungere una persona a mano ──────────────────────────────────────────
 
 export interface NuovaPersona {
@@ -199,6 +278,8 @@ export interface NuovaPersona {
   socialPrincipale?: string | null;
   gradoLinkedin?: number | null;
   fonte?: string;
+  /** Solo per una persona nuova (chi c'è già tiene le sue note). */
+  note?: string | null;
 }
 
 const pulisci = (s: string | null | undefined) => (s?.trim() ? s.trim() : null);
@@ -235,7 +316,7 @@ export async function aggiungiPersona(n: NuovaPersona): Promise<{ id: string; nu
   }
 
   const p = await db.persona.create({
-    data: { nome, ruolo: pulisci(n.ruolo), aziendaNome: pulisci(n.aziendaNome), linkedinUrl, facebookUrl, instagramUrl, socialPrincipale, gradoLinkedin: grado, fonte },
+    data: { nome, ruolo: pulisci(n.ruolo), aziendaNome: pulisci(n.aziendaNome), linkedinUrl, facebookUrl, instagramUrl, socialPrincipale, gradoLinkedin: grado, fonte, note: pulisci(n.note) },
     select: { id: true },
   });
   return { id: p.id, nuova: true };

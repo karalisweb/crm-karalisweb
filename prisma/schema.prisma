@@ -1746,6 +1746,9 @@ model BozzaCommento {
   estratto    String?   @db.Text
   testo       String    @db.Text
   stato       String    @default("DA_PUBBLICARE") // DA_PUBBLICARE | PUBBLICATA | SCARTATA
+  // v3.141: anche i messaggi scritti dall'agente per una persona (richiesta di call, invito). Per i messaggi
+  // post_url è "messaggio:<TIPO>:<giorno>", così il vincolo (persona, post) resta valido.
+  tipo        String    @default("COMMENTO") // COMMENTO | CALL | INVITO
   createdAt   DateTime  @default(now()) @map("created_at")
   decisaAt    DateTime? @map("decisa_at")
 
@@ -1759,7 +1762,41 @@ model AcquisizioneConfig {
   id        String   @id @default("default")
   testi     Json     @default("{}")
   limiti    Json     @default("{}")
+  /// v3.141: le istruzioni degli agenti esterni, per agente (es. { commenti: { procedura, stile, lezioni } }).
+  /// Arrivano all'agente con inizio_giro: per cambiare cosa fa un agente si cambia il testo qui.
+  istruzioni Json    @default("{}")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("acquisizione_config")
+}
+
+/// v3.141 — Il connettore per Claude (claude.ai): l'applicazione che si è presentata (RFC 7591).
+model ConnettoreApp {
+  id        String              @id @default(uuid())
+  nome      String
+  ritorni   String[]            @map("redirect_uris")
+  createdAt DateTime            @default(now()) @map("created_at")
+  permessi  ConnettorePermesso[]
+
+  @@map("connettore_app")
+}
+
+/// Il permesso dato da Alessio premendo «Consenti»: codice (5 minuti, una volta) → rinnovo (si cambia a ogni uso).
+/// Nel DB solo le impronte, mai i valori.
+model ConnettorePermesso {
+  id            String        @id @default(uuid())
+  appId         String        @map("app_id")
+  app           ConnettoreApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  userId        String        @map("user_id")
+  ritorno       String        @map("redirect_uri")
+  codiceHash    String?       @unique @map("code_hash")
+  sfida         String?       @map("code_challenge")
+  codiceScade   DateTime?     @map("code_expires_at")
+  rinnovoHash   String?       @unique @map("refresh_hash")
+  ultimoUso     DateTime?     @map("last_used_at")
+  ritiratoAt    DateTime?     @map("revoked_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("connettore_permessi")
 }

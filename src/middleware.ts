@@ -61,6 +61,23 @@ export default auth((req) => {
     return NextResponse.next();
   }
 
+  // 4c. Il connettore per Claude (v3.141): si protegge da solo con OAuth (chiave Bearer verificata nella rotta).
+  //     Pubblici: i metadati, la presentazione, lo scambio delle chiavi e l'indirizzo MCP.
+  if (
+    pathname.startsWith("/.well-known/oauth-") ||
+    pathname === "/api/mcp" ||
+    pathname === "/api/connettore/registra" ||
+    pathname === "/api/connettore/token"
+  ) {
+    return NextResponse.next();
+  }
+  // La pagina del permesso: chi non è dentro entra e poi torna qui.
+  if (pathname === "/collega" && !isLoggedIn) {
+    const dove = new URL("/login", req.url);
+    dove.searchParams.set("ritorno", `${pathname}${req.nextUrl.search}`);
+    return NextResponse.redirect(dove);
+  }
+
   // 5. Test API: solo in sviluppo, altrove invisibile.
   if (pathname.startsWith("/api/test")) {
     if (process.env.NODE_ENV === "development") {

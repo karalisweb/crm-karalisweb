@@ -4,7 +4,8 @@
  * Lo stato NON si scrive mai a mano: si calcola dalle interazioni. Questa è l'unica copia della regola: la usano la coda
  * "Passi di oggi", il contatore, il connettore degli agenti. Funzione pura (niente DB): si prova con i test.
  *
- * Percorso LinkedIn:   2 commenti di Alessio → collegamento senza nota → invito alla newsletter "Mad Chef"
+ * Percorso LinkedIn:   2 commenti di Alessio e almeno 1 sua risposta → collegamento senza nota → invito alla newsletter
+ *                      "Mad Chef" (regola di Alessio del 27/11: senza una risposta non si chiede il collegamento, si commenta)
  * Percorso FB / IG:    2 commenti di Alessio → invito al blog o a Substack
  * Poi, per tutti:      2 risposte ai commenti, oppure risposta all'invito (l'iscrizione conta) → richiesta di call
  * Finché non risponde si continua a commentare (lavagna: "Non risponde: continui a commentare").
@@ -60,6 +61,8 @@ export type Codice = (typeof STATI)[number]["codice"];
 
 export const GIORNI_SILENZIO = 28;
 export const COMMENTI_PRIMA_DEL_PASSO = 2;
+/** Su LinkedIn il collegamento si chiede solo dopo almeno una sua risposta a un commento (regola di Alessio, 27/11). */
+export const RISPOSTE_PER_IL_COLLEGAMENTO = 1;
 export const RISPOSTE_PER_LA_CALL = 2;
 
 /** I segni di vita suoi: fanno ripartire le 4 settimane. */
@@ -151,7 +154,11 @@ export function statoPersona(persona: PersonaPerStato, interazioni: InterazioneP
   // 3. Il riscaldamento: si commenta sempre, finché non risponde.
   const commenta = { daCommentare: true };
   if (commenti < COMMENTI_PRIMA_DEL_PASSO) return fai("DA_COMMENTARE", commenta);
-  if (percorso === "linkedin" && !collegato) return fai(ha("COLLEGAMENTO_CHIESTO") ? "COLLEGAMENTO_IN_ATTESA" : "PRONTO_COLLEGAMENTO", commenta);
+  if (percorso === "linkedin" && !collegato) {
+    if (ha("COLLEGAMENTO_CHIESTO")) return fai("COLLEGAMENTO_IN_ATTESA", commenta);
+    // Regola di Alessio (27/11): il collegamento si chiede solo a chi ha risposto almeno a un commento.
+    return fai(risposte >= RISPOSTE_PER_IL_COLLEGAMENTO ? "PRONTO_COLLEGAMENTO" : "DA_COMMENTARE", commenta);
+  }
   if (!ha("INVITO_MANDATO")) return fai("PRONTO_INVITO", commenta);
   return fai("ATTESA_RISPOSTA", commenta);
 }

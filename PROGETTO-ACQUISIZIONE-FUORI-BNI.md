@@ -195,6 +195,17 @@ i testi fissi e i link, l'elenco dei collegati e degli iscritti.
 3. **Giorno del passaggio**, tutto insieme: import in produzione → la pagina del prototipo si spegne → i due giri del Mac
    mini puntano al CRM. Due archivi non convivono mai.
 
+**Stato v3.141 (2026-12-02).** Script `scripts/import-prototipo.ts <cartella> [--fai]` (senza `--fai` solo conteggi),
+idempotente. La cartella contiene i JSON letti con ArtifactData dalla pagina (collezioni `post`, `persone`, `seguiti`,
+`config/{crm,linkedin,regole}`). Prova sulla copia: 328 persone, 1.123 interazioni (722 commenti, 98 risposte, 61
+collegamenti accettati, 53 inviti, 28 iscrizioni, 81 uscite per chi non era più seguito), 28 bozze, 0 problemi. Stati
+dopo l'import (con la regola del 27/11): 38 pronti per la richiesta di call, 82 da commentare, 9 pronti per l'invito,
+13 in attesa di risposta, 6 collegamenti in attesa, 3 call richieste, 1 call fissata, 176 usciti.
+La procedura dell'agente è riscritta per il connettore (`docs/agenti/procedura-commenti.md`) e l'import la salva nelle
+istruzioni dell'agente «commenti» (stile e lezioni dal prototipo).
+**Giorno del passaggio** (serve Alessio): rileggere i JSON il giorno stesso → import in produzione (prima senza `--fai`)
+→ Alessio aggiunge il connettore in claude.ai → i giri del Mac mini usano il connettore → pagina del prototipo spenta.
+
 ---
 
 ## 10. Fasi e stima
@@ -204,9 +215,9 @@ i testi fissi e i link, l'elenco dei collegati e degli iscritti.
 | **0. Stop agli invii automatici** ✅ v3.137 | Il server smette di commentare, collegare e scrivere da solo (lavori `scalda`, `collega`, `contatta_persona` spenti); i lavori di sola lettura per BNI restano | ½ giornata |
 | **1. Dati e regola degli stati** ✅ v3.138 | campi su `persone`, `interazioni`, `bozze_commento`, testi fissi, `statoPersona` con test | 1½ giorni |
 | **2. Coda e contatore** ✅ v3.139 | "Passi di oggi" (`/passi`), contatore, rapporto del mattino, uscita dopo 4 settimane (calcolata), call dal Calendar; in più "Aggiungi una persona" e "Testi e limiti" | 2 giorni |
-| **3. Connettore** | server MCP con accesso protetto, le 13 operazioni, limiti fatti rispettare dal CRM | 2-3 giorni |
+| **3. Connettore** ✅ v3.141 | server MCP con accesso protetto, le 13 operazioni, limiti fatti rispettare dal CRM | 2-3 giorni |
 | **4. Regia e agenti** | sezione "Agenti esterni" in Squadra, istruzioni dei due agenti, routine Ricerca nel cloud, giri del Mac mini riscritti | 1½ giorni |
-| **5. Import e passaggio** | script, prova sulla copia, giorno del passaggio | 1 giorno |
+| **5. Import e passaggio** (script e prova ✅ v3.141; passaggio da fare) | script, prova sulla copia, giorno del passaggio | 1 giorno |
 
 **Totale: 8-10 giorni di lavoro.** È una stima, non una misura.
 

@@ -83,7 +83,7 @@ function Chi({ nome, azienda, ruolo, piattaforma, stato }: { nome: string; azien
         <span className="font-medium break-words">{nome}</span>
         {piattaforma && <Badge variant="outline" className="text-[10px]">{SOCIAL[piattaforma] ?? piattaforma}</Badge>}
       </div>
-      <div className="text-xs text-muted-foreground break-words">{[ruolo, azienda].filter(Boolean).join(" · ")}</div>
+      <div className="text-xs text-muted-foreground break-words">{[ruolo, azienda && !ruolo?.toLowerCase().includes(azienda.toLowerCase()) ? azienda : null].filter(Boolean).join(" · ")}</div>
       <div className="text-xs text-muted-foreground">{stato}</div>
     </div>
   );
@@ -277,6 +277,61 @@ function TestiELimiti({ testi, limiti, salvato, errore }: { testi: TestiAcquisiz
   );
 }
 
+/** v3.141: l'indirizzo del connettore da incollare in claude.ai e i collegamenti attivi, con "Scollega". */
+function CollegamentoClaude({ errore }: { errore: (e: Errore) => void }) {
+  const [c, setC] = useState<{ indirizzo: string; collegamenti: { id: string; nome: string; dal: string; ultimoUso: string | null }[] } | null>(null);
+  const leggi = useCallback(async () => {
+    const r = await fetch("/api/acquisizione/connettore");
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return errore({ ...j, error: j.error ?? `Errore ${r.status}`, stato: r.status });
+    setC(j);
+  }, [errore]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- primo caricamento
+    leggi();
+  }, [leggi]);
+  if (!c) return <Skeleton className="h-16 w-full" />;
+  const quando = (d: string | null) => (d ? new Date(d).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "mai");
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-muted-foreground">
+        Gli agenti di claude.ai leggono e scrivono il CRM da qui. In claude.ai: Impostazioni → Connettori → Aggiungi connettore personalizzato, incolla
+        l&apos;indirizzo, poi entra e premi «Consenti».
+      </p>
+      <div className="flex gap-2 min-w-0">
+        <code className="flex-1 min-w-0 truncate rounded bg-muted px-2 py-1.5 text-xs">{c.indirizzo}</code>
+        <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(c.indirizzo).then(() => toast.success("Copiato"))}>
+          <Copy className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+      {c.collegamenti.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Nessun collegamento attivo.</p>
+      ) : (
+        c.collegamenti.map((x) => (
+          <div key={x.id} className="flex items-center justify-between gap-2 rounded border p-2">
+            <div className="min-w-0">
+              <div className="font-medium truncate">{x.nome}</div>
+              <div className="text-xs text-muted-foreground">dal {quando(x.dal)} · ultimo uso {quando(x.ultimoUso)}</div>
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={async () => {
+                const r = await chiama("/api/acquisizione/connettore", "POST", { scollega: x.id });
+                if (!r.ok) return errore(r.errore);
+                toast.success("Scollegato");
+                leggi();
+              }}
+            >
+              Scollega
+            </Button>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
 export default function PassiPage() {
   const [d, setD] = useState<Dati | null>(null);
   const [errore, setErrore] = useState<Errore | null>(null);
@@ -374,6 +429,9 @@ export default function PassiPage() {
           </Sezione>
           <Sezione id="passi:testi" titolo="Testi e limiti">
             <TestiELimiti testi={d.testi} limiti={d.limiti} salvato={carica} errore={setErrore} />
+          </Sezione>
+          <Sezione id="passi:claude" titolo="Collegamento con Claude">
+            <CollegamentoClaude errore={setErrore} />
           </Sezione>
         </>
       )}

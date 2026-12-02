@@ -14,6 +14,18 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.141.0] - 2026-12-02
+
+### Added
+- **Il connettore del CRM per Claude** (`https://crm.karalisdemo.it/api/mcp`). In claude.ai lo aggiungi una volta (Impostazioni → Connettori → personalizzato), entri con il tuo accesso del CRM e premi **Consenti**. Da lì l'agente «Commenti LinkedIn» legge e scrive nel CRM: chi controllare oggi, risposte, collegamenti, iscrizioni, bozze dei commenti e dei messaggi. Non clicca mai sui social al posto tuo. Lo scolleghi da **Passi di oggi → Collegamento con Claude**.
+- **Import dal prototipo** (`scripts/import-prototipo.ts`): porta nel CRM persone, post commentati, risposte, collegamenti, inviti, iscrizioni e bozze della pagina «Commenti LinkedIn», senza doppioni (si può rilanciare). Prova sulla copia: 328 persone, 1.123 interazioni, 0 problemi.
+- **Messaggi scritti dall'agente**: la richiesta di call o l'invito scritti per una persona prendono il posto del testo fisso nella coda (con `{nome}` e `{link}`).
+- **Istruzioni dell'agente nel CRM**: procedura, stile e lezioni stanno nel CRM; la procedura per il connettore è in `docs/agenti/procedura-commenti.md`.
+
+### Changed
+- **Collegamento LinkedIn solo dopo una risposta** (tua regola del 27/11): chi ha 2 commenti e nessuna risposta resta da commentare, non passa a "pronto per il collegamento".
+- In Passi di oggi l'azienda non si ripete se è già nel ruolo.
+
 ## [3.140.0] - 2026-12-02
 
 ### Fixed
