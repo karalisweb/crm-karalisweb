@@ -11,6 +11,7 @@
  *   4. Commenti (con la bozza dell'agente, se c'è)
  *   5. Persone nuove da seguire
  * La coda si ferma al tempo massimo del giorno (`minutiAlGiorno`): il resto passa a domani, con il conteggio.
+ * Fanno eccezione le richieste di call minime e i commenti con la bozza dell'agente: quelli entrano sempre.
  */
 
 import { COMMENTI_PRIMA_DEL_PASSO, GIORNI_SILENZIO, percorsoDi, statoPersona, type InterazionePerStato, type Piattaforma, type StatoCalcolato, type Tipo } from "./stato";
@@ -306,7 +307,7 @@ export function calcolaCoda(
     if (!ultimo || oggi.getTime() - ultimo.quando.getTime() >= limiti.giorniTraCommenti * GIORNO) candidati.push(passo("COMMENTO"));
   }
 
-  // Il tempo: le richieste di call minime entrano comunque, poi tutto in ordine finché c'è tempo.
+  // Il tempo: le richieste di call minime e i commenti con bozza entrano comunque, poi tutto in ordine finché c'è tempo.
   const conteggi = Object.fromEntries(TIPI_PASSO.map((t) => [t, { totale: 0, oggi: 0, rimandati: 0 }])) as Coda["conteggi"];
   const passi: Passo[] = [];
   let minutiOggi = 0;
@@ -314,7 +315,8 @@ export function calcolaCoda(
     const delTipo = candidati.filter((c) => c.tipo === tipo).sort(piuVicino);
     conteggi[tipo].totale = delTipo.length;
     delTipo.forEach((c, i) => {
-      const obbligata = tipo === "CALL" && i < limiti.richiesteCallMinime;
+      // I commenti con la bozza dell'agente entrano sempre: sono il lavoro del mattino e del pomeriggio (2/12).
+      const obbligata = (tipo === "CALL" && i < limiti.richiesteCallMinime) || (tipo === "COMMENTO" && !!c.bozzaId);
       if (obbligata || minutiOggi + c.minuti <= limiti.minutiAlGiorno) {
         passi.push(c);
         minutiOggi += c.minuti;

@@ -14,6 +14,13 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.141.1] - 2026-12-02
+
+### Fixed
+- **Passi di oggi: i commenti tornano ogni giorno.** Le bozze dei commenti preparate dagli agenti (mattina e pomeriggio)
+  entrano sempre nella coda, anche quando le richieste di call riempiono i 30 minuti. Prima le 38 persone pronte per la
+  call spingevano tutti i commenti a domani e Alessio non aveva più commenti da fare.
+
 ## [3.141.0] - 2026-12-02
 
 ### Added

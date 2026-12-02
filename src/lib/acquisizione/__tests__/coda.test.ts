@@ -158,6 +158,16 @@ describe("La coda di oggi — ordine e tempo", () => {
     const c = calcolaCoda(pronte, [], { testi: TESTI, limiti: { ...LIMITI_DEFAULT, minutiAlGiorno: 5 } }, OGGI);
     expect(c.conteggi.CALL).toEqual({ totale: 3, oggi: 2, rimandati: 1 });
   });
+
+  it("i commenti con la bozza dell'agente entrano sempre, anche quando le call riempiono il tempo", () => {
+    const call = Array.from({ length: 10 }, () => persona([i("RISPOSTA_INVITO", 1)]));
+    const conBozza = persona([i("SEGUITO", 3), i("COMMENTO", 3)]);
+    const senzaBozza = persona([i("SEGUITO", 5), i("COMMENTO", 3)]);
+    const bozza: BozzaPerCoda = { id: "b9", personaId: conBozza.id, postUrl: "https://x/9", estratto: null, testo: "Ok", createdAt: giorniFa(0) };
+    const c = calcolaCoda([...call, conBozza, senzaBozza], [bozza], CONFIG, OGGI);
+    expect(c.conteggi.COMMENTO).toEqual({ totale: 2, oggi: 1, rimandati: 1 });
+    expect(c.passi.find((p) => p.tipo === "COMMENTO")?.bozzaId).toBe("b9");
+  });
 });
 
 describe("Il contatore della settimana", () => {
