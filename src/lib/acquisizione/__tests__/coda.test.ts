@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcolaCoda, chiHaPrenotato, contaSettimana, LIMITI_DEFAULT, nelFlusso, normalizzaConfig, personalizza, conIlLink, testoRichiestaCall, TESTI_DEFAULT, type BozzaPerCoda, type PersonaDelFlusso } from "../coda";
+import { calcolaCoda, soloPassiDelCrm, chiHaPrenotato, contaSettimana, LIMITI_DEFAULT, nelFlusso, normalizzaConfig, personalizza, conIlLink, testoRichiestaCall, TESTI_DEFAULT, type BozzaPerCoda, type PersonaDelFlusso } from "../coda";
 
 const OGGI = new Date("2026-12-02T09:00:00Z");
 const giorniFa = (n: number) => new Date(OGGI.getTime() - n * 86_400_000);
@@ -167,6 +167,16 @@ describe("La coda di oggi — ordine e tempo", () => {
     const c = calcolaCoda([...call, conBozza, senzaBozza], [bozza], CONFIG, OGGI);
     expect(c.conteggi.COMMENTO).toEqual({ totale: 2, oggi: 1, rimandati: 1 });
     expect(c.passi.find((p) => p.tipo === "COMMENTO")?.bozzaId).toBe("b9");
+  });
+
+  it("in Passi di oggi restano solo le richieste di call: il resto si lavora nell'artifact (3/12)", () => {
+    const call = persona([i("RISPOSTA_INVITO", 1)]);
+    const conBozza = persona([i("SEGUITO", 3), i("COMMENTO", 3)]);
+    const bozza: BozzaPerCoda = { id: "b9", personaId: conBozza.id, postUrl: "https://x/9", estratto: null, testo: "Ok", createdAt: giorniFa(0) };
+    const c = soloPassiDelCrm(calcolaCoda([call, conBozza], [bozza], CONFIG, OGGI));
+    expect(c.passi.map((p) => p.tipo)).toEqual(["CALL"]);
+    expect(c.conteggi.COMMENTO).toEqual({ totale: 0, oggi: 0, rimandati: 0 });
+    expect(c.minutiOggi).toBe(c.passi[0].minuti);
   });
 });
 

@@ -14,6 +14,21 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.142.0] - 2026-12-03
+
+### Changed
+- **Si torna all'artifact «Commenti LinkedIn».** Decisione di Alessio: il sistema di prima funzionava (15 commenti al
+  giorno), il passaggio dei giri al connettore CRM no (nei giri di claude.ai il connettore non arrivava mai: 0 bozze).
+  L'artifact è di nuovo quello del 2/12 e i due giri scrivono lì. Il CRM ne riceve solo una copia.
+- **Passi di oggi**: commenti, collegamenti, inviti e "segui" non si vedono più (si lavorano nell'artifact); restano le
+  richieste di call.
+
+### Added
+- **Copia della sera dall'artifact al CRM** (`POST /api/agenti/browser/specchio`, chiave degli agenti di browser):
+  persone, commenti pubblicati, risposte, collegamenti, inviti, iscrizioni, call chieste e prenotate. Sola lettura
+  sull'artifact, niente bozze, niente uscite, niente cancellazioni; si può rilanciare senza doppioni. Con `fai: false`
+  dice solo cosa entrerebbe. Sul Mac: `scripts/specchio-prepara.py` + `crm-agenti.sh specchio FILE`.
+
 ## [3.141.1] - 2026-12-02
 
 ### Fixed

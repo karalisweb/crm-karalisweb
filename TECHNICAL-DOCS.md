@@ -2264,3 +2264,9 @@ Server MCP senza SDK: JSON-RPC in POST, una richiesta una risposta, niente sessi
   commento (`RISPOSTE_PER_IL_COLLEGAMENTO`, regola di Alessio del 27/11); altrimenti resta `DA_COMMENTARE`.
 - **Import dal prototipo**: `npx tsx scripts/import-prototipo.ts <cartella> [--fai]`, idempotente; procedura dell'agente
   da `docs/agenti/procedura-commenti.md`. Vedi cap. 9 del progetto.
+- **v3.142 (3/12) — si torna all'artifact.** I giri dei commenti scrivono di nuovo nell'artifact «Commenti LinkedIn»
+  (Y84DvRTnR8aLLmysc3kn4V); testi dei giri in `docs/agenti/TESTO-VECCHIO-giro-*.txt`. Il CRM riceve una copia:
+  `src/lib/acquisizione/specchio.ts` (`specchioDaArtifact`, stessi fatti dell'import, `registrataDa: "artifact"`, niente
+  bozze/uscite/istruzioni) via `POST /api/agenti/browser/specchio` (AGENTI_BROWSER_KEY). Sul Mac:
+  `scripts/specchio-prepara.py` trasforma le letture dell'artifact nel JSON, `crm-agenti.sh specchio FILE` lo manda.
+  `soloPassiDelCrm` (coda.ts) toglie da Passi di oggi INVITO, COLLEGAMENTO, COMMENTO, SEGUI.

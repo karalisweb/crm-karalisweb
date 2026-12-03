@@ -15,6 +15,7 @@ import {
   contaSettimana,
   FONTI_DEL_FLUSSO,
   normalizzaConfig,
+  soloPassiDelCrm,
   type ContatoreSettimana,
   type Coda,
   type LimitiAcquisizione,
@@ -85,7 +86,7 @@ export async function oggiAcquisizione(adesso = new Date()): Promise<OggiAcquisi
     where: { stato: "DA_PUBBLICARE", personaId: { in: persone.map((p) => p.id) } },
     select: { id: true, personaId: true, tipo: true, postUrl: true, estratto: true, testo: true, createdAt: true },
   });
-  const coda = calcolaCoda(persone, bozze, config, adesso);
+  const coda = soloPassiDelCrm(calcolaCoda(persone, bozze, config, adesso));
   const silenzi = persone
     .map((p) => statoPersona(p, p.interazioni, adesso))
     .filter((s) => s.codice === "USCITO" && s.motivo === "SILENZIO")
@@ -110,7 +111,8 @@ export interface NuovaInterazione {
   testo?: string | null;
   esito?: string | null;
   quando?: Date;
-  registrataDa?: "alessio" | "agente" | "calendario" | "import" | "crm";
+  /** "artifact" = la copia della sera dall'artifact «Commenti LinkedIn» (v3.142). */
+  registrataDa?: "alessio" | "agente" | "calendario" | "import" | "crm" | "artifact";
   /** Il commento pubblicato partendo da una bozza: la bozza passa a PUBBLICATA. */
   bozzaId?: string | null;
 }

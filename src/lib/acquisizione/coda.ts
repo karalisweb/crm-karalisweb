@@ -329,6 +329,19 @@ export function calcolaCoda(
   return { passi, conteggi, minutiOggi, inAttesa, perStato };
 }
 
+/**
+ * Dal 3/12 (Alessio) commenti, collegamenti, inviti e "segui" si lavorano nell'artifact «Commenti LinkedIn»: il CRM ne
+ * riceve solo la copia della sera. In "Passi di oggi" restano le richieste di call, così niente si vede in due posti.
+ */
+export const PASSI_NELL_ARTIFACT: readonly TipoPasso[] = ["INVITO", "COLLEGAMENTO", "COMMENTO", "SEGUI"];
+
+export function soloPassiDelCrm(c: Coda): Coda {
+  const passi = c.passi.filter((p) => !PASSI_NELL_ARTIFACT.includes(p.tipo));
+  const conteggi = { ...c.conteggi };
+  for (const t of PASSI_NELL_ARTIFACT) conteggi[t] = { totale: 0, oggi: 0, rimandati: 0 };
+  return { ...c, passi, conteggi, minutiOggi: passi.reduce((n, p) => n + p.minuti, 0) };
+}
+
 // ─── Il contatore della settimana ───────────────────────────────────────────
 
 export interface ContatoreSettimana {
