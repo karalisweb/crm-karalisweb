@@ -76,27 +76,19 @@ const aziendaDalRuolo = (ruolo: string | null) => (ruolo?.includes("·") ? ruolo
 export function fattiDellaPersona(p: Doc, post: Doc[], conns: Map<string, string>, subs: Map<string, string>, slug: string, oggi: Date): Omit<NuovaInterazione, "personaId">[] {
   const passi = (p.passi ?? {}) as Record<string, string>;
   const fatti: Omit<NuovaInterazione, "personaId">[] = [];
-  const giorniCommento = new Set<string>();
   for (const t of post) {
     if (t.stato !== "commentato") continue;
     const quando = data(t.quando, oggi) ?? data(t.data, oggi);
     const link = s(t.link);
     if (!quando || !link) continue;
-    giorniCommento.add(quando.toISOString().slice(0, 10));
     fatti.push({ tipo: "COMMENTO", postUrl: link, testo: s(t.testoFinale) ?? s(t.bozza), quando });
     if (t.risposta === true) {
       const dopo = new Date(Math.min(quando.getTime() + 3_600_000, oggi.getTime()));
       fatti.push({ tipo: "RISPOSTA_A_COMMENTO", postUrl: link, testo: s(t.rispostaTesto), quando: dopo });
     }
   }
-  // Commenti segnati nei passi ma senza il post nelle settimane mandate: solo se quel giorno (±2) non ce n'è già uno.
-  for (const k of ["commento1", "commento2"]) {
-    const d = data(passi[k], oggi);
-    if (!d || giorniCommento.has(d.toISOString().slice(0, 10))) continue;
-    if ([...giorniCommento].some((g) => Math.abs(new Date(g).getTime() - d.getTime()) < 2 * 86_400_000)) continue;
-    giorniCommento.add(d.toISOString().slice(0, 10));
-    fatti.push({ tipo: "COMMENTO", quando: d, testo: "(dall'artifact: commento senza il post)" });
-  }
+  // I passi commento1/commento2 NON diventano commenti: quelli vecchi sono già nel CRM (import del 2/12, con il post),
+  // e la copia manda solo le ultime settimane di post: ricrearli dai passi li duplicherebbe (prova del 3/12: 348 doppioni).
   const chiesto = data(passi.collegamento, oggi);
   if (chiesto) fatti.push({ tipo: "COLLEGAMENTO_CHIESTO", quando: chiesto });
   const accettato = data(passi.accettato, oggi) ?? (chiesto && conns.has(slug) ? data(`2026-${conns.get(slug)}`, oggi) : null);

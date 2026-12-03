@@ -14,6 +14,13 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.142.1] - 2026-12-03
+
+### Fixed
+- **Copia dall'artifact: niente commenti doppi.** La prova senza scrittura ha mostrato che i passi "1° e 2° commento"
+  sarebbero diventati 348 commenti doppi (quelli vecchi sono già nel CRM dall'import del 2/12). Ora i commenti si
+  copiano solo dai post commentati dell'artifact.
+
 ## [3.142.0] - 2026-12-03
 
 ### Changed
