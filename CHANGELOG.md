@@ -21,6 +21,12 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
   sarebbero diventati 348 commenti doppi (quelli vecchi sono già nel CRM dall'import del 2/12). Ora i commenti si
   copiano solo dai post commentati dell'artifact.
 
+### Operativo (2026-12-04)
+- **Copia della sera accesa.** Prima copia vera fatta il 4/12 (nessun doppione: 1 commento nuovo, gli altri 9 li aveva
+  già registrati il giro del mattino). Task locale `copia-artifact-crm` ogni sera alle 21:30: legge dall'artifact i post
+  commentati e le persone degli ultimi 4 giorni, scrive `~/.karalisweb/copia-artifact.json` e lo manda con
+  `crm-agenti.sh specchio`.
+
 ## [3.142.0] - 2026-12-03
 
 ### Changed
