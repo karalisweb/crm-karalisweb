@@ -223,7 +223,7 @@ const STRUMENTI = [
   {
     name: "aggiorna_scheda",
     title: "Aggiorna una sezione della scheda",
-    description: `Aggiorna una sezione: ${SEZIONI.join(", ")}. Ogni dato vuole la fonte (indirizzo della pagina) e la data di lettura, sennò viene rifiutato; un dato che manca si lascia vuoto, mai dedotto. Campi in «dati»: azienda {partita_iva, caso_studio_id, profilo}; dimensione {fatturato, dipendenti, fonte, letto_il}; osservazione {voce: ${VOCI.join("|")}, esito: ${ESITI.join("|")}, dettaglio, fonte, letto_il}; analisi {difetto, difetto_risolto_id, concorrente {nome, voto, recensioni, fonte, letto_il}}; titolare {nome, ruolo, fonti [{url, cosa, letto_il}], social [{social, url, ultimo_post, letto_il}]} (il nome mai dall'email o dal nome dell'azienda); contatto {bozza_messaggio, social}. Lo stato non cambia: per quello c'è passo_scheda.`,
+    description: `Aggiorna una sezione: ${SEZIONI.join(", ")}. Ogni dato vuole la fonte (indirizzo della pagina) e la data di lettura, sennò viene rifiutato; un dato che manca si lascia vuoto, mai dedotto. Campi in «dati»: azienda {partita_iva, caso_studio_id, profilo}; dimensione {fatturato, dipendenti, fonte, letto_il}; osservazione {voce: ${VOCI.join("|")}, esito: ${ESITI.join("|")}, dettaglio, fonte, letto_il}; analisi {difetto, soluzione, difetto_risolto_id, concorrente {nome, voto, recensioni, fonte, letto_il}}; titolare {nome, ruolo, fonti [{url, cosa, letto_il}], social [{social, url, ultimo_post, letto_il}]} (il nome mai dall'email o dal nome dell'azienda); contatto {bozza_messaggio, social}. Lo stato non cambia: per quello c'è passo_scheda.`,
     inputSchema: {
       type: "object",
       properties: { scheda_id: S("L'id della scheda"), sezione: { type: "string", description: "La sezione", enum: SEZIONI }, dati: { type: "object", description: "I campi della sezione (vedi descrizione)" } },
@@ -275,7 +275,7 @@ const STRUMENTI = [
   {
     name: "difetti_risolti",
     title: "Difetti risolti dai casi studio",
-    description: "Per ogni caso studio attivo: i difetti che ha risolto, con la voce della lista di controllo e il risultato documentato. Un difetto vale solo se è qui.",
+    description: "Per ogni caso studio attivo: i difetti che ha risolto, con la voce della lista di controllo, la soluzione (cosa cambiare nel sito) e il risultato documentato. Un difetto vale solo se è qui.",
     inputSchema: proprieta({}),
   },
 ] as const;
@@ -582,7 +582,7 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
           ? { fatturato: s.fatturato, dipendenti: s.dipendenti, fonte: s.dimensioneFonte, letto_il: s.dimensioneLettaIl ? ggmm(s.dimensioneLettaIl) : null }
           : "mancante",
         osservazioni: s.osservazioni.map((o) => ({ voce: NOMI_VOCE[o.voce as keyof typeof NOMI_VOCE] ?? o.voce, esito: o.esito, dettaglio: o.dettaglio, fonte: o.fonteUrl, letto_il: ggmm(o.lettoIl), da: o.agente })),
-        analisi: { difetto: s.difetto, caso_abbinato: s.difettoRisolto ? { caso: s.difettoRisolto.casoStudio.titolo, difetto: s.difettoRisolto.difetto, risultato: s.difettoRisolto.risultato } : null, concorrente: s.concorrente },
+        analisi: { difetto: s.difetto, soluzione: s.soluzione, caso_abbinato: s.difettoRisolto ? { caso: s.difettoRisolto.casoStudio.titolo, difetto: s.difettoRisolto.difetto, soluzione: s.difettoRisolto.soluzione, risultato: s.difettoRisolto.risultato } : null, concorrente: s.concorrente },
         titolare: { nome: s.titolareNome ?? "mancante", ruolo: s.titolareRuolo, fonti: fontiDi(s.titolareFonti).map((f) => ({ url: f.url, cosa: f.cosa })), social: socialDi(s.titolareSocial).map((x) => ({ social: x.social, url: x.url, ultimo_post: x.ultimoPost ? ggmm(x.ultimoPost) : null })), persona_id: s.personaId },
         contatto: { bozza: s.bozzaMessaggio, social: s.messaggioSocial },
         passi: s.passi.map((p) => ({ passo: p.tipo, quando: ggmm(p.quando), chi: p.chi, motivo: p.motivo, nota: p.nota })),
@@ -636,7 +636,7 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
         caso_studio_id: c.id,
         caso: c.titolo,
         settore: c.settore,
-        difetti: c.difettiRisolti.filter((d) => d.attivo).map((d) => ({ difetto_risolto_id: d.id, voce: d.voce, difetto: d.difetto, risultato: d.risultato, fonte: d.fonte })),
+        difetti: c.difettiRisolti.filter((d) => d.attivo).map((d) => ({ difetto_risolto_id: d.id, voce: d.voce, difetto: d.difetto, soluzione: d.soluzione, risultato: d.risultato, fonte: d.fonte })),
       }));
     }
 

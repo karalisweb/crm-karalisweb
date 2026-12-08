@@ -1826,6 +1826,7 @@ model SchedaAzienda {
   dimensioneLettaIl DateTime?       @map("dimensione_letta_il")
   // Analisi
   difetto           String?         @db.Text
+  soluzione         String?         @db.Text // cosa cambiare nel suo sito, su misura (v3.145)
   difettoRisoltoId  String?         @map("difetto_risolto_id")
   difettoRisolto    DifettoRisolto? @relation(fields: [difettoRisoltoId], references: [id], onDelete: SetNull)
   concorrente       Json? // { nome, voto, recensioni, fonte, letto_il }
@@ -1892,6 +1893,7 @@ model DifettoRisolto {
   voce         String
   difetto      String          @db.Text
   risultato    String          @db.Text
+  soluzione    String?         @db.Text // cosa cambiare nel sito (v3.145)
   fonte        String?
   attivo       Boolean         @default(true)
   createdAt    DateTime        @default(now()) @map("created_at")

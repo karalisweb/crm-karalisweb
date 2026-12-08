@@ -68,6 +68,7 @@ const SELEZIONE = {
   dimensioneFonte: true,
   dimensioneLettaIl: true,
   difetto: true,
+  soluzione: true,
   difettoRisoltoId: true,
   concorrente: true,
   titolareNome: true,
@@ -81,7 +82,7 @@ const SELEZIONE = {
   updatedAt: true,
   lead: { select: { id: true, name: true, website: true, address: true, category: true, phone: true, googleMapsUrl: true, googleRating: true, googleReviewsCount: true, placeId: true } },
   casoStudio: { select: { id: true, titolo: true, settore: true } },
-  difettoRisolto: { select: { id: true, voce: true, difetto: true, risultato: true, fonte: true, casoStudio: { select: { titolo: true } } } },
+  difettoRisolto: { select: { id: true, voce: true, difetto: true, risultato: true, soluzione: true, fonte: true, casoStudio: { select: { titolo: true } } } },
   persona: {
     select: {
       id: true,
@@ -292,7 +293,7 @@ export async function aggiornaScheda(id: string, sezione: string, d: Record<stri
       }
       await db.schedaAzienda.update({
         where: { id },
-        data: { ...(pulisci(d.difetto) && { difetto: pulisci(d.difetto) }), ...(difettoRisoltoId && { difettoRisoltoId }), ...(concorrente && { concorrente }) },
+        data: { ...(pulisci(d.difetto) && { difetto: pulisci(d.difetto) }), ...(pulisci(d.soluzione) && { soluzione: pulisci(d.soluzione) }), ...(difettoRisoltoId && { difettoRisoltoId }), ...(concorrente && { concorrente }) },
       });
       break;
     }
@@ -415,13 +416,13 @@ export async function decidiScheda(id: string, si: boolean, opz: { motivo?: stri
 
 // ─── I casi studio: cosa hanno risolto ──────────────────────────────────────
 
-export async function salvaDifettoRisolto(d: { id?: string | null; casoStudioId: string; voce: string; difetto: string; risultato: string; fonte?: string | null; attivo?: boolean }) {
+export async function salvaDifettoRisolto(d: { id?: string | null; casoStudioId: string; voce: string; difetto: string; risultato: string; soluzione?: string | null; fonte?: string | null; attivo?: boolean }) {
   if (!(VOCI as readonly string[]).includes(d.voce)) throw new ErroreSchede(400, `Voce sconosciuta: ${d.voce}.`);
   const difetto = pulisci(d.difetto);
   const risultato = pulisci(d.risultato);
   if (!difetto) throw new ErroreSchede(400, "Scrivi il difetto risolto (una frase specifica).");
   if (!risultato) throw new ErroreSchede(400, "Serve il risultato documentato, con il numero: senza, il difetto non vale.");
-  const campi = { casoStudioId: d.casoStudioId, voce: d.voce, difetto, risultato, fonte: pulisci(d.fonte), attivo: d.attivo ?? true };
+  const campi = { casoStudioId: d.casoStudioId, voce: d.voce, difetto, risultato, soluzione: pulisci(d.soluzione), fonte: pulisci(d.fonte), attivo: d.attivo ?? true };
   if (d.id) return db.difettoRisolto.update({ where: { id: d.id }, data: campi });
   return db.difettoRisolto.create({ data: campi });
 }

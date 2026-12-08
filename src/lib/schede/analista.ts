@@ -15,6 +15,7 @@ import {
   PAGINE_DA_LEGGERE,
   scegliAbbinamento,
   sitoCompromesso,
+  soluzioneDi,
   verificaControllo,
   type Controllo,
   type DifettoDaControllare,
@@ -65,7 +66,7 @@ export async function difettiDaControllare(): Promise<DifettoDaControllare[]> {
   const righe = await db.difettoRisolto.findMany({
     where: { attivo: true, casoStudio: { stato: "ATTIVO" } },
     orderBy: { createdAt: "desc" },
-    select: { id: true, casoStudioId: true, voce: true, difetto: true, risultato: true, casoStudio: { select: { settore: true, termini: true, aziendaNome: true, titolo: true } } },
+    select: { id: true, casoStudioId: true, voce: true, difetto: true, risultato: true, soluzione: true, casoStudio: { select: { settore: true, termini: true, aziendaNome: true, titolo: true } } },
   });
   return righe
     .filter((r) => (VOCI as readonly string[]).includes(r.voce))
@@ -75,6 +76,7 @@ export async function difettiDaControllare(): Promise<DifettoDaControllare[]> {
       voce: r.voce as Voce,
       difetto: r.difetto,
       risultato: r.risultato,
+      soluzione: r.soluzione,
       settore: r.casoStudio.settore,
       termini: Array.isArray(r.casoStudio.termini) ? r.casoStudio.termini.map(String) : [],
       azienda: r.casoStudio.aziendaNome ?? r.casoStudio.titolo,
@@ -82,7 +84,7 @@ export async function difettiDaControllare(): Promise<DifettoDaControllare[]> {
 }
 
 interface RispostaAnalista {
-  controlli: { difetto_id: string; presente: Presenza; frase: string; citazione: string; pagina: string; mancanza: boolean }[];
+  controlli: { difetto_id: string; presente: Presenza; frase: string; soluzione: string; citazione: string; pagina: string; mancanza: boolean }[];
 }
 
 const SCHEMA: Schema = {
@@ -100,6 +102,11 @@ const SCHEMA: Schema = {
             type: "string",
             description: "Se 'sì': il problema di QUESTA azienda in una frase, detta al titolare, con un fatto preciso del suo sito (cosa c'è scritto o cosa manca). Altrimenti stringa vuota.",
           },
+          soluzione: {
+            type: "string",
+            description:
+              "Se 'sì': cosa cambiare nel SUO sito, in una o due frasi concrete, partendo dalla soluzione del caso studio e adattata a questa azienda (quale pagina, cosa scrivere). Niente promesse di risultati. Altrimenti stringa vuota.",
+          },
           citazione: { type: "string", description: "Frase COPIATA ALLA LETTERA dal sito che lo dimostra (anche per 'no'). Vuota solo se il problema è una mancanza." },
           pagina: { type: "string", description: "L'indirizzo (copiato dall'elenco PAGINE) della pagina dove sta la citazione, o dove manca la cosa" },
           mancanza: {
@@ -107,7 +114,7 @@ const SCHEMA: Schema = {
             description: "true se il problema è che una cosa NON c'è: allora la frase deve riportare tra «» le parole (almeno 3) che il sito usa al suo posto",
           },
         },
-        required: ["difetto_id", "presente", "frase", "citazione", "pagina", "mancanza"],
+        required: ["difetto_id", "presente", "frase", "soluzione", "citazione", "pagina", "mancanza"],
       },
     },
   },
@@ -131,10 +138,11 @@ export interface EsitoAnalista {
   sito: string | null;
   esito: "analizzata" | "scartata" | "errore";
   difetto: string | null;
+  soluzione: string | null;
   caso: string | null;
   voce: string | null;
   pagina: string | null;
-  controlli: { caso: string | null; voce: string; presente: Presenza; frase: string; citazione: string; pagina: string; vale: boolean; perche: string | null }[];
+  controlli: { caso: string | null; voce: string; presente: Presenza; frase: string; soluzione: string; citazione: string; pagina: string; vale: boolean; perche: string | null }[];
   pagineLette: string[];
   costCents: number;
   errore: string | null;
@@ -165,7 +173,7 @@ export async function analizzaSito(az: AziendaDaAnalizzare, difetti: DifettoDaCo
   const totale = pagine.reduce((n, p) => n + p.testo.length, 0);
   if (totale < 300) throw new ErroreSchede(422, `Il sito ha troppo poco testo leggibile (${totale} caratteri): probabilmente è fatto tutto di immagini o si carica col JavaScript.`);
 
-  const elenco = difetti.map((d, i) => `${i + 1}. id ${d.id} — ${NOMI_VOCE[d.voce]} — risolto per ${d.azienda ?? "un cliente"} (${d.settore ?? "settore non indicato"}):\n${d.difetto}`).join("\n\n");
+  const elenco = difetti.map((d, i) => `${i + 1}. id ${d.id} — ${NOMI_VOCE[d.voce]} — risolto per ${d.azienda ?? "un cliente"} (${d.settore ?? "settore non indicato"}):\n${d.difetto}${d.soluzione ? `\nSoluzione nel caso studio: ${d.soluzione}` : ""}`).join("\n\n");
   const ai = await chiediJSON<RispostaAnalista>({
     sistema: SISTEMA,
     testo: [schedaAzienda({ id: "", phone: null, citta: null, ...az }), "", "DIFETTI DA CONTROLLARE:", elenco, "", "PAGINE DEL SITO (lette oggi):", ...pagine.map((p) => `--- ${p.url}${p.troncata ? " [TAGLIATA]" : ""}\n${p.testo}`)].join("\n"),
@@ -174,7 +182,7 @@ export async function analizzaSito(az: AziendaDaAnalizzare, difetti: DifettoDaCo
   });
   const controlli: Controllo[] = ai.dati.controlli
     .filter((c) => difetti.some((d) => d.id === c.difetto_id))
-    .map((c) => ({ difettoRisoltoId: c.difetto_id, presente: c.presente, frase: c.frase ?? "", citazione: c.citazione ?? "", pagina: c.pagina ?? "", mancanza: !!c.mancanza }));
+    .map((c) => ({ difettoRisoltoId: c.difetto_id, presente: c.presente, frase: c.frase ?? "", soluzione: c.soluzione ?? "", citazione: c.citazione ?? "", pagina: c.pagina ?? "", mancanza: !!c.mancanza }));
   return { pagine, difetti, controlli, compromesso: sitoCompromesso(pagine), abbinamento: scegliAbbinamento(controlli, difetti, pagine, { categoria: az.category, nome: az.name }), costCents: ai.costCents };
 }
 
@@ -183,7 +191,7 @@ export function controlliLeggibili(a: Analisi) {
   return a.controlli.map((c) => {
     const d = a.difetti.find((x) => x.id === c.difettoRisoltoId)!;
     const v = verificaControllo(c, a.pagine);
-    return { caso: d.azienda, voce: d.voce, presente: c.presente, frase: c.frase, citazione: c.citazione, pagina: v.ok ? v.pagina : c.pagina, vale: v.ok, perche: v.ok ? null : v.motivo };
+    return { caso: d.azienda, voce: d.voce, presente: c.presente, frase: c.frase, soluzione: c.soluzione ?? "", citazione: c.citazione, pagina: v.ok ? v.pagina : c.pagina, vale: v.ok, perche: v.ok ? null : v.motivo };
   });
 }
 
@@ -199,6 +207,7 @@ export async function analizzaScheda(schedaId: string, chi = "analista"): Promis
     sito: s.lead.website,
     esito: "errore",
     difetto: null,
+    soluzione: null,
     caso: null,
     voce: null,
     pagina: null,
@@ -227,10 +236,10 @@ export async function analizzaScheda(schedaId: string, chi = "analista"): Promis
 
     const ab = a.abbinamento;
     if (ab) {
-      await aggiornaScheda(schedaId, "analisi", { difetto: ab.controllo.frase.trim(), difetto_risolto_id: ab.difetto.id }, chi);
+      await aggiornaScheda(schedaId, "analisi", { difetto: ab.controllo.frase.trim(), soluzione: soluzioneDi(ab), difetto_risolto_id: ab.difetto.id }, chi);
       await aggiornaScheda(schedaId, "azienda", { caso_studio_id: ab.difetto.casoStudioId }, chi);
       await aggiungiPasso(schedaId, "ANALIZZATA", { chi, nota: `Pagine lette: ${a.pagine.length}` });
-      Object.assign(esito, { esito: "analizzata", difetto: ab.controllo.frase.trim(), caso: ab.difetto.azienda, voce: ab.difetto.voce, pagina: ab.pagina });
+      Object.assign(esito, { esito: "analizzata", difetto: ab.controllo.frase.trim(), soluzione: soluzioneDi(ab), caso: ab.difetto.azienda, voce: ab.difetto.voce, pagina: ab.pagina });
     } else {
       const visti = esito.controlli.filter((c) => c.presente === "sì").length;
       await aggiungiPasso(schedaId, "SCARTATA", {

@@ -2312,3 +2312,21 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - **UI**: `/schede` (lista del mattino, schede per stato chiudibili con i conteggi, motivi di scarto, nuova scheda a mano,
   "Cosa hanno risolto i casi studio") e `/schede/[id]` (prossimo passo, sezioni con fonti, decisioni, riscaldamento,
   primo contatto, passi). Menu FUORI BNI → Schede azienda.
+
+### L'Analista e le soluzioni (v3.145.0)
+
+- **Soluzione**: colonna `soluzione` (TEXT) su `difetti_risolti` (cosa cambiare nel sito, dal caso studio) e su
+  `schede_azienda` (su misura per l'azienda). Migrazione `20261208200000_soluzioni` (additiva, idempotente). Passa da
+  `POST /api/schede/difetti`, dalla sezione `analisi` di `aggiorna_scheda` e da `leggi_scheda`/`difetti_risolti` nel connettore.
+- **Analista**: `src/lib/schede/analista.ts` (DB, sito, AI) + `analista-regole.ts` (pure, testate).
+  `leggiSito` scarica la home e fino a 6 pagine interne (`PAGINE_DA_LEGGERE`), 6000 caratteri a pagina (oltre: `troncata`).
+  L'AI riceve i difetti risolti attivi (con la soluzione del caso) e per ognuno risponde sì/no/non si può dire, frase,
+  soluzione su misura, citazione, pagina, mancanza. Regole: `verificaControllo` (la citazione deve stare nel testo
+  scaricato; una mancanza vale solo se la frase riporta tra «» almeno 3 parole presenti nella pagina, mai su pagine
+  troncate, mai su foto/immagini), `scegliAbbinamento` (difetto risolto con risultato; vince il caso più vicino di
+  settore, `vicinanzaSettore`), `soluzioneDi` (su misura, sennò quella del caso), `sitoCompromesso` (casinò/scommesse).
+- `analizzaSito` non scrive niente (usato da `scripts/prova-analista.ts`, da lanciare sul server dove c'è la chiave AI);
+  `analizzaScheda(id)` scrive osservazioni, analisi e il passo ANALIZZATA o SCARTATA/NESSUN_DIFETTO, con un `agent_runs`
+  `analista_scheda` per il costo (~0,3 centesimi a sito con Gemini). Non è ancora in nessun cron né strumento del connettore.
+- Limite noto: il difetto «testi del produttore copiati» (IEM) non si vede leggendo un sito solo.
+

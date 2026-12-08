@@ -5,6 +5,7 @@
  */
 import { db } from "../src/lib/db";
 import { analizzaSito, controlliLeggibili, difettiDaControllare } from "../src/lib/schede/analista";
+import { soluzioneDi } from "../src/lib/schede/analista-regole";
 
 async function main() {
   const siti = process.argv.slice(2);
@@ -26,7 +27,7 @@ async function main() {
         sito,
         categoria: lead.category,
         pagineLette: a.pagine.map((p) => p.url),
-        abbinato: a.abbinamento ? { caso: a.abbinamento.difetto.azienda, voce: a.abbinamento.difetto.voce, difetto: a.abbinamento.controllo.frase, citazione: a.abbinamento.controllo.citazione, pagina: a.abbinamento.pagina } : null,
+        abbinato: a.abbinamento ? { caso: a.abbinamento.difetto.azienda, voce: a.abbinamento.difetto.voce, difetto: a.abbinamento.controllo.frase, soluzione: soluzioneDi(a.abbinamento), citazione: a.abbinamento.controllo.citazione, pagina: a.abbinamento.pagina } : null,
         sitoBucato: a.compromesso,
         controlli: controlliLeggibili(a),
         costCents: a.costCents,

@@ -4,6 +4,7 @@ import {
   osservazioniDaControlli,
   scegliAbbinamento,
   sitoCompromesso,
+  soluzioneDi,
   verificaControllo,
   vicinanzaSettore,
   type Controllo,
@@ -22,6 +23,7 @@ const zeta: DifettoDaControllare = {
   voce: "chiarezza_offerta",
   difetto: "Non mostra nessuna persona, solo «staff».",
   risultato: "Il sito mostra le persone.",
+  soluzione: "Nome e ruolo delle persone nella pagina Chi siamo.",
   settore: "piscine",
   termini: ["costruzione piscine", "piscine interrate"],
   azienda: "Zeta Piscine",
@@ -134,5 +136,13 @@ describe("osservazioniDaControlli", () => {
     expect(o[0]).toMatchObject({ voce: "chiarezza_offerta", esito: "difetto", fonteUrl: "https://esempio.it/chi-siamo/" });
     expect(o[0].dettaglio).toContain("Zeta Piscine");
     expect(o[1]).toMatchObject({ esito: "ok", fonteUrl: "https://esempio.it/" });
+  });
+});
+
+describe("soluzioneDi", () => {
+  it("quella su misura vince, sennò quella del caso studio", () => {
+    expect(soluzioneDi({ difetto: zeta, controllo: sì("d-zeta", { soluzione: "Nella pagina Chi siamo, i nomi di chi segue i cantieri" }) })).toBe("Nella pagina Chi siamo, i nomi di chi segue i cantieri");
+    expect(soluzioneDi({ difetto: zeta, controllo: sì("d-zeta", { soluzione: " " }) })).toBe("Nome e ruolo delle persone nella pagina Chi siamo.");
+    expect(soluzioneDi({ difetto: { ...zeta, soluzione: null }, controllo: sì("d-zeta") })).toBeNull();
   });
 });

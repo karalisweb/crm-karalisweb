@@ -14,6 +14,22 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.145.0] - 2026-12-08
+
+### Added
+- **Soluzioni.** Accanto a ogni problema risolto da un caso studio c'è ora la soluzione: cosa cambiare nel sito
+  (es. «nomi e volti delle persone nella pagina Chi siamo»). Si scrive e si corregge nella pagina Schede azienda; la
+  scheda di un'azienda ha la sua soluzione su misura.
+- **L'Analista (in prova, non ancora automatico).** Legge il sito di un'azienda (home e fino a 6 pagine su chi sono,
+  cosa fanno, cosa hanno fatto) e per ogni problema risolto dai casi studio dice se l'azienda ha lo stesso problema,
+  con la frase copiata dal sito e la soluzione adattata. Vale solo se la frase si ritrova davvero nella pagina; tra
+  più problemi vince il caso studio dello stesso settore. Riconosce anche i siti bucati (pagine di casinò).
+  Prova in sola lettura: `scripts/prova-analista.ts`.
+
+### Operativo
+- Problemi risolti dai casi studio: da 5 a 14 (AD Solution 4, Epsilon 3, Tecno Signal 3, IEM 2, Zeta 2), tutti con la
+  soluzione, ricavati dai PDF e confermati da Alessio. Prima prova su 10 aziende: 3 frasi giudicate giuste da Alessio.
+
 ## [3.144.0] - 2026-12-08
 
 ### Operativo (casi studio, decisione di Alessio)

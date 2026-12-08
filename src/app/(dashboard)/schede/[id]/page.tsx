@@ -30,6 +30,7 @@ interface Scheda {
   dimensioneFonte: string | null;
   dimensioneLettaIl: string | null;
   difetto: string | null;
+  soluzione: string | null;
   difettoRisoltoId: string | null;
   concorrente: { nome: string; voto?: number | null; recensioni?: number | null; fonte: string; letto_il: string } | null;
   titolareNome: string | null;
@@ -42,7 +43,7 @@ interface Scheda {
   createdAt: string;
   lead: { name: string; website: string | null; address: string | null; category: string | null; phone: string | null; googleMapsUrl: string | null; googleRating: number | null; googleReviewsCount: number | null };
   casoStudio: { id: string; titolo: string } | null;
-  difettoRisolto: { id: string; voce: string; difetto: string; risultato: string; casoStudio: { titolo: string } } | null;
+  difettoRisolto: { id: string; voce: string; difetto: string; risultato: string; soluzione: string | null; casoStudio: { titolo: string } } | null;
   persona: { id: string; nome: string; interazioni: { tipo: string; quando: string; esito: string | null; postUrl: string | null; testo: string | null; registrataDa: string }[] } | null;
   osservazioni: { id: string; voce: string; esito: string; dettaglio: string | null; fonteUrl: string; lettoIl: string; agente: string }[];
   passi: { id: string; tipo: string; motivo: string | null; nota: string | null; chi: string; quando: string }[];
@@ -191,6 +192,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
 
       <Sezione id="scheda-analisi" titolo="Analisi" conteggio={s.difettoRisolto ? "abbinata" : "da fare"}>
         <Riga etichetta="Difetto principale">{s.difetto ?? <Mancante />}</Riga>
+        <Riga etichetta="Soluzione">{s.soluzione ?? s.difettoRisolto?.soluzione ?? <Mancante />}</Riga>
         <Riga etichetta="Caso abbinato">{s.difettoRisolto ? <>{s.difettoRisolto.casoStudio.titolo} — {s.difettoRisolto.difetto} <span className="text-muted-foreground">(risultato: {s.difettoRisolto.risultato})</span></> : <Mancante />}</Riga>
         <Riga etichetta="Concorrente">{s.concorrente ? <>{s.concorrente.nome}{s.concorrente.voto != null && ` · ${s.concorrente.voto}★`}{s.concorrente.recensioni != null && ` (${s.concorrente.recensioni})`} · <Link2 url={s.concorrente.fonte} testo="fonte" /></> : <Mancante />}</Riga>
         {s.stato.codice === "TROVATA" && <FormAnalisi s={s} casi={casi} occupato={occupato} sezione={sezione} passo={passo} />}
@@ -264,12 +266,14 @@ function FormOsservazione({ occupato, sezione }: { occupato: boolean; sezione: S
 
 function FormAnalisi({ s, casi, occupato, sezione, passo }: { s: Scheda; casi: Caso[]; occupato: boolean; sezione: Sez; passo: Pas }) {
   const [difetto, setDifetto] = useState(s.difetto ?? "");
+  const [soluzione, setSoluzione] = useState(s.soluzione ?? "");
   const [dr, setDr] = useState(s.difettoRisoltoId ?? "");
   const [c, setC] = useState({ nome: "", voto: "", recensioni: "", fonte: "", letto_il: oggiIso() });
   const opzioni = casi.flatMap((k) => k.difettiRisolti.filter((d) => d.attivo).map((d) => ({ ...d, caso: k.titolo })));
   return (
     <div className="space-y-2 border-t pt-2">
       <Campo etichetta="Difetto principale (una frase, specifico)"><Textarea rows={2} value={difetto} onChange={(e) => setDifetto(e.target.value)} /></Campo>
+      <Campo etichetta="Soluzione: cosa cambiare nel suo sito"><Textarea rows={2} value={soluzione} onChange={(e) => setSoluzione(e.target.value)} /></Campo>
       <Campo etichetta="Già risolto da">
         <Select value={dr} onChange={(e) => setDr(e.target.value)}>
           <option value="">— scegli un difetto risolto —</option>
@@ -287,7 +291,7 @@ function FormAnalisi({ s, casi, occupato, sezione, passo }: { s: Scheda; casi: C
         <Campo etichetta="Letto il"><Input type="date" value={c.letto_il} onChange={(e) => setC({ ...c, letto_il: e.target.value })} /></Campo>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={occupato} onClick={() => sezione("analisi", { difetto, difetto_risolto_id: dr || null, ...(c.nome.trim() ? { concorrente: { ...c, voto: c.voto ? Number(c.voto.replace(",", ".")) : null } } : {}) }, "Analisi salvata")}>Salva l&apos;analisi</Button>
+        <Button variant="outline" disabled={occupato} onClick={() => sezione("analisi", { difetto, soluzione, difetto_risolto_id: dr || null, ...(c.nome.trim() ? { concorrente: { ...c, voto: c.voto ? Number(c.voto.replace(",", ".")) : null } } : {}) }, "Analisi salvata")}>Salva l&apos;analisi</Button>
         <Button disabled={occupato} onClick={() => passo({ tipo: "ANALIZZATA" }, "Analizzata")}><Check className="h-4 w-4 mr-1" /> Segna analizzata</Button>
       </div>
       {s.difetto !== difetto && <p className="text-xs text-muted-foreground">Salva l&apos;analisi prima di segnarla analizzata.</p>}

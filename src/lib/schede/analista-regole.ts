@@ -12,6 +12,8 @@ export interface DifettoDaControllare {
   voce: Voce;
   difetto: string;
   risultato: string;
+  /** Cosa è stato cambiato (o deciso) nel caso studio: la base della soluzione per l'azienda. */
+  soluzione: string | null;
   /** Settore e parole di ricerca del caso studio: servono a scegliere il caso più vicino. */
   settore: string | null;
   termini: string[];
@@ -25,6 +27,8 @@ export interface Controllo {
   presente: Presenza;
   /** Il difetto di QUESTA azienda, in una frase da dire al titolare. */
   frase: string;
+  /** Cosa cambiare nel SUO sito, su misura (vuota se non c'è il difetto). */
+  soluzione?: string;
   /** Frase copiata dal sito (vuota se il difetto è una mancanza). */
   citazione: string;
   /** L'indirizzo della pagina dove si legge la citazione (o dove manca la cosa). */
@@ -122,6 +126,12 @@ export interface Abbinamento {
   controllo: Controllo;
   pagina: string;
   vicinanza: number;
+}
+
+/** La soluzione da proporre: quella su misura dell'AI, o se manca quella del caso studio. */
+export function soluzioneDi(a: Pick<Abbinamento, "difetto" | "controllo">): string | null {
+  const t = a.controllo.soluzione?.trim() || a.difetto.soluzione?.trim();
+  return t || null;
 }
 
 /**
