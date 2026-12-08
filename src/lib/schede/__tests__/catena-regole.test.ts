@@ -1,21 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { emailNelleFonti, fontiDellaPersona, messaggiRimasti, messaggioValido, orarioDiInvio, sceltaEmail, titolareDaFonti } from "../catena-regole";
+import { emailNelleFonti, fontiDellaPersona, messaggioValido, sceltaEmail, titolareDaFonti } from "../catena-regole";
 
 const f = (url: string, testo: string, delSito = false, titolo = "") => ({ url, titolo, testo, delSito });
 const AZ = "Acqualine Piscine Srl";
-
-describe("orarioDiInvio", () => {
-  it("feriali dalle 9 alle 18 di Roma", () => {
-    expect(orarioDiInvio(new Date("2026-12-09T09:30:00Z"))).toBe(true); // mer 10:30 a Roma
-    expect(orarioDiInvio(new Date("2026-12-09T07:30:00Z"))).toBe(false); // 8:30 a Roma
-    expect(orarioDiInvio(new Date("2026-12-09T17:30:00Z"))).toBe(false); // 18:30 a Roma
-    expect(orarioDiInvio(new Date("2026-12-12T10:00:00Z"))).toBe(false); // sabato
-  });
-  it("al massimo 5 al giorno", () => {
-    expect(messaggiRimasti(0)).toBe(5);
-    expect(messaggiRimasti(7)).toBe(0);
-  });
-});
 
 describe("fontiDellaPersona e titolareDaFonti", () => {
   const fonti = [

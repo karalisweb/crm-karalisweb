@@ -29,6 +29,7 @@ import {
   leggiScheda,
   listaDelMattinoSchede,
   schedePerStato,
+  titolariDaScaldare,
   SEZIONI,
   socialDi,
 } from "@/lib/schede/server";
@@ -376,8 +377,10 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
         // Chi non ha niente da far leggere (tocca ad Alessio, o la call è in calendario) non prende un posto dei 20.
         .filter((x) => !["USCITO", "CLIENTE", "PRONTO_CALL", "CALL_FISSATA", "PRONTO_VENDITA"].includes(x.stato.codice))
         .sort((a, b) => b.stato.numero - a.stato.numero || b.stato.risposte - a.stato.risposte || b.stato.commenti - a.stato.commenti || a.p.nome.localeCompare(b.p.nome));
-      const scelti = vivi.slice(0, PROFILI_AL_GIORNO);
-      const ids = scelti.map((x) => x.p.id);
+      // v3.148: prima i titolari delle schede approvate da scaldare (tattica schede, punto 5), poi le persone del flusso.
+      const daScheda = (await titolariDaScaldare(adesso)).slice(0, PROFILI_AL_GIORNO);
+      const scelti = vivi.filter((x) => !daScheda.some((s) => s.personaId === x.p.id)).slice(0, PROFILI_AL_GIORNO - daScheda.length);
+      const ids = [...daScheda.map((s) => s.personaId!), ...scelti.map((x) => x.p.id)];
       const da = new Date(adesso.getTime() - 45 * 86_400_000);
       const [visti, bozze] = await Promise.all([
         db.interazione.findMany({ where: { personaId: { in: ids }, postUrl: { not: null }, quando: { gte: da } }, select: { personaId: true, postUrl: true } }),
@@ -398,7 +401,23 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
         oggi: ggmm(adesso),
         limite: PROFILI_AL_GIORNO,
         nel_flusso_attivi: vivi.length,
-        profili: scelti.map(({ p, stato }) => ({
+        profili: [
+          ...daScheda.map((s) => ({
+            persona_id: s.persona!.id,
+            nome: s.persona!.nome,
+            azienda: s.lead.name,
+            ruolo: s.titolareRuolo,
+            linkedin: s.persona!.linkedinUrl,
+            instagram: s.persona!.instagramUrl,
+            facebook: s.persona!.facebookUrl,
+            stato: "Scheda azienda: da scaldare",
+            commenti: s.persona!.interazioni.filter((i) => i.tipo === "COMMENTO").length,
+            risposte: s.persona!.interazioni.filter((i) => i.tipo === "RISPOSTA_A_COMMENTO").length,
+            ultimo_commento: null,
+            cosa_guardare: "post nuovi da commentare (commenti in forma di domanda); se ha risposto a un commento, accettato il collegamento o messo mi piace ad Alessio. Il problema notato sul suo sito, da NON citare nei commenti: " + (s.difetto ?? ""),
+            post_gia_visti: [...(postVisti.get(s.persona!.id) ?? [])],
+          })),
+          ...scelti.map(({ p, stato }) => ({
           persona_id: p.id,
           nome: p.nome,
           azienda: p.aziendaNome,
@@ -413,6 +432,7 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
           cosa_guardare: aspetta[stato.codice] ?? "",
           post_gia_visti: [...(postVisti.get(p.id) ?? [])],
         })),
+        ],
       };
     }
 

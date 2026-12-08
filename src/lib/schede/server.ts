@@ -379,11 +379,10 @@ async function personaDelTitolare(s: SchedaCaricata): Promise<string> {
     }
   }
   const principale = [...social].sort((a, b) => (b.ultimoPost?.getTime() ?? 0) - (a.ultimoPost?.getTime() ?? 0))[0]?.social ?? null;
-  // v3.147: senza titolare (passo SENZA_TITOLARE) la persona è "chi legge la mail dell'azienda".
   const p = await db.persona.create({
     data: {
-      nome: s.titolareNome ?? `Titolare di ${s.lead.name}`.slice(0, 200),
-      ruolo: s.titolareNome ? s.titolareRuolo : "nome non trovato: si scrive all'indirizzo dell'azienda",
+      nome: s.titolareNome!,
+      ruolo: s.titolareRuolo,
       aziendaNome: s.lead.name,
       leadId: s.leadId,
       linkedinUrl,
@@ -413,6 +412,17 @@ export async function decidiScheda(id: string, si: boolean, opz: { motivo?: stri
   const personaId = await personaDelTitolare(s);
   await db.schedaAzienda.update({ where: { id }, data: { personaId } });
   return aggiungiPasso(id, "APPROVATA", { nota: opz.nota, chi });
+}
+
+/** I titolari approvati da scaldare (stato «In riscaldamento»): entrano nei giri dei commenti (profili_da_controllare). */
+export async function titolariDaScaldare(oggi = new Date()) {
+  const righe = await db.schedaAzienda.findMany({ where: { personaId: { not: null } }, select: { id: true }, orderBy: { updatedAt: "desc" } });
+  const out: (SchedaCaricata & { stato: StatoScheda })[] = [];
+  for (const r of righe) {
+    const s = await leggiScheda(r.id, oggi);
+    if (s.stato.codice === "IN_RISCALDAMENTO" && s.persona) out.push(s);
+  }
+  return out;
 }
 
 // ─── I casi studio: cosa hanno risolto ──────────────────────────────────────

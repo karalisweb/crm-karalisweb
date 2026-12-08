@@ -42,9 +42,7 @@ export const PASSI = [
   "TITOLARE_UNA_FONTE", // un nome, una fonte sola → da verificare
   "TITOLARE_DUE_FONTI", // due fonti concordi
   "TITOLARE_CONFERMATO", // Alessio l'ha verificato sul profilo
-  // v3.147: chi decide non si trova da nessuna parte, ma il sito ha un indirizzo email: si scrive all'azienda.
-  "SENZA_TITOLARE",
-  "APPROVATA", // Alessio dice sì (dal v3.146 anche la regola)
+  "APPROVATA", // Alessio dice sì
   "SCARTATA", // con motivo, da chiunque prima dell'approvazione
 ] as const;
 export type Passo = (typeof PASSI)[number];
@@ -132,8 +130,12 @@ const fai = (codice: CodiceScheda, extra: Partial<Omit<StatoScheda, "codice" | "
   silenzioDal: extra.silenzioDal ?? null,
 });
 
+/**
+ * Il titolare si può scaldare: ha un post negli ultimi 90 giorni su almeno un social, oppure ha un profilo di cui non
+ * si sa ancora l'ultimo post (v3.148: lo dice il giro dei commenti quando lo legge; se è fermo, il silenzio lo chiude).
+ */
 export function titolareAttivo(social: SocialTitolare[], oggi: Date): boolean {
-  return social.some((s) => s.ultimoPost && oggi.getTime() - s.ultimoPost.getTime() <= GIORNI_SOCIAL_ATTIVO * 86_400_000);
+  return social.some((s) => (s.ultimoPost ? oggi.getTime() - s.ultimoPost.getTime() <= GIORNI_SOCIAL_ATTIVO * 86_400_000 : !!s.url));
 }
 
 const motivoScarto = (m: string | null | undefined): MotivoScarto =>
@@ -149,7 +151,7 @@ export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], inte
 
   // 2. Prima dell'approvazione: il passo più avanti fatto.
   if (!ha("APPROVATA")) {
-    if (ha("TITOLARE_DUE_FONTI") || ha("TITOLARE_CONFERMATO") || ha("SENZA_TITOLARE")) return fai("TITOLARE_TROVATO", { titolareAttivo: attivo });
+    if (ha("TITOLARE_DUE_FONTI") || ha("TITOLARE_CONFERMATO")) return fai("TITOLARE_TROVATO", { titolareAttivo: attivo });
     if (ha("TITOLARE_UNA_FONTE")) return fai("DA_VERIFICARE", { titolareAttivo: attivo });
     if (ha("ANALIZZATA")) return fai("ANALIZZATA", { titolareAttivo: attivo });
     return fai("TROVATA", { titolareAttivo: attivo });
@@ -194,7 +196,6 @@ const DA: Record<Exclude<Passo, "SCARTATA">, CodiceScheda[]> = {
   TITOLARE_UNA_FONTE: ["ANALIZZATA"],
   TITOLARE_DUE_FONTI: ["ANALIZZATA", "DA_VERIFICARE"],
   TITOLARE_CONFERMATO: ["DA_VERIFICARE"],
-  SENZA_TITOLARE: ["ANALIZZATA", "DA_VERIFICARE"],
   APPROVATA: ["TITOLARE_TROVATO"],
 };
 const PRIMA_DELL_APPROVAZIONE: CodiceScheda[] = ["TROVATA", "ANALIZZATA", "DA_VERIFICARE", "TITOLARE_TROVATO"];

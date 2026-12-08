@@ -17,6 +17,7 @@ const i = (tipo: string, giorni: number, esito: string | null = null): Interazio
 
 const ATTIVO: SocialTitolare[] = [{ social: "linkedin", url: "https://linkedin.com/in/mario", ultimoPost: giorniFa(10) }];
 const FERMO: SocialTitolare[] = [{ social: "instagram", url: "https://instagram.com/mario", ultimoPost: giorniFa(200) }];
+const APPROVATA_PRIMA = [p("TROVATA", 20), p("ANALIZZATA", 19), p("TITOLARE_DUE_FONTI", 18)];
 const APPROVATA = [p("TROVATA", 20), p("ANALIZZATA", 19), p("TITOLARE_DUE_FONTI", 18), p("APPROVATA", 17)];
 
 describe("Stato della scheda — prima dell'approvazione", () => {
@@ -28,10 +29,10 @@ describe("Stato della scheda — prima dell'approvazione", () => {
     expect(statoScheda([p("TROVATA"), p("ANALIZZATA"), p("TITOLARE_DUE_FONTI")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO"));
   it("da verificare e confermato da Alessio: titolare trovato", () =>
     expect(statoScheda([p("TROVATA"), p("ANALIZZATA"), p("TITOLARE_UNA_FONTE"), p("TITOLARE_CONFERMATO")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO"));
-  it("chi decide non si trova ma c'è l'email dell'azienda: si può approvare", () => {
-    expect(statoScheda([p("TROVATA"), p("ANALIZZATA"), p("SENZA_TITOLARE")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO");
-    expect(passoAmmesso("SENZA_TITOLARE", "TROVATA", {} as SchedaPerRegole)).toMatch(/si fa da/);
-    expect(passoAmmesso("SENZA_TITOLARE", "ANALIZZATA", {} as SchedaPerRegole)).toBeNull();
+  it("un profilo di cui non si sa l'ultimo post si scalda (lo legge il giro dei commenti)", () => {
+    const sconosciuto: SocialTitolare[] = [{ social: "linkedin", url: "https://linkedin.com/in/mario", ultimoPost: null }];
+    expect(statoScheda([...APPROVATA_PRIMA, p("APPROVATA", 1)], sconosciuto, [], OGGI).codice).toBe("IN_RISCALDAMENTO");
+    expect(statoScheda([...APPROVATA_PRIMA, p("APPROVATA", 1)], [], [], OGGI).codice).toBe("VIA_BNI");
   });
   it("lo scarto vince e tiene il motivo", () => {
     const s = statoScheda([p("TROVATA"), p("SCARTATA", 1, "NESSUN_DIFETTO")], [], [], OGGI);

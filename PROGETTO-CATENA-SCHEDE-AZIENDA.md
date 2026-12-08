@@ -13,12 +13,11 @@
 > **Poi (8/12):** Liliana spenta; aggiunti e attivati Epsilon Software e Zeta Piscine (Piscine Arcobaleno), con un problema
 > risolto proposto ciascuno. Casi attivi: IEM, Tecno Signal, AD Solution, Epsilon, Zeta. Tutte le proposte da confermare.
 
-> **2026-12-08 sera — LA CATENA GIRA DA SOLA (v3.146).** Alessio: "fai tutto, non coinvolgermi nelle decisioni, devi
-> contattarla in autonomia, dimmi perché la contatti". Supera per questa tattica la regola del 26/11 "solo Alessio clicca"
-> (che resta per i social: qui il contatto è una **mail**). Cron VPS `20 8-18 * * 1-5` → `/api/cron/schede`: ricerca
-> (ritrovamenti dei casi attivi, 60/settimana) → Analista → Investigatore (2 fonti o sito con ruolo) → approvazione
-> automatica → prima mail al titolare (feriali 9-18, max 5/giorno) → lettura risposte. 14 problemi risolti con soluzione.
-> Interruttore: `SCHEDE_CONTATTO_SPENTO=1` nel `.env`. Dettagli in TECHNICAL-DOCS «La catena automatica (v3.146.0)».
+> **2026-12-08 sera — catena automatica sui 6 punti (v3.148).** Cron VPS `20 8-18 * * 1-5` → `/api/cron/schede`:
+> il CRM fa da solo 1 aziende simili (60/settimana), 2 problema già risolto (14 con soluzione), 3 titolare (2 fonti o
+> sito col ruolo). **4 decide Alessio, 5 scalda Alessio (titolari nei giri dei commenti), 6 il CRM prepara la bozza e la
+> manda Alessio.** Il v3.146 mandava anche le mail da solo: Alessio non lo voleva ("in autonomia" era lo sviluppo),
+> partita una sola mail (Imedia, 8/12 16:40), invio tolto in v3.148.
 
 **Obiettivo:** trovare aziende simili ai casi studio, vedere un difetto che Karalisweb ha già risolto per un cliente,
 trovare il titolare, scaldarlo sui social e preparare il primo messaggio. Alessio approva, clicca e manda: **15 minuti al giorno**.

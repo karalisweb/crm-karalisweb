@@ -2331,26 +2331,23 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - Limite noto: il difetto «testi del produttore copiati» (IEM) non si vede leggendo un sito solo.
 
 
-### La catena automatica (v3.146.0)
+### La catena delle schede (v3.146.0, sui 6 punti dal v3.148.0)
 
-- `src/lib/schede/catena.ts` (DB, rete, posta) + `catena-regole.ts` (pure, testate). Cron: `POST /api/cron/schede`
-  (CRON_SECRET; `?prova=1` = tutto tranne l'invio), crontab VPS `20 8-18 * * 1-5`.
-- **Ricercatore**: `ritrovamenti` delle chiavi dei casi studio ATTIVI → lead con sito, non `NON_TARGET/CLIENTE/PERSO/ARCHIVIATO`,
-  non disiscritti, senza scheda, senza persone e senza lavorazione (= non già in un'altra tattica). 60 schede a settimana.
-- **Analista**: `analizzaScheda` sulle TROVATA (6 a giro; sito fatto col JavaScript → browser del server; sito morto o illeggibile → SCARTATA FUORI_PROFILO con la nota). **Investigatore**: home + 4 pagine (chi siamo, contatti…, con i
-  mailto) + 2 ricerche Google DataForSEO (`cercaSuGoogle`) → AI elenca i candidati → `titolareDaFonti`: due URL distinti
-  → TITOLARE_DUE_FONTI; una sola dal sito con il ruolo (o nome nel nome dell'azienda) → TITOLARE_UNA_FONTE +
-  TITOLARE_CONFERMATO (chi = regola); una sola altrove → resta DA_VERIFICARE; nessun titolare ma un'email sul sito → `SENZA_TITOLARE` (v3.147, vale come
-  TITOLARE_TROVATO; la persona si chiama «Titolare di …» e la mail saluta con "Buongiorno,"). Salva `leads.email` (`sceltaEmail`: titolare
-  sul dominio → info@/commerciale@ → altro del dominio → webmail; mai un altro dominio aziendale).
-- **Approvazione**: `decidiScheda(si, chi: "regola")` su TITOLARE_TROVATO.
-- **Primo contatto**: AI scrive oggetto e testo (`SISTEMA_MESSAGGIO`), `messaggioValido` (niente gratuito, link al
-  calendario da `acquisizione_config.testi.linkCalendario`, niente segnaposto), 2 tentativi; `mandaOutreach` (footer GDPR,
-  List-Unsubscribe, copia in Posta inviata); interazione `RICHIESTA_CALL` (piattaforma email, registrata da crm) → stato
-  CONTATTATA; attività EMAIL_OUTREACH. Limiti: feriali 9-18 Roma, 5 al giorno (`agent_runs` `primo_contatto_scheda` FATTO).
-  Interruttore d'emergenza: `SCHEDE_CONTATTO_SPENTO=1` nel `.env`.
-- **Risposte**: IMAP INBOX in sola lettura, mittente = `leads.email` dopo l'invio → interazione `RISPOSTA_MAIL` + attività
-  + `sendInternalEmail` ad Alessio.
-- Un tentativo fallito (sito illeggibile o bucato, titolare non trovato, email mancante) non si rifà per 30 giorni.
-- Ogni giro lascia un `agent_runs` `giro_schede`; se ha scritto a qualcuno manda ad Alessio il riepilogo con i motivi.
+- `src/lib/schede/catena.ts` + `catena-regole.ts` (pure, testate). Cron `POST /api/cron/schede` (CRON_SECRET), crontab
+  VPS `20 8-18 * * 1-5`. **Non approva e non manda niente** (v3.148, decisione di Alessio dopo l'invio a Imedia).
+- **1 Ricercatore**: `ritrovamenti` delle chiavi dei casi studio ATTIVI → lead con sito, non `NON_TARGET/CLIENTE/PERSO/
+  ARCHIVIATO`, non disiscritti, senza scheda, senza persone e senza lavorazione (= non già in un'altra tattica). 60/settimana.
+- **2 Analista**: `analizzaScheda` sulle TROVATA (6 a giro; sito col JavaScript → browser del server; sito morto o
+  illeggibile → SCARTATA FUORI_PROFILO con la nota).
+- **3 Investigatore**: home + 4 pagine (chi siamo, contatti…, con i mailto) + 2 ricerche Google (`cercaSuGoogle`, link
+  di Google seguiti con `linkVero`) → AI elenca i candidati → `titolareDaFonti`: due URL distinti → TITOLARE_DUE_FONTI;
+  una sola dal sito con il ruolo (o nome nel nome dell'azienda) → TITOLARE_UNA_FONTE + TITOLARE_CONFERMATO (chi = regola);
+  una sola altrove → DA_VERIFICARE (Alessio). Salva `leads.email` (`sceltaEmail`) e il LinkedIn del titolare.
+- **4 Sì/no**: Alessio (`decidiScheda`, lista del mattino). **5 Riscaldamento**: `titolariDaScaldare` mette i titolari
+  IN_RISCALDAMENTO in testa a `profili_da_controllare` (giri dei commenti); un profilo senza data dell'ultimo post conta
+  come da scaldare (`titolareAttivo`). Clicca Alessio.
+- **6 Bozza**: su PRONTA_CONTATTO senza bozza, `preparaMessaggio` (AI, `messaggioValido`, link al calendario da
+  `acquisizione_config`) scrive `bozza_messaggio`. La manda Alessio.
+- `risposteSchede` legge ancora le risposte alle mail mandate dal CRM il 8/12 (solo Imedia).
+- Un tentativo fallito non si rifà per 30 giorni. Ogni giro lascia un `agent_runs` `giro_schede`.
 

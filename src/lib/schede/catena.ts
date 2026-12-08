@@ -1,22 +1,20 @@
 /**
- * La catena automatica delle schede azienda (v3.146). Alessio, 2026-12-08: "fai tutto quello che puoi, non
- * coinvolgermi in processi decisionali, devi contattarla in autonomia, dimmi per quale motivo la contatti".
+ * La catena delle schede azienda (v3.146, rimessa sui 6 punti in v3.148). Alessio, 2026-12-08: "fai tutto in
+ * autonomia" voleva dire lo sviluppo, NON l'invio: i 6 punti della specifica restano.
  *
- * Un giro (cron feriale, ogni ora 8-18) fa, con i limiti di catena-regole.ts:
- *   1. Ricercatore   → schede dalle aziende che il turno di ricerca ha trovato con le chiavi dei casi studio attivi
- *                      (con sito, libere: non clienti, non scartate, non già seguite da un'altra tattica);
- *   2. Analista      → legge il sito, abbina un problema già risolto da un caso studio, con la soluzione;
- *   3. Investigatore → il titolare dal sito e da Google/LinkedIn: due fonti, o il sito che lo dice col ruolo;
- *   4. Approvazione  → automatica (regola), il titolare diventa una persona del CRM (fonte "scheda");
- *   5. Primo contatto→ una mail al titolare (all'indirizzo del sito): il problema, il caso simile, la soluzione,
- *                      il link al calendario. Feriali 9-18, al massimo 5 al giorno, mai a chi si è disiscritto;
- *   6. Risposte      → legge la posta: chi risponde viene segnato e Alessio riceve una mail.
- * A fine giro, se ha scritto a qualcuno, manda ad Alessio l'elenco con il motivo di ogni contatto.
+ *   1. Trovare aziende simili  → CRM (Ricercatore: le aziende trovate con le chiavi dei casi studio attivi)
+ *   2. Il problema già risolto → CRM (Analista)
+ *   3. Il titolare             → CRM (Investigatore: due fonti, o il sito che lo dice col ruolo; una fonte sola →
+ *                                 "da verificare", lo guarda Alessio)
+ *   4. Sì o no                 → ALESSIO (lista del mattino)
+ *   5. Scaldare il titolare    → ALESSIO clicca; il CRM lo mette nei giri dei commenti (profili_da_controllare)
+ *   6. Primo messaggio e call  → il CRM prepara la bozza al primo segno del titolare; la manda ALESSIO
+ * Il CRM non approva e non manda niente da solo.
  */
 import * as cheerio from "cheerio";
 import { simpleParser } from "mailparser";
 import { db } from "@/lib/db";
-import { casellaImap, mandaOutreach, sendInternalEmail } from "@/lib/email";
+import { casellaImap, sendInternalEmail } from "@/lib/email";
 import { chiediJSON, REGOLE_COMUNI, type Schema } from "@/lib/agents/ai";
 import { budgetDisponibile } from "@/lib/agents/costi";
 import { dataForSeoConfigurato, linkDiGoogle, linkVero } from "@/lib/agents/dataforseo";
@@ -25,23 +23,20 @@ import { nomePulito, type Fonte } from "@/lib/agents/chi-decide-regole";
 import { scaricaPagina, scaricaTesto } from "@/lib/agents/pagina";
 import { eAutomatica, filtroMittente, stessoMittente, testoRisposta } from "@/lib/agents/risposte-regole";
 import { caricaConfig } from "@/lib/acquisizione/server";
-import { chiaveInterazione } from "@/lib/acquisizione/stato";
 import { analizzaScheda, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
-import { emailNelleFonti, LIMITI_CATENA, messaggiRimasti, messaggioValido, nomeDiBattesimo, oraDiRoma, orarioDiInvio, sceltaEmail, titolareDaFonti } from "./catena-regole";
-import { aggiornaScheda, aggiungiPasso, decidiScheda, ErroreSchede, leggiScheda } from "./server";
+import { emailNelleFonti, LIMITI_CATENA, messaggioValido, nomeDiBattesimo, sceltaEmail, titolareDaFonti } from "./catena-regole";
+import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda } from "./server";
 
 const STADI_FUORI = ["NON_TARGET", "CLIENTE", "PERSO", "ARCHIVIATO"] as const;
 const AGENTE_INDAGINE = "investigatore_scheda";
-const AGENTE_CONTATTO = "primo_contatto_scheda";
-const AGENTE_RISPOSTE = "risposte_scheda";
+const AGENTE_MESSAGGIO = "bozza_messaggio_scheda";
 const giorni = (n: number) => n * 86_400_000;
 
 export interface EsitoGiro {
   nuoveSchede: number;
   analizzate: { scheda: string; azienda: string; esito: string }[];
   titolari: { scheda: string; azienda: string; esito: string }[];
-  approvate: number;
-  contattate: { scheda: string; azienda: string; titolare: string | null; email: string; perche: string; caso: string | null; soluzione: string | null }[];
+  bozze: { scheda: string; azienda: string; titolare: string | null; perche: string; caso: string | null; soluzione: string | null }[];
   risposte: number;
   saltati: string[];
   errori: { passo: string; scheda?: string; errore: string }[];
@@ -203,11 +198,7 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
     }
 
     let esito: string;
-    if (!t && email) {
-      // v3.147: chi decide non si trova, ma l'azienda ha un indirizzo: si scrive all'azienda, senza nome.
-      await aggiungiPasso(schedaId, "SENZA_TITOLARE", { chi: "investigatore", nota: `Chi decide non si trova (sito e Google): si scrive a ${email}.` });
-      esito = "titolare non trovato: si scrive all'azienda";
-    } else if (!t) {
+    if (!t) {
       esito = "titolare non trovato";
     } else {
       const letto = oggi.toISOString();
@@ -240,119 +231,72 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
   }
 }
 
-// ─── 5. Primo contatto ──────────────────────────────────────────────────────
-
-interface Bozza {
-  oggetto: string;
-  testo: string;
-}
+// ─── 6. La bozza del primo messaggio (la manda Alessio) ──────────────────────
 
 const SISTEMA_MESSAGGIO = `${REGOLE_COMUNI}
 
-Scrivi la PRIMA mail di Alessio Loi al titolare di un'azienda che non lo conosce. Scopo: una call di 20 minuti.
-Struttura, in poche righe (massimo 120 parole), dando del lei:
-1. Saluto con il nome di battesimo ("Buongiorno Mario,") e chi è Alessio in mezza riga: Alessio Loi di Karalisweb, a Cagliari; aiuta le aziende a farsi scegliere anche da chi non le conosce.
+Scrivi il PRIMO messaggio privato di Alessio Loi al titolare di un'azienda. Il titolare ha appena dato un segno ad Alessio sui social (ha risposto a un suo commento, accettato il collegamento o messo un mi piace): il messaggio parte da lì, sul social dove si sono incrociati. Lo manda Alessio, a mano. Scopo: una call di 20 minuti.
+Struttura, in poche righe (massimo 90 parole), dando del lei:
+1. Saluto con il nome di battesimo e un aggancio al contatto avuto sui social, senza inventare di cosa si è parlato.
 2. Il problema notato sul suo sito, detto in modo concreto e rispettoso, con il dettaglio che lo dimostra.
-3. Il caso simile: con quale azienda e di che settore Karalisweb ha lavorato proprio su questo punto, in una frase. Non inventare risultati né numeri, non raccontare i piani interni del cliente (date, documenti): basta dire che è lo stesso punto su cui ha lavorato con loro.
-4. Cosa vorrebbe dire per lui (la soluzione), in una frase.
-5. La proposta: parlarne 20 minuti, con il link al calendario scritto per intero.
-6. Firma: "Alessio Loi — Karalisweb".
-Forma: i testi del problema e della soluzione che ricevi possono dare del "voi": riscrivili dando del lei. Dai sempre del lei al titolare (mai "voi" e "lei" mischiati: per l'azienda "la sua azienda", "il suo sito"); paragrafi brevi separati da una riga vuota.
-Vietato: parole interne come "Documento Strategico", "Metodo", "piano", "brand check"; offrire qualcosa di gratuito (analisi, consulenza, audit, regali), "senza impegno", toni da venditore, punti esclamativi, segnaposto tra parentesi.
-L'oggetto è breve e concreto, con il nome dell'azienda, senza parole da pubblicità.`;
-const SCHEMA_MESSAGGIO: Schema = { type: "object", required: ["oggetto", "testo"], properties: { oggetto: { type: "string" }, testo: { type: "string" } } };
+3. Il caso simile: con quale azienda e di che settore Karalisweb ha lavorato proprio su questo punto, in una frase. Niente risultati inventati né piani interni del cliente.
+4. La proposta: parlarne 20 minuti, con il link al calendario scritto per intero.
+5. Firma: "Alessio".
+Forma: i testi del problema e della soluzione che ricevi possono dare del "voi": riscrivili dando del lei. Paragrafi brevi separati da una riga vuota.
+Vietato: parole interne come "Documento Strategico", "Metodo", "piano", "brand check"; offrire qualcosa di gratuito (analisi, consulenza, audit, regali), "senza impegno", toni da venditore, punti esclamativi, segnaposto tra parentesi.`;
+const SCHEMA_MESSAGGIO: Schema = { type: "object", required: ["testo"], properties: { testo: { type: "string" } } };
 
-async function scriviMessaggio(d: {
-  azienda: string;
-  titolare: string | null;
-  difetto: string;
-  soluzione: string | null;
-  caso: { azienda: string | null; settore: string | null; difetto: string; risultato: string } | null;
-  link: string;
-}): Promise<{ bozza: Bozza; costo: number }> {
-  let ultimoMotivo = "";
-  let costo = 0;
-  for (let tentativo = 0; tentativo < 2; tentativo++) {
-    const ai = await chiediJSON<Bozza>({
-      sistema: SISTEMA_MESSAGGIO,
-      testo: [
-        `AZIENDA: ${nomePulito(d.azienda)}`,
-        d.titolare ? `TITOLARE: ${d.titolare} (saluto: ${nomeDiBattesimo(d.titolare)})` : `TITOLARE: non si sa chi è. La mail va all'indirizzo dell'azienda: saluto "Buongiorno," e una riga che chiede di girarla al titolare.`,
-        `PROBLEMA NOTATO SUL SUO SITO: ${d.difetto}`,
-        d.soluzione ? `SOLUZIONE PER LUI: ${d.soluzione}` : null,
-        d.caso ? `CASO SIMILE: ${d.caso.azienda ?? "un cliente"} (${d.caso.settore ?? "settore simile"}). Il problema che aveva: ${d.caso.difetto} Cosa è stato fatto: ${d.caso.risultato}` : null,
-        `LINK AL CALENDARIO: ${d.link}`,
-        ultimoMotivo ? `ATTENZIONE: la versione di prima era sbagliata (${ultimoMotivo}). Correggi.` : null,
-      ]
-        .filter(Boolean)
-        .join("\n"),
-      schema: SCHEMA_MESSAGGIO,
-      maxTokens: 1500,
-    });
-    costo += ai.costCents;
-    const testo = ai.dati.testo.trim();
-    const motivo = messaggioValido(`${ai.dati.oggetto}\n${testo}`, d.link);
-    if (!motivo) return { bozza: { oggetto: ai.dati.oggetto.trim(), testo }, costo };
-    ultimoMotivo = motivo;
-  }
-  throw new ErroreSchede(422, `Il messaggio non va bene neanche al secondo tentativo: ${ultimoMotivo}.`);
-}
-
-/** Quanti primi messaggi sono partiti oggi (Roma). */
-async function mandatiOggi(oggi: Date): Promise<number> {
-  const runs = await db.agentRun.findMany({ where: { agent: AGENTE_CONTATTO, status: "FATTO", startedAt: { gte: new Date(oggi.getTime() - giorni(1.5)) } }, select: { startedAt: true } });
-  const giorno = oraDiRoma(oggi).data;
-  return runs.filter((r) => r.startedAt && oraDiRoma(r.startedAt).data === giorno).length;
-}
-
-/**
- * Scrive e manda il primo messaggio di una scheda approvata. `prova`: scrive la bozza ma non manda (per controllare).
- */
-export async function primoContatto(schedaId: string, oggi = new Date(), opz: { prova?: boolean } = {}): Promise<EsitoGiro["contattate"][number]> {
+/** Scrive la bozza del primo messaggio di una scheda "Pronta per il contatto". Non manda niente. */
+export async function preparaMessaggio(schedaId: string, oggi = new Date()): Promise<EsitoGiro["bozze"][number]> {
   const s = await leggiScheda(schedaId, oggi);
-  if (!["IN_RISCALDAMENTO", "VIA_BNI", "PRONTA_CONTATTO"].includes(s.stato.codice)) throw new ErroreSchede(409, `La scheda è «${s.stato.nome}».`);
-  if (!s.personaId) throw new ErroreSchede(409, "Manca la persona a cui scrivere.");
-  if (!s.difetto) throw new ErroreSchede(409, "Manca il problema.");
-  const lead = await db.lead.findUnique({ where: { id: s.leadId }, select: { email: true, unsubscribed: true, name: true } });
-  if (lead?.unsubscribed) throw new ErroreSchede(403, "Si è disiscritto: non si scrive.");
-  if (!lead?.email) throw new ErroreSchede(409, "Nessun indirizzo email sul sito.");
+  if (s.stato.codice !== "PRONTA_CONTATTO") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: la bozza si prepara al primo segno del titolare.`);
+  if (!s.titolareNome || !s.difetto) throw new ErroreSchede(409, "Mancano il titolare o il problema.");
   const { testi } = await caricaConfig();
   const link = testi.linkCalendario.trim();
   if (!link) throw new ErroreSchede(409, "Manca il link al calendario (Impostazioni di Passi di oggi).");
-
   const caso = s.difettoRisolto
-    ? await db.difettoRisolto.findUnique({ where: { id: s.difettoRisolto.id }, select: { difetto: true, risultato: true, casoStudio: { select: { aziendaNome: true, settore: true, titolo: true } } } })
+    ? await db.difettoRisolto.findUnique({ where: { id: s.difettoRisolto.id }, select: { difetto: true, casoStudio: { select: { aziendaNome: true, settore: true, titolo: true } } } })
     : null;
   const soluzione = s.soluzione ?? s.difettoRisolto?.soluzione ?? null;
+  const segno = [...(s.persona?.interazioni ?? [])].reverse().find((i) => ["RISPOSTA_A_COMMENTO", "COLLEGAMENTO_ACCETTATO", "MI_PIACE_RICEVUTO", "RISPOSTA_INVITO", "ISCRIZIONE"].includes(i.tipo));
 
-  const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_CONTATTO, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId, prova: !!opz.prova } } });
+  const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_MESSAGGIO, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId } } });
+  let costo = 0;
   try {
-    const { bozza, costo } = await scriviMessaggio({
-      azienda: s.lead.name,
-      titolare: s.titolareNome,
-      difetto: s.difetto,
-      soluzione,
-      caso: caso ? { azienda: caso.casoStudio.aziendaNome ?? caso.casoStudio.titolo, settore: caso.casoStudio.settore, difetto: caso.difetto, risultato: caso.risultato } : null,
-      link,
-    });
-    await aggiornaScheda(schedaId, "contatto", { bozza_messaggio: `Oggetto: ${bozza.oggetto}\n\n${bozza.testo}` }, AGENTE_CONTATTO);
-    const esito = { scheda: schedaId, azienda: s.lead.name, titolare: s.titolareNome ?? null, email: lead.email, perche: s.difetto, caso: caso?.casoStudio.aziendaNome ?? null, soluzione };
-    if (opz.prova) {
-      await db.agentRun.update({ where: { id: run.id }, data: { status: "FALLITO", finishedAt: new Date(), costCents: costo, error: "prova: bozza scritta, non mandata" } });
-      return esito;
+    let motivo = "";
+    let testo = "";
+    for (let tentativo = 0; tentativo < 2; tentativo++) {
+      const ai = await chiediJSON<{ testo: string }>({
+        sistema: SISTEMA_MESSAGGIO,
+        testo: [
+          `AZIENDA: ${nomePulito(s.lead.name)}`,
+          `TITOLARE: ${s.titolareNome} (saluto: ${nomeDiBattesimo(s.titolareNome)})`,
+          segno ? `IL SUO SEGNO: ${segno.tipo.toLowerCase().replace(/_/g, " ")}${segno.testo ? ` — «${segno.testo.slice(0, 300)}»` : ""}` : null,
+          `PROBLEMA NOTATO SUL SUO SITO: ${s.difetto}`,
+          soluzione ? `SOLUZIONE PER LUI: ${soluzione}` : null,
+          caso ? `CASO SIMILE: ${caso.casoStudio.aziendaNome ?? caso.casoStudio.titolo} (${caso.casoStudio.settore ?? "settore simile"}). Il problema che aveva: ${caso.difetto}` : null,
+          `LINK AL CALENDARIO: ${link}`,
+          motivo ? `ATTENZIONE: la versione di prima era sbagliata (${motivo}). Correggi.` : null,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        schema: SCHEMA_MESSAGGIO,
+        maxTokens: 1200,
+      });
+      costo += ai.costCents;
+      testo = ai.dati.testo.trim();
+      const no = messaggioValido(testo, link);
+      if (!no) break;
+      motivo = no;
+      testo = "";
     }
-    const invio = await mandaOutreach(lead.email, bozza.oggetto, bozza.testo, s.leadId, { inInviata: true });
-    if (!invio.inviata) throw new ErroreSchede(502, "La mail non è partita (server di posta): si riprova al prossimo giro.");
-    const quando = new Date();
-    await db.interazione.create({
-      data: { personaId: s.personaId, tipo: "RICHIESTA_CALL", piattaforma: "email", quando, testo: `${bozza.oggetto}\n\n${bozza.testo}`, registrataDa: "crm", chiave: chiaveInterazione(s.personaId, "RICHIESTA_CALL", null, quando) },
-    });
-    await db.activity.create({ data: { leadId: s.leadId, type: "EMAIL_OUTREACH", notes: `[Schede] Primo contatto a ${lead.email}: ${s.difetto}`, createdBy: "crm_auto" } });
+    if (!testo) throw new ErroreSchede(422, `La bozza non va bene neanche al secondo tentativo: ${motivo}.`);
+    await aggiornaScheda(schedaId, "contatto", { bozza_messaggio: testo }, AGENTE_MESSAGGIO);
     await db.agentRun.update({ where: { id: run.id }, data: { status: "FATTO", finishedAt: new Date(), costCents: costo } });
-    return esito;
+    return { scheda: schedaId, azienda: s.lead.name, titolare: s.titolareNome, perche: s.difetto, caso: caso?.casoStudio.aziendaNome ?? null, soluzione };
   } catch (err) {
     const e = err instanceof Error ? err.message : String(err);
-    await db.agentRun.update({ where: { id: run.id }, data: { status: "FALLITO", finishedAt: new Date(), error: e.slice(0, 500) } });
+    await db.agentRun.update({ where: { id: run.id }, data: { status: "FALLITO", finishedAt: new Date(), costCents: costo, error: e.slice(0, 500) } });
     throw err;
   }
 }
@@ -408,18 +352,9 @@ export async function risposteSchede(oggi = new Date()): Promise<number> {
 
 // ─── Il giro ────────────────────────────────────────────────────────────────
 
-function riassunto(g: EsitoGiro): string {
-  const base = process.env.NEXTAUTH_URL || "https://crm.karalisweb.it";
-  const righe = g.contattate.map(
-    (c, i) =>
-      `${i + 1}. ${c.azienda} — ${c.titolare ?? "titolare"} (${c.email})\n   Perché: ${c.perche}\n   Caso simile: ${c.caso ?? "—"}\n   Soluzione proposta: ${c.soluzione ?? "—"}\n   Scheda: ${base}/schede/${c.scheda}`,
-  );
-  return `Il CRM ha scritto il primo messaggio a ${g.contattate.length} ${g.contattate.length === 1 ? "azienda" : "aziende"}. Le copie sono nella tua Posta inviata: le risposte arrivano lì e il CRM ti avvisa.\n\n${righe.join("\n\n")}`;
-}
-
-/** Un giro della catena. `prova`: fa tutto tranne mandare le mail (le bozze restano sulle schede). */
-export async function giroSchede(oggi = new Date(), opz: { prova?: boolean; senzaRicerca?: boolean } = {}): Promise<EsitoGiro> {
-  const g: EsitoGiro = { nuoveSchede: 0, analizzate: [], titolari: [], approvate: 0, contattate: [], risposte: 0, saltati: [], errori: [] };
+/** Un giro della catena: i punti 1-3 e la bozza del punto 6. Decidere, scaldare e mandare restano ad Alessio. */
+export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolean } = {}): Promise<EsitoGiro> {
+  const g: EsitoGiro = { nuoveSchede: 0, analizzate: [], titolari: [], bozze: [], risposte: 0, saltati: [], errori: [] };
   const passo = async <T>(nome: string, scheda: string | undefined, f: () => Promise<T>): Promise<T | null> => {
     try {
       return await f();
@@ -433,10 +368,10 @@ export async function giroSchede(oggi = new Date(), opz: { prova?: boolean; senz
     return g;
   }
 
-  // 1. Ricercatore
+  // 1. Trovare aziende simili
   if (!opz.senzaRicerca) g.nuoveSchede = (await passo("ricercatore", undefined, () => ricercatore(oggi))) ?? 0;
 
-  // 2. Analista
+  // 2. Il problema già risolto
   const giaAnalizzate = await tentateDiRecente("analista_scheda", oggi);
   for (const id of await schedeIn("TROVATA", oggi, giaAnalizzate, LIMITI_CATENA.analisiPerGiro)) {
     const r = await passo("analista", id, () => analizzaScheda(id, "analista"));
@@ -456,53 +391,27 @@ export async function giroSchede(oggi = new Date(), opz: { prova?: boolean; senz
     }
   }
 
-  // 3. Investigatore
+  // 3. Il titolare
   const giaIndagate = await tentateDiRecente(AGENTE_INDAGINE, oggi);
   for (const id of await schedeIn("ANALIZZATA", oggi, giaIndagate, LIMITI_CATENA.indaginiPerGiro)) {
     const r = await passo("investigatore", id, () => investigatore(id, oggi));
     if (r) g.titolari.push({ scheda: id, azienda: (await leggiScheda(id, oggi)).lead.name, esito: r });
   }
 
-  // 4. Approvazione automatica
-  for (const id of await schedeIn("TITOLARE_TROVATO", oggi, new Set(), 50)) {
-    const ok = await passo("approvazione", id, () => decidiScheda(id, true, { chi: "regola", nota: "Approvata in automatico: problema abbinato a un caso studio e titolare confermato." }));
-    if (ok) g.approvate++;
+  // 4-5: decide e scalda Alessio. 6: la bozza al primo segno del titolare (la manda lui).
+  const giaPreparate = await tentateDiRecente(AGENTE_MESSAGGIO, oggi);
+  for (const id of await schedeIn("PRONTA_CONTATTO", oggi, giaPreparate, 10)) {
+    const s = await leggiScheda(id, oggi);
+    if (s.bozzaMessaggio) continue;
+    const r = await passo("bozza del messaggio", id, () => preparaMessaggio(id, oggi));
+    if (r) g.bozze.push(r);
   }
 
-  // 5. Primo contatto
-  if (!opz.prova && process.env.SCHEDE_CONTATTO_SPENTO === "1") g.saltati.push("primo contatto spento (SCHEDE_CONTATTO_SPENTO=1)");
-  else if (!opz.prova && !orarioDiInvio(oggi)) g.saltati.push("fuori orario: i messaggi partono nei feriali dalle 9 alle 18");
-  else {
-    let rimasti = opz.prova ? LIMITI_CATENA.messaggiAlGiorno : messaggiRimasti(await mandatiOggi(oggi));
-    const giaContattate = await tentateDiRecente(AGENTE_CONTATTO, oggi);
-    const pronte = [
-      ...(await schedeIn("PRONTA_CONTATTO", oggi, giaContattate, 20)),
-      ...(await schedeIn("IN_RISCALDAMENTO", oggi, giaContattate, 20)),
-      ...(await schedeIn("VIA_BNI", oggi, giaContattate, 20)),
-    ];
-    for (const id of pronte) {
-      if (rimasti <= 0) {
-        g.saltati.push("raggiunti i messaggi di oggi");
-        break;
-      }
-      const r = await passo("primo contatto", id, () => primoContatto(id, oggi, { prova: opz.prova }));
-      if (r) {
-        g.contattate.push(r);
-        rimasti--;
-      }
-    }
-  }
-
-  // 6. Risposte
+  // Le risposte alle mail già mandate (solo quelle del primo giro del 8/12).
   g.risposte = (await passo("risposte", undefined, () => risposteSchede(oggi))) ?? 0;
 
   await db.agentRun.create({
-    data: { agent: "giro_schede", status: g.errori.length ? "FALLITO" : "FATTO", attempts: 1, startedAt: oggi, finishedAt: new Date(), error: g.errori.length ? JSON.stringify(g.errori).slice(0, 500) : null, input: { prova: !!opz.prova, contattate: g.contattate.length, nuove: g.nuoveSchede } },
+    data: { agent: "giro_schede", status: g.errori.length ? "FALLITO" : "FATTO", attempts: 1, startedAt: oggi, finishedAt: new Date(), error: g.errori.length ? JSON.stringify(g.errori).slice(0, 500) : null, input: { nuove: g.nuoveSchede, analizzate: g.analizzate.length, titolari: g.titolari.length, bozze: g.bozze.length } },
   });
-  if (g.contattate.length && !opz.prova) {
-    await sendInternalEmail(`Schede: il CRM ha scritto a ${g.contattate.length} ${g.contattate.length === 1 ? "azienda" : "aziende"}`, riassunto(g)).catch(() => false);
-  }
   return g;
 }
-
-export { AGENTE_CONTATTO, AGENTE_INDAGINE, AGENTE_RISPOSTE };

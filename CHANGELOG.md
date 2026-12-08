@@ -14,6 +14,22 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.148.0] - 2026-12-08
+
+### Changed
+- **La catena torna sui 6 punti, niente invio automatico.** Alessio: "fare tutto in autonomia" era lo sviluppo, non
+  l'invio. Il 8/12 alle 16:40 il CRM aveva mandato da solo una mail (a Imedia, azienda di un amico, forse chiusa):
+  invio fermato alle 16:47 e tolto. Ora il CRM fa da solo solo i punti 1-3 (aziende simili, problema già risolto,
+  titolare); **decide Alessio** (sì o no, nella lista del mattino), **scalda Alessio** (i titolari approvati entrano nei
+  giri dei commenti: `profili_da_controllare`), e al primo segno del titolare il CRM **prepara la bozza** del messaggio,
+  che **manda Alessio**.
+- Un titolare con un profilo social di cui non si sa ancora l'ultimo post si scalda (lo legge il giro dei commenti);
+  prima finiva sempre «via BNI».
+
+### Removed
+- Approvazione automatica, invio automatico della mail e il riepilogo degli invii (v3.146-3.147); il passo
+  `SENZA_TITOLARE` (scrivere all'azienda senza titolare) non si usa più.
+
 ## [3.147.0] - 2026-12-08
 
 ### Added

@@ -1,43 +1,19 @@
 /**
- * La catena automatica delle schede (v3.146, Alessio 2026-12-08: "fai tutto, non coinvolgermi nelle decisioni, devi
- * contattarla in autonomia") — le regole pure: titolare da due fonti, scelta dell'indirizzo email, quando si può
- * scrivere, quanti messaggi al giorno, cosa non può esserci nel messaggio. Niente DB: si provano con i test.
+ * La catena delle schede (v3.146, sui 6 punti dal v3.148) — le regole pure: titolare da due fonti, scelta
+ * dell'indirizzo email, cosa non può esserci nel messaggio. Niente DB: si provano con i test.
  */
 import { nelNomeAzienda, norma, parlaDi, type Fonte } from "@/lib/agents/chi-decide-regole";
 
-/** Quante schede nuove a settimana, quante analisi/indagini a giro, quanti primi messaggi al giorno. */
+/** Quante schede nuove a settimana, quante analisi e ricerche del titolare a giro. */
 export const LIMITI_CATENA = {
   schedeASettimana: 60,
   analisiPerGiro: 6,
   indaginiPerGiro: 6,
-  messaggiAlGiorno: 5,
-  /** Ore (Roma) in cui partono i messaggi, nei giorni feriali. */
-  oraInizio: 9,
-  oraFine: 18,
   /** Dopo un tentativo fallito (sito illeggibile, titolare non trovato) la scheda si riprova dopo questi giorni. */
   giorniPrimaDiRiprovare: 30,
 } as const;
 
 const RUOLI = /titolar|amministrator|fondator|founder|\bceo\b|\bsoci[oa]\b|proprietari|owner|president|legale rappresentante|direttore generale/i;
-
-/** Ora e giorno della settimana a Roma (il server gira in UTC). */
-export function oraDiRoma(d: Date): { ora: number; giorno: number; data: string } {
-  const f = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", hourCycle: "h23", weekday: "short", year: "numeric", month: "2-digit", day: "2-digit" });
-  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
-  const giorni: Record<string, number> = { dom: 0, lun: 1, mar: 2, mer: 3, gio: 4, ven: 5, sab: 6 };
-  return { ora: Number(p.hour), giorno: giorni[String(p.weekday).toLowerCase().slice(0, 3)] ?? 0, data: `${p.year}-${p.month}-${p.day}` };
-}
-
-/** Si può mandare un primo messaggio adesso? Feriali, dalle 9 alle 18 di Roma. */
-export function orarioDiInvio(d: Date): boolean {
-  const { ora, giorno } = oraDiRoma(d);
-  return giorno >= 1 && giorno <= 5 && ora >= LIMITI_CATENA.oraInizio && ora < LIMITI_CATENA.oraFine;
-}
-
-/** Quanti messaggi si possono ancora mandare oggi. */
-export function messaggiRimasti(mandatiOggi: number): number {
-  return Math.max(0, LIMITI_CATENA.messaggiAlGiorno - mandatiOggi);
-}
 
 export interface TitolareTrovato {
   nome: string;

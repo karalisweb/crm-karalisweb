@@ -71,12 +71,12 @@ function PercheContattarla({ s }: { s: Scheda }) {
         {s.titolareNome && <div className="break-words"><span className="text-muted-foreground">A chi: </span>{s.titolareNome}{s.titolareRuolo ? ` (${s.titolareRuolo})` : ""}{s.lead.email ? ` · ${s.lead.email}` : " · nessuna email sul sito"}</div>}
         {mandata ? (
           <details className="rounded-md border p-2">
-            <summary className="cursor-pointer">Mail mandata dal CRM il {giorno(mandata.quando)}{risposte.length ? ` · ha risposto (${risposte.length})` : " · nessuna risposta per ora"}</summary>
+            <summary className="cursor-pointer">Messaggio mandato il {giorno(mandata.quando)}{risposte.length ? ` · ha risposto (${risposte.length})` : " · nessuna risposta per ora"}</summary>
             <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-sm">{mandata.testo}</pre>
             {risposte.map((r, i) => <pre key={i} className="mt-2 whitespace-pre-wrap break-words font-sans text-sm border-t pt-2"><span className="text-muted-foreground">Risposta del {giorno(r.quando)}: </span>{r.testo}</pre>)}
           </details>
         ) : (
-          <div className="text-xs text-muted-foreground">Non ancora contattata: il CRM le scrive da solo quando il titolare è confermato (feriali 9-18, massimo 5 al giorno).</div>
+          <div className="text-xs text-muted-foreground">Non ancora contattata. Decidi tu se va avanti; poi scaldi il titolare sui social e, al suo primo segno, il CRM ti prepara il messaggio da mandare.</div>
         )}
       </CardContent>
     </Card>
