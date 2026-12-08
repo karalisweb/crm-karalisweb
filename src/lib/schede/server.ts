@@ -396,8 +396,10 @@ export async function aggiungiPasso(id: string, tipo: string, opz: { motivo?: st
 async function personaDelTitolare(s: SchedaCaricata): Promise<string> {
   if (s.personaId) return s.personaId;
   const social = socialDi(s.titolareSocial);
-  const url = (k: string) => social.find((x) => x.social === k && x.di !== "azienda")?.url?.replace(/[?#].*$/, "").replace(/\/+$/, "") ?? null;
-  const linkedinUrl = url("linkedin");
+  // v3.151: senza titolare (passo SOLO_AZIENDA) la "persona" da scaldare è la pagina dell'azienda (Facebook, Instagram).
+  const soloAzienda = !s.titolareNome && s.passi.some((x) => x.tipo === "SOLO_AZIENDA");
+  const url = (k: string) => social.find((x) => x.social === k && (soloAzienda || x.di !== "azienda"))?.url?.replace(/[?#].*$/, "").replace(/\/+$/, "") ?? null;
+  const linkedinUrl = soloAzienda ? null : url("linkedin");
   if (linkedinUrl) {
     const gia = await db.persona.findFirst({
       where: { OR: [linkedinUrl, `${linkedinUrl}/`].map((u) => ({ linkedinUrl: { equals: u, mode: "insensitive" as const } })) },
@@ -411,8 +413,8 @@ async function personaDelTitolare(s: SchedaCaricata): Promise<string> {
   const principale = [...social].sort((a, b) => (b.ultimoPost?.getTime() ?? 0) - (a.ultimoPost?.getTime() ?? 0))[0]?.social ?? null;
   const p = await db.persona.create({
     data: {
-      nome: s.titolareNome!,
-      ruolo: s.titolareRuolo,
+      nome: s.titolareNome ?? `Pagina di ${s.lead.name}`.slice(0, 200),
+      ruolo: s.titolareNome ? s.titolareRuolo : "titolare non trovato: si scalda la pagina dell'azienda",
       aziendaNome: s.lead.name,
       leadId: s.leadId,
       linkedinUrl,
@@ -420,7 +422,7 @@ async function personaDelTitolare(s: SchedaCaricata): Promise<string> {
       facebookUrl: url("facebook"),
       socialPrincipale: principale,
       fonte: "scheda",
-      note: `Titolare dalla scheda azienda ${s.id}`,
+      note: soloAzienda ? `Pagina dell'azienda dalla scheda ${s.id} (titolare non trovato)` : `Titolare dalla scheda azienda ${s.id}`,
     },
     select: { id: true },
   });
@@ -497,7 +499,7 @@ export async function listaDelMattinoSchede(oggi = new Date(), massimo?: number)
         azienda: s.lead.name,
         sito: s.lead.website,
         stato: stato.nome,
-        titolare: s.titolareNome,
+        titolare: s.titolareNome ?? (s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? "pagina dell'azienda" : null),
         social: social.map((x) => ({ social: x.social, url: x.url, ultimo_post: x.ultimoPost?.toISOString().slice(0, 10) ?? null })),
         fonti_titolare: fontiDi(s.titolareFonti).map((f) => f.url),
         difetto: s.difetto,

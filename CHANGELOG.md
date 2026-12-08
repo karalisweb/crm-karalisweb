@@ -14,6 +14,18 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.151.0] - 2026-12-08
+
+### Added
+- **Se il titolare non si trova, si scalda l'azienda** (decisione di Alessio). Nel primo giro col nuovo ordine 6 aziende
+  su 6 non avevano il titolare online: per le SRL il nome dell'amministratore sta solo nella visura a pagamento. Ora, se
+  l'azienda ha una pagina Facebook o Instagram, la scheda va avanti (passo nuovo `SOLO_AZIENDA`): con il sì, nella
+  lista delle persone da commentare entra «Pagina di …» con i suoi profili, si commentano i post della pagina, e il
+  messaggio va alla pagina («Buongiorno,» e la richiesta di girarlo al titolare). Si scarta solo se manca anche la pagina.
+
+### Operativo
+- Le 10 schede scartate l'8/12 per «chi decide non si trova» rimesse in giro con la regola nuova.
+
 ## [3.150.0] - 2026-12-08
 
 ### Changed

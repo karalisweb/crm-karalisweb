@@ -95,11 +95,11 @@ async function main() {
     await stato(id, "CALL_FISSATA", "6. Prenota la call (calendario o «Call fissata»)");
   }
 
-  // ── B. Titolare che non si trova: si scarta prima di analizzare il sito ──
-  righe.push("\nB. Titolare che non si trova");
+  // ── B. Titolare che non si trova, e l'azienda non è sui social: si scarta prima di analizzare il sito ──
+  righe.push("\nB. Titolare che non si trova e azienda non sui social");
   {
     const { id } = await trovata(2);
-    await aggiungiPasso(id, "SCARTATA", { chi: "investigatore", motivo: "SENZA_TITOLARE", nota: "Cercato sul sito, su Google, su LinkedIn e nel registro delle imprese." });
+    await aggiungiPasso(id, "SCARTATA", { chi: "investigatore", motivo: "SENZA_TITOLARE", nota: "Nessun titolare con una fonte, e il sito non porta a Facebook o Instagram." });
     await stato(id, "SCARTATA", "2. Nessuna fonte → scartata con il motivo (il sito non si analizza: niente spesa)");
     let rifiutato = false;
     try {
@@ -109,6 +109,26 @@ async function main() {
     }
     if (!rifiutato) errori++;
     righe.push(`   ${rifiutato ? "OK " : "NO "} non si può più approvare né contattare`);
+  }
+
+  // ── E. Titolare che non si trova, ma l'azienda è su Instagram: si scalda la pagina ──
+  righe.push("\nE. Titolare che non si trova, ma l'azienda è su Instagram: si scalda la pagina");
+  {
+    const { id, sito } = await trovata(7);
+    await aggiornaScheda(id, "social", { social: [{ social: "instagram", url: "https://www.instagram.com/provascenario7", di: "azienda", letto_il: ieri }] }, "investigatore");
+    await aggiungiPasso(id, "SOLO_AZIENDA", { chi: "investigatore" });
+    await stato(id, "TITOLARE_TROVATO", "2. Titolare non trovato, pagina Instagram dell'azienda sì → si va avanti");
+    await problema(id, sito, null, "prove_visibili");
+    await decidiScheda(id, true, { chi: "alessio" });
+    const s = await leggiScheda(id);
+    const pagina = await db.persona.findUnique({ where: { id: s.personaId! }, select: { nome: true, instagramUrl: true } });
+    const ok = !!pagina?.instagramUrl && pagina.nome.startsWith("Pagina di");
+    if (!ok) errori++;
+    righe.push(`   ${ok ? "OK " : "NO "} 4. Sì → nella lista da commentare c'è «${pagina?.nome}» con il suo Instagram`);
+    await stato(id, "IN_RISCALDAMENTO", "5. Si scalda la pagina dell'azienda");
+    await interazione(s.personaId!, "COMMENTO", 3, "https://www.instagram.com/p/prova-7");
+    await interazione(s.personaId!, "RISPOSTA_A_COMMENTO", 1, "https://www.instagram.com/p/prova-7");
+    await stato(id, "PRONTA_CONTATTO", "5. La pagina risponde al commento → il messaggio va alla pagina");
   }
 
   // ── B bis. Titolare trovato ma né lui né l'azienda sui social ──
@@ -180,7 +200,7 @@ async function main() {
 async function pulisci() {
   const leads = await db.lead.findMany({ where: { name: { startsWith: "PROVA SCENARIO" } }, select: { id: true } });
   const ids = leads.map((l) => l.id);
-  await db.persona.deleteMany({ where: { OR: [{ leadId: { in: ids } }, { nome: "Mario Prova" }] } });
+  await db.persona.deleteMany({ where: { OR: [{ leadId: { in: ids } }, { nome: "Mario Prova" }, { nome: { startsWith: "Pagina di PROVA SCENARIO" } }] } });
   await db.schedaAzienda.deleteMany({ where: { leadId: { in: ids } } });
   await db.lead.deleteMany({ where: { id: { in: ids } } });
 }

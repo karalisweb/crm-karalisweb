@@ -214,13 +214,20 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
     }
 
     let esito: string;
-    if (!t) {
-      // Punto 3 non riuscito: senza chi decide non c'è relazione possibile (regola "senza relazione molla").
-      esito = "titolare non trovato";
+    if (!t && socialAzienda.some((x) => x.social !== "linkedin")) {
+      // v3.151 (Alessio: "scalda l'azienda"): chi decide non si trova, ma l'azienda è su Facebook o Instagram: si scalda
+      // la sua pagina e il messaggio andrà alla pagina, all'attenzione del titolare.
+      const letto = oggi.toISOString();
+      await aggiornaScheda(schedaId, "social", { social: socialAzienda.map((x) => ({ social: x.social, url: x.url, di: "azienda", letto_il: letto })) }, "investigatore");
+      await aggiungiPasso(schedaId, "SOLO_AZIENDA", { chi: "investigatore", nota: `Chi decide non si trova (sito, Google, LinkedIn): si scalda la pagina dell'azienda (${socialAzienda.map((x) => x.social).join(", ")}).` });
+      esito = "titolare non trovato: si scalda la pagina dell'azienda";
+    } else if (!t) {
+      // Né il titolare né una pagina dell'azienda da scaldare: non c'è relazione possibile ("senza relazione molla").
+      esito = "titolare non trovato e azienda non sui social";
       await aggiungiPasso(schedaId, "SCARTATA", {
         chi: "investigatore",
         motivo: "SENZA_TITOLARE",
-        nota: `Cercato sul sito (${sito.length} pagine) e su Google e LinkedIn: nessun titolare, amministratore o fondatore con una fonte.`,
+        nota: `Cercato sul sito (${sito.length} pagine) e su Google e LinkedIn: nessun titolare con una fonte, e il sito non porta a Facebook o Instagram.`,
       });
     } else {
       const letto = oggi.toISOString();
@@ -284,7 +291,7 @@ const SCHEMA_MESSAGGIO: Schema = { type: "object", required: ["testo"], properti
 export async function preparaMessaggio(schedaId: string, oggi = new Date()): Promise<EsitoGiro["bozze"][number]> {
   const s = await leggiScheda(schedaId, oggi);
   if (s.stato.codice !== "PRONTA_CONTATTO") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: la bozza si prepara al primo segno del titolare.`);
-  if (!s.titolareNome || !s.difetto) throw new ErroreSchede(409, "Mancano il titolare o il problema.");
+  if (!s.difetto) throw new ErroreSchede(409, "Manca il problema.");
   const { testi } = await caricaConfig();
   const link = testi.linkCalendario.trim();
   if (!link) throw new ErroreSchede(409, "Manca il link al calendario (Impostazioni di Passi di oggi).");
@@ -304,7 +311,9 @@ export async function preparaMessaggio(schedaId: string, oggi = new Date()): Pro
         sistema: SISTEMA_MESSAGGIO,
         testo: [
           `AZIENDA: ${nomePulito(s.lead.name)}`,
-          `TITOLARE: ${s.titolareNome} (saluto: ${nomeDiBattesimo(s.titolareNome)})`,
+          s.titolareNome
+            ? `TITOLARE: ${s.titolareNome} (saluto: ${nomeDiBattesimo(s.titolareNome)})`
+            : `TITOLARE: non si sa chi è. Il messaggio va alla pagina dell'azienda (Facebook o Instagram), che ha messo mi piace o risposto ad Alessio: saluto "Buongiorno," e una riga che chiede di girarlo al titolare.`,
           segno ? `IL SUO SEGNO: ${segno.tipo.toLowerCase().replace(/_/g, " ")}${segno.testo ? ` — «${segno.testo.slice(0, 300)}»` : ""}` : null,
           `PROBLEMA NOTATO SUL SUO SITO: ${s.difetto}`,
           soluzione ? `SOLUZIONE PER LUI: ${soluzione}` : null,

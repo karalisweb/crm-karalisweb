@@ -2340,7 +2340,9 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 > e un'osservazione con fonte; il difetto risolto è facoltativo), APPROVATA da ANALIZZATA. Scarto `SENZA_SOCIAL` se il
 > titolare non ha LinkedIn e il sito non porta a pagine social. Analista: `problema_principale` (stessa verifica dei
 > controlli) quando nessun difetto risolto combacia; sito bucato = problema. Investigatore: 3 ricerche Google + `REGISTRO`
-> (siti con i dati camerali, con il ruolo = confermato). Lista commenti: `WHERE_FLUSSO` include `fonte: "scheda"`;
+> (siti con i dati camerali, con il ruolo = confermato). **v3.151:** titolare non trovato ma pagine Facebook/Instagram
+> dal sito → passo `SOLO_AZIENDA` (vale come titolare trovato; `personaDelTitolare` crea «Pagina di …» con gli url
+> delle pagine; la bozza saluta con "Buongiorno,"); senza pagine → SCARTATA `SENZA_TITOLARE`. Lista commenti: `WHERE_FLUSSO` include `fonte: "scheda"`;
 > `profili_da_controllare` aggiunge `scheda_id`, `pagine_azienda`, `nota_scheda`. Pagina: `Bacheca` (colonne `FILA`).
 
 - `src/lib/schede/catena.ts` + `catena-regole.ts` (pure, testate). Cron `POST /api/cron/schede` (CRON_SECRET), crontab

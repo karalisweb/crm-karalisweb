@@ -26,6 +26,12 @@ describe("Stato della scheda — prima dell'approvazione", () => {
   it("due fonti: titolare trovato", () => expect(statoScheda([p("TROVATA"), p("TITOLARE_DUE_FONTI")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO"));
   it("da verificare e confermato da Alessio: titolare trovato", () =>
     expect(statoScheda([p("TROVATA"), p("TITOLARE_UNA_FONTE"), p("TITOLARE_CONFERMATO")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO"));
+  it("titolare non trovato ma l'azienda è sui social: si va avanti con la pagina", () => {
+    expect(statoScheda([p("TROVATA"), p("SOLO_AZIENDA")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO");
+    expect(statoScheda([p("TROVATA"), p("SOLO_AZIENDA"), p("ANALIZZATA")], [], [], OGGI).codice).toBe("ANALIZZATA");
+    expect(passoAmmesso("SOLO_AZIENDA", "TROVATA", BASE)).toBeNull();
+    expect(passoAmmesso("SOLO_AZIENDA", "ANALIZZATA", BASE)).toMatch(/si fa da/);
+  });
   it("titolare e poi il problema: problema trovato (si decide)", () =>
     expect(statoScheda([p("TROVATA"), p("TITOLARE_DUE_FONTI"), p("ANALIZZATA")], [], [], OGGI).codice).toBe("ANALIZZATA"));
   it("analizzata col vecchio ordine ma senza titolare: resta trovata finché il titolare non si trova", () => {

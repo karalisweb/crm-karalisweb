@@ -68,6 +68,7 @@ function PercheContattarla({ s }: { s: Scheda }) {
         <div className="break-words"><span className="text-muted-foreground">Il problema: </span>{s.difetto}</div>
         {s.difettoRisolto && <div className="break-words"><span className="text-muted-foreground">Già risolto per: </span>{s.difettoRisolto.casoStudio.titolo}</div>}
         {soluzione && <div className="break-words"><span className="text-muted-foreground">Cosa le proponi: </span>{soluzione}</div>}
+        {!s.titolareNome && s.passi.some((x) => x.tipo === "SOLO_AZIENDA") && <div className="break-words"><span className="text-muted-foreground">A chi: </span>alla pagina dell&apos;azienda (il titolare non si trova), all&apos;attenzione del titolare</div>}
         {s.titolareNome && <div className="break-words"><span className="text-muted-foreground">A chi: </span>{s.titolareNome}{s.titolareRuolo ? ` (${s.titolareRuolo})` : ""}{s.lead.email ? ` · ${s.lead.email}` : " · nessuna email sul sito"}</div>}
         {mandata ? (
           <details className="rounded-md border p-2">
@@ -227,7 +228,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
       </Sezione>
 
       <Sezione id="scheda-titolare" titolo="Titolare" conteggio={s.titolareNome ? `${s.titolareFonti.length} font${s.titolareFonti.length === 1 ? "e" : "i"}` : "mancante"}>
-        <Riga etichetta="Nome">{s.titolareNome ?? <Mancante />}{s.titolareRuolo && ` · ${s.titolareRuolo}`}</Riga>
+        <Riga etichetta="Nome">{s.titolareNome ?? (s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? "Non trovato: si scalda la pagina dell'azienda" : <Mancante />)}{s.titolareRuolo && ` · ${s.titolareRuolo}`}</Riga>
         <Riga etichetta="Fonti">{s.titolareFonti.length ? <span className="space-y-1 block">{s.titolareFonti.map((f) => <span key={f.url} className="block"><Link2 url={f.url} testo={f.cosa || f.url} /> · {giorno(f.letto_il)}</span>)}</span> : <Mancante />}</Riga>
         <Riga etichetta="Social">{s.titolareSocial.length ? <span className="space-y-1 block">{s.titolareSocial.map((x) => <span key={x.url} className="block"><Link2 url={x.url} testo={`${x.social}${x.di === "azienda" ? " (azienda)" : ""}`} /> · {x.ultimo_post ? `ultimo post ${giorno(x.ultimo_post)}` : x.controllato ? "nessun post" : "post da guardare"}</span>)}</span> : <Mancante />}</Riga>
         {s.persona && <Riga etichetta="Nel CRM">{s.persona.nome}</Riga>}

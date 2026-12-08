@@ -42,6 +42,8 @@ export const PASSI = [
   "TITOLARE_UNA_FONTE", // un nome, una fonte sola → da verificare
   "TITOLARE_DUE_FONTI", // due fonti concordi
   "TITOLARE_CONFERMATO", // Alessio l'ha verificato sul profilo
+  // v3.151 (Alessio, "scalda l'azienda"): chi decide non si trova, ma l'azienda è sui social: si scalda la sua pagina.
+  "SOLO_AZIENDA",
   "APPROVATA", // Alessio dice sì
   "SCARTATA", // con motivo, da chiunque prima dell'approvazione
 ] as const;
@@ -167,7 +169,7 @@ export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], inte
   // v3.150: prima il titolare, poi il problema. Una scheda analizzata col vecchio ordine (problema prima) senza titolare
   // torna «Trovata» finché il titolare non si trova; poi è subito «Problema trovato».
   if (!ha("APPROVATA")) {
-    const titolare = ha("TITOLARE_DUE_FONTI") || ha("TITOLARE_CONFERMATO");
+    const titolare = ha("TITOLARE_DUE_FONTI") || ha("TITOLARE_CONFERMATO") || ha("SOLO_AZIENDA");
     if (titolare && ha("ANALIZZATA")) return fai("ANALIZZATA", { titolareAttivo: attivo });
     if (titolare) return fai("TITOLARE_TROVATO", { titolareAttivo: attivo });
     if (ha("TITOLARE_UNA_FONTE")) return fai("DA_VERIFICARE", { titolareAttivo: attivo });
@@ -212,6 +214,7 @@ const DA: Record<Exclude<Passo, "SCARTATA">, CodiceScheda[]> = {
   TITOLARE_UNA_FONTE: ["TROVATA"],
   TITOLARE_DUE_FONTI: ["TROVATA", "DA_VERIFICARE"],
   TITOLARE_CONFERMATO: ["DA_VERIFICARE"],
+  SOLO_AZIENDA: ["TROVATA"],
   ANALIZZATA: ["TITOLARE_TROVATO"],
   APPROVATA: ["ANALIZZATA"],
 };
