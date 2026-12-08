@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catena delle schede azienda</title>
+<meta name="claude:search" content="Diagramma di flusso della catena delle schede azienda del CRM: in tre corsie mostra cosa fa il CRM da solo, cosa fa Alessio e dove escono le aziende scartate o chiuse. Sotto, i minuti di lavoro al giorno e i quattro casi provati. Un flowchart a corsie in stile cartella tecnica.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: chiaro e pratico, come il foglio di istruzioni appeso in officina.
+   IDEA: un foglio a corsie (swimlane) di un processo, stampato su carta bianca.
+   PICTURE: il diagramma a tre corsie è la pagina; tutto il resto è una legenda sotto.
+   COLOUR and TYPE: bianco, verde smeraldo per il CRM, rosa pallido per Alessio, grigio per le uscite; Schibsted Grotesk.
+   LAYOUT: titolo breve, diagramma a tutta larghezza, poi due blocchi: i tuoi minuti e i 4 casi. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#0b1a14,#e8f3ee);--mute:light-dark(#4b5d55,#9fb6ac);--crm:#00a86b;--crmbg:light-dark(#e3f6ee,#0b3324);--tu:light-dark(#c2185b,#ff8fb3);--tubg:light-dark(#ffd6e0,#3d1424);--fu:light-dark(#8a958f,#6c7a73);--fubg:light-dark(#f1f3f2,#13211b);--line:light-dark(#d5ddd9,#1f3a2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 10px;font-weight:800;text-wrap:balance}
+h2{font-size:24px;margin:0 0 14px;font-weight:800}
+.lead{font-size:17px;color:var(--mute);margin:0;max-width:70ch}
+figure{margin:0}figure svg{width:100%;height:auto;display:block;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:10px}
+.corsia{stroke:none}.crm-c{fill:var(--crmbg);opacity:.55}.tu-c{fill:var(--tubg);opacity:.55}.fuori-c{fill:var(--fubg)}
+.corsiat{font-size:17px;font-weight:800;fill:currentColor}
+.crm rect{fill:var(--bg);stroke:var(--crm);stroke-width:2}.tu rect{fill:var(--bg);stroke:var(--tu);stroke-width:2}
+.fuori rect{fill:var(--bg);stroke:var(--fu);stroke-width:1.5;stroke-dasharray:5 4}
+.segno rect{fill:var(--tubg);stroke:var(--tu);stroke-width:1.5;stroke-dasharray:3 3}.fine rect{fill:var(--crm);stroke:none}.fine text{fill:#fff}
+.num{fill:var(--crm)}.tu .num{fill:var(--tu)}.numt{fill:#fff;font-size:15px;font-weight:800}
+.t1{font-size:15px;font-weight:800;fill:currentColor}.t2{font-size:12px;fill:var(--mute)}.fine .t2{fill:#e9fff5}
+.fl{fill:none;stroke:currentColor;stroke-width:1.6}.fuorif{stroke:var(--fu);stroke-dasharray:5 4}
+.et{font-size:12px;fill:var(--mute);font-style:italic}
+.griglia{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:clamp(20px,4vw,48px)}
+@media(max-width:800px){.griglia{grid-template-columns:minmax(0,1fr)}}
+ul.min{list-style:none;padding:0;margin:0}ul.min li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+ul.min b{white-space:nowrap}.tot{font-weight:800}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mute);font-weight:600}
+.ok{color:var(--crm);font-weight:800;white-space:nowrap}
+.note{font-size:14px;color:var(--mute);margin-top:14px}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+<div class="band">
+<h1>Il CRM trova, legge e cerca. Tu decidi, scaldi e mandi.</h1>
+<p class="lead">La catena delle schede azienda in sei passi. Il CRM gira da solo ogni ora nei giorni feriali, dalle 8 alle 18, e non manda mai niente al posto tuo.</p>
+</div>
+<div class="band" style="padding-top:0">
+<div class="scroll"><figure style="min-width:720px"><svg viewBox="0 0 1100 1100" role="img" aria-label="Il flusso delle schede: il CRM trova le aziende, il problema e il titolare; Alessio decide, scalda e manda il messaggio; le uscite finiscono fuori dal giro con il motivo.">
+<defs><marker id="pt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<rect x="35" y="16" width="330" height="1072" rx="18" class="corsia crm-c"/><text x="200" y="52" text-anchor="middle" class="corsiat">Il CRM da solo</text><rect x="395" y="16" width="330" height="1072" rx="18" class="corsia tu-c"/><text x="560" y="52" text-anchor="middle" class="corsiat">Tu</text><rect x="755" y="16" width="320" height="1072" rx="18" class="corsia fuori-c"/><text x="915" y="52" text-anchor="middle" class="corsiat">Fuori dal giro</text><g class="crm"><rect x="50" y="96" width="300" height="72" rx="14"/><circle cx="80" cy="132" r="16" class="num"/><text x="80" y="137" text-anchor="middle" class="numt">1</text><text x="106" y="126" class="t1">Trova aziende simili</text><text x="106" y="148" class="t2">simili ai casi studio, ogni giorno</text></g><g class="crm"><rect x="50" y="208" width="300" height="72" rx="14"/><circle cx="80" cy="244" r="16" class="num"/><text x="80" y="249" text-anchor="middle" class="numt">2</text><text x="106" y="238" class="t1">Trova il problema</text><text x="106" y="260" class="t2">già risolto da un caso studio</text></g><g class="fuori"><rect x="770" y="208" width="290" height="72" rx="14"/><text x="788" y="238" class="t1">Scartata</text><text x="788" y="260" class="t2">nessun problema, o sito morto</text></g><g class="crm"><rect x="50" y="320" width="300" height="72" rx="14"/><circle cx="80" cy="356" r="16" class="num"/><text x="80" y="361" text-anchor="middle" class="numt">3</text><text x="106" y="350" class="t1">Trova il titolare</text><text x="106" y="372" class="t2">sito, Google, LinkedIn: due fonti</text></g><g class="tu"><rect x="410" y="320" width="300" height="72" rx="14"/><text x="428" y="350" class="t1">Verifichi il profilo</text><text x="428" y="372" class="t2">solo se c'è una fonte sola · 1 min</text></g><g class="fuori"><rect x="770" y="320" width="290" height="72" rx="14"/><text x="788" y="350" class="t1">Scartata</text><text x="788" y="372" class="t2">chi decide non si trova, o non è lui</text></g><g class="tu"><rect x="410" y="432" width="300" height="72" rx="14"/><circle cx="440" cy="468" r="16" class="num"/><text x="440" y="473" text-anchor="middle" class="numt">4</text><text x="466" y="462" class="t1">Dici sì o no</text><text x="466" y="484" class="t2">lista del mattino · 1 min</text></g><g class="fuori"><rect x="770" y="432" width="290" height="72" rx="14"/><text x="788" y="462" class="t1">Scartata da te</text><text x="788" y="484" class="t2">con il motivo</text></g><g class="crm"><rect x="50" y="544" width="300" height="72" rx="14"/><text x="68" y="574" class="t1">Guarda i social (suoi e azienda)</text><text x="68" y="596" class="t2">c'è un post negli ultimi 90 giorni?</text></g><g class="fuori"><rect x="770" y="544" width="290" height="72" rx="14"/><text x="788" y="574" class="t1">Via BNI</text><text x="788" y="596" class="t2">nessun post: lo porti nei 121</text></g><g class="crm"><rect x="50" y="656" width="300" height="72" rx="14"/><text x="68" y="686" class="t1">Ti prepara i commenti</text><text x="68" y="708" class="t2">nei giri dei commenti, come domande</text></g><g class="tu"><rect x="410" y="656" width="300" height="72" rx="14"/><circle cx="440" cy="692" r="16" class="num"/><text x="440" y="697" text-anchor="middle" class="numt">5</text><text x="466" y="686" class="t1">Lo scaldi</text><text x="466" y="708" class="t2">mi piace e commenti (suoi o azienda)</text></g><g class="fuori"><rect x="770" y="656" width="290" height="72" rx="14"/><text x="788" y="686" class="t1">Chiusa</text><text x="788" y="708" class="t2">4 settimane senza un suo segno</text></g><g class="segno"><rect x="410" y="768" width="300" height="72" rx="14"/><text x="428" y="798" class="t1">Il titolare dà un segno</text><text x="428" y="820" class="t2">risponde, mette mi piace, accetta</text></g><g class="crm"><rect x="50" y="880" width="300" height="72" rx="14"/><text x="68" y="910" class="t1">Ti scrive la bozza</text><text x="68" y="932" class="t2">problema, caso simile, calendario</text></g><g class="tu"><rect x="410" y="880" width="300" height="72" rx="14"/><circle cx="440" cy="916" r="16" class="num"/><text x="440" y="921" text-anchor="middle" class="numt">6</text><text x="466" y="910" class="t1">Mandi il messaggio</text><text x="466" y="932" class="t2">lo copi e lo mandi tu · 2 min</text></g><g class="fine"><rect x="410" y="992" width="300" height="72" rx="14"/><text x="428" y="1022" class="t1">Prenota la call</text><text x="428" y="1044" class="t2">la vede il calendario, o premi «Call fissata»</text></g><g class="fuori"><rect x="770" y="992" width="290" height="72" rx="14"/><text x="788" y="1022" class="t1">Chiusa</text><text x="788" y="1044" class="t2">ha rifiutato</text></g><path d="M200,168 L200,208" class="fl" marker-end="url(#pt)"/><path d="M350,244 L770,244" class="fl fuorif" marker-end="url(#pt)"/><text x="370" y="236" class="et">no</text><path d="M200,280 L200,320" class="fl" marker-end="url(#pt)"/><text x="210" y="304" class="et">sì</text><path d="M350,356 L410,356" class="fl" marker-end="url(#pt)"/><text x="358" y="348" class="et">una fonte</text><path d="M320,320 L320,304 L915,304 L915,320" class="fl fuorif" marker-end="url(#pt)"/><text x="328" y="298" class="et">nessuna fonte</text><path d="M710,370 L770,370" class="fl fuorif" marker-end="url(#pt)"/><text x="718" y="364" class="et">non è lui</text><path d="M200,392 L200,408 L500,408 L500,432" class="fl" marker-end="url(#pt)"/><text x="210" y="414" class="et">due fonti</text><path d="M560,392 L560,432" class="fl" marker-end="url(#pt)"/><text x="570" y="416" class="et">confermi</text><path d="M710,468 L770,468" class="fl fuorif" marker-end="url(#pt)"/><text x="730" y="460" class="et">no</text><path d="M560,504 L560,520 L200,520 L200,544" class="fl" marker-end="url(#pt)"/><text x="570" y="522" class="et">sì</text><path d="M350,580 L770,580" class="fl fuorif" marker-end="url(#pt)"/><text x="470" y="572" class="et">nessun post</text><path d="M200,616 L200,656" class="fl" marker-end="url(#pt)"/><text x="210" y="640" class="et">sì</text><path d="M350,692 L410,692" class="fl" marker-end="url(#pt)"/><path d="M710,692 L770,692" class="fl fuorif" marker-end="url(#pt)"/><text x="718" y="684" class="et">silenzio</text><path d="M560,728 L560,768" class="fl" marker-end="url(#pt)"/><path d="M500,840 L500,856 L200,856 L200,880" class="fl" marker-end="url(#pt)"/><path d="M350,916 L410,916" class="fl" marker-end="url(#pt)"/><path d="M560,952 L560,992" class="fl" marker-end="url(#pt)"/><path d="M710,1028 L770,1028" class="fl fuorif" marker-end="url(#pt)"/><text x="730" y="1020" class="et">no</text>
+</svg>
+<figcaption>Verde: lo fa il CRM. Rosa: lo fai tu. Grigio tratteggiato: l'azienda esce dal giro, con il motivo scritto nella scheda.</figcaption></figure></div>
+</div>
+<div class="band griglia">
+<section>
+<h2>Il tuo tempo, ogni mattina</h2>
+<ul class="min">
+<li><span>Verificare un titolare con una fonte sola</span><b>1 min</b></li>
+<li><span>Dire sì o no a una scheda</span><b>1 min</b></li>
+<li><span>Scaldare: un mi piace o un commento già scritto</span><b>1 min</b></li>
+<li><span>Mandare un messaggio già scritto</span><b>2 min</b></li>
+<li class="tot"><span>Tutto nella lista del mattino, in Schede azienda</span><b>al massimo 15 min</b></li>
+</ul>
+<p class="note">Ogni scheda, in alto, ha «Perché contattarla»: il problema notato sul sito, il caso studio che l'ha già risolto, la soluzione e a chi scrivere.</p>
+</section>
+<section>
+<h2>I 4 casi provati dall'inizio alla fine</h2>
+<table class="stack"><thead><tr><th>Caso</th><th>Cosa succede</th><th>Dove finisce</th></tr></thead><tbody>
+<tr><td>Titolare che si trova</td><td>Due fonti, dici sì, lo scaldi, risponde a un commento, mandi il messaggio, prenota</td><td class="ok">Call fissata</td></tr>
+<tr><td>Titolare che non si trova</td><td>Né il sito né Google né LinkedIn lo nominano</td><td>Scartata: chi decide non si trova</td></tr>
+<tr><td>Poco presente sui social</td><td>LinkedIn fermo da 8 mesi, Facebook dell'azienda senza post</td><td>Via BNI</td></tr>
+<tr><td>Si commentano i post dell'azienda</td><td>Lui non posta, l'Instagram dell'azienda sì: commenti, lui mette mi piace</td><td class="ok">Pronta per il contatto</td></tr>
+<tr><td>Nessun segno</td><td>Commentato 30 giorni fa, nessuna risposta</td><td>Chiusa: silenzio</td></tr>
+</tbody></table>
+<p class="note">Prova fatta l'8 dicembre 2026 sulla copia del CRM, con le stesse funzioni dell'app: tutti i controlli passati.</p>
+</section>
+</div>
+</body></html>
