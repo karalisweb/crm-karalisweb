@@ -1,0 +1,183 @@
+/**
+ * L'Analista della scheda azienda (Fase 2, v3.145) — le regole pure. L'AI legge il sito e, per ogni difetto che un
+ * caso studio ha risolto, dice se questa azienda ha lo stesso problema, con la frase copiata dal sito. Qui si decide
+ * cosa vale: la citazione deve ritrovarsi nella pagina indicata, il difetto risolto deve avere il risultato, e tra
+ * più difetti presenti vince il caso studio dello stesso settore. L'abbinamento è una regola, non un parere dell'AI.
+ */
+import type { Voce } from "./stato";
+
+export interface DifettoDaControllare {
+  id: string;
+  casoStudioId: string;
+  voce: Voce;
+  difetto: string;
+  risultato: string;
+  /** Settore e parole di ricerca del caso studio: servono a scegliere il caso più vicino. */
+  settore: string | null;
+  termini: string[];
+  azienda: string | null;
+}
+
+export type Presenza = "sì" | "no" | "non si può dire";
+
+export interface Controllo {
+  difettoRisoltoId: string;
+  presente: Presenza;
+  /** Il difetto di QUESTA azienda, in una frase da dire al titolare. */
+  frase: string;
+  /** Frase copiata dal sito (vuota se il difetto è una mancanza). */
+  citazione: string;
+  /** L'indirizzo della pagina dove si legge la citazione (o dove manca la cosa). */
+  pagina: string;
+  /** Se il difetto è una mancanza: cosa si è cercato e non c'è. */
+  mancanza: boolean;
+}
+
+export interface PaginaLetta {
+  url: string;
+  testo: string;
+  /** Il testo è stato tagliato: su questa pagina non si può dire che una cosa manca. */
+  troncata?: boolean;
+}
+
+function normalizza(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[’'`"«»“”]/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** La citazione si ritrova in quel testo (a meno di spazi, accenti e punteggiatura). Pezzi separati da "…" valgono. */
+export function citazioneNelTesto(citazione: string, testo: string): boolean {
+  const t = normalizza(testo);
+  const pezzi = citazione
+    .split(/\.\.\.|…|\s\/\s/)
+    .map(normalizza)
+    .filter((p) => p.length >= 3);
+  return pezzi.join(" ").length >= 8 && pezzi.every((p) => t.includes(p));
+}
+
+/**
+ * Verifica un controllo dell'AI sulle pagine lette davvero. Restituisce la pagina giusta (se la citazione sta in
+ * un'altra pagina letta si corregge l'indirizzo) o il motivo per cui non vale.
+ */
+export function verificaControllo(c: Controllo, pagine: PaginaLetta[]): { ok: true; pagina: string } | { ok: false; motivo: string } {
+  if (c.presente !== "sì") return { ok: false, motivo: `presenza: ${c.presente}` };
+  if (!c.frase.trim()) return { ok: false, motivo: "manca la frase" };
+  const letta = (u: string) => pagine.find((p) => p.url.replace(/\/+$/, "") === u.trim().replace(/\/+$/, ""));
+  if (c.citazione.trim()) {
+    const indicata = letta(c.pagina);
+    if (indicata && citazioneNelTesto(c.citazione, indicata.testo)) return { ok: true, pagina: indicata.url };
+    const altra = pagine.find((p) => citazioneNelTesto(c.citazione, p.testo));
+    if (altra) return { ok: true, pagina: altra.url };
+    return { ok: false, motivo: "la citazione non si trova nel sito" };
+  }
+  // Una mancanza non si cita, ma la frase deve riportare tra «» quello che c'è scritto al suo posto (almeno 3 parole),
+  // su una pagina letta per intero. E il Lettore vede solo testi: niente giudizi su foto e immagini.
+  if (!c.mancanza) return { ok: false, motivo: "manca la citazione" };
+  if (PAROLE_IMMAGINI.test(c.frase)) return { ok: false, motivo: "parla di foto o immagini, che dal testo non si vedono" };
+  const indicata = letta(c.pagina);
+  if (!indicata) return { ok: false, motivo: "la pagina indicata non è tra quelle lette" };
+  if (indicata.troncata) return { ok: false, motivo: "la pagina è stata letta solo in parte: non si può dire che una cosa manca" };
+  const tra = [...c.frase.matchAll(/«([^»]+)»/g)].map((m) => m[1]).filter((q) => normalizza(q).split(" ").length >= 3);
+  if (!tra.length) return { ok: false, motivo: "la mancanza non riporta tra «» cosa c'è scritto al suo posto" };
+  if (!tra.every((q) => citazioneNelTesto(q, indicata.testo))) return { ok: false, motivo: "la frase tra «» non si trova nella pagina" };
+  return { ok: true, pagina: indicata.url };
+}
+
+const PAROLE_IMMAGINI = /\bfoto|fotograf|immagin|\bvolt[io]\b|\bvideo\b/i;
+
+/** Un sito bucato: pagine di casinò, scommesse o farmaci che con l'azienda non c'entrano. */
+export function sitoCompromesso(pagine: PaginaLetta[]): string | null {
+  const SPAM = /\b(casin[oò]|slot machine|scommesse|bonus di benvenuto|requisiti di puntata|viagra|cialis|crypto ?casino)\b/i;
+  const p = pagine.find((x) => SPAM.test(x.testo) || /casino|slot|bet|viagra/i.test(new URL(x.url).pathname));
+  return p ? p.url : null;
+}
+
+/** Radici delle parole lunghe (6 lettere): "piscine" e "piscina", "ristrutturazione" e "ristrutturazioni". */
+function radici(s: string): Set<string> {
+  return new Set(
+    normalizza(s)
+      .split(" ")
+      .filter((w) => w.length >= 5 && !PAROLE_VUOTE.has(w))
+      .map((w) => w.slice(0, 6)),
+  );
+}
+const PAROLE_VUOTE = new Set(["ditta", "impresa", "servizi", "servizio", "negozio", "specializzata", "locale", "azienda", "fornitore", "installazione", "costruzione"]);
+
+/** Quanto il caso studio è dello stesso settore dell'azienda: parole in comune tra settore/ricerche e categoria/nome. */
+export function vicinanzaSettore(azienda: { categoria: string | null; nome: string }, d: Pick<DifettoDaControllare, "settore" | "termini">): number {
+  const a = radici(`${azienda.categoria ?? ""} ${azienda.nome}`);
+  const c = radici([d.settore ?? "", ...d.termini].join(" "));
+  let n = 0;
+  for (const r of c) if (a.has(r)) n++;
+  return n;
+}
+
+export interface Abbinamento {
+  difetto: DifettoDaControllare;
+  controllo: Controllo;
+  pagina: string;
+  vicinanza: number;
+}
+
+/**
+ * La regola dell'abbinamento: un difetto vale solo se (1) l'AI l'ha visto con una prova che si ritrova nel sito e
+ * (2) il caso studio che l'ha risolto ha il risultato scritto. Tra più difetti validi vince il caso studio più vicino
+ * di settore; a parità, l'ordine dei difetti risolti (il primo è il più recente confermato da Alessio).
+ */
+export function scegliAbbinamento(
+  controlli: Controllo[],
+  difetti: DifettoDaControllare[],
+  pagine: PaginaLetta[],
+  azienda: { categoria: string | null; nome: string },
+): Abbinamento | null {
+  const validi: Abbinamento[] = [];
+  difetti.forEach((d) => {
+    if (!d.risultato.trim()) return;
+    const c = controlli.find((x) => x.difettoRisoltoId === d.id);
+    if (!c) return;
+    const v = verificaControllo(c, pagine);
+    if (!v.ok) return;
+    validi.push({ difetto: d, controllo: c, pagina: v.pagina, vicinanza: vicinanzaSettore(azienda, d) });
+  });
+  if (!validi.length) return null;
+  return validi.reduce((meglio, x) => (x.vicinanza > meglio.vicinanza ? x : meglio));
+}
+
+export interface OsservazioneAnalista {
+  voce: Voce;
+  esito: "ok" | "difetto";
+  dettaglio: string;
+  fonteUrl: string;
+}
+
+/**
+ * Le osservazioni da scrivere sulla scheda, una per controllo che si regge su una prova: "difetto" se è presente e
+ * verificato, "ok" se l'AI dice che il sito fa bene quella cosa e lo cita. I "non si può dire" non si scrivono.
+ */
+export function osservazioniDaControlli(controlli: Controllo[], difetti: DifettoDaControllare[], pagine: PaginaLetta[]): OsservazioneAnalista[] {
+  const out: OsservazioneAnalista[] = [];
+  for (const c of controlli) {
+    const d = difetti.find((x) => x.id === c.difettoRisoltoId);
+    if (!d) continue;
+    const caso = d.azienda ? ` (come ${d.azienda})` : "";
+    if (c.presente === "sì") {
+      const v = verificaControllo(c, pagine);
+      if (!v.ok) continue;
+      const prova = c.citazione.trim() ? ` Sul sito: «${c.citazione.trim()}».` : " Cercato nelle pagine lette: non c'è.";
+      out.push({ voce: d.voce, esito: "difetto", dettaglio: `${c.frase.trim()}${caso}.${prova}`.replace(/\.\./g, "."), fonteUrl: v.pagina });
+    } else if (c.presente === "no" && c.citazione.trim()) {
+      const p = pagine.find((x) => citazioneNelTesto(c.citazione, x.testo));
+      if (p) out.push({ voce: d.voce, esito: "ok", dettaglio: `Non ha il problema${caso}: «${c.citazione.trim()}».`, fonteUrl: p.url });
+    }
+  }
+  return out;
+}
+
+/** Le pagine interne che dicono chi sono, cosa fanno e cosa hanno fatto: quelle che servono per questi difetti. */
+export const PAGINE_DA_LEGGERE =
+  /chi-?siamo|about|azienda|storia|team|staff|persone|servizi|cosa-?facciamo|prodott|realizzazion|lavori|portfolio|progett|galler|cantier|opere|referenz|clienti|testimonian|recension|certific|garanzi|faq|metodo|come-?lavoriamo/i;

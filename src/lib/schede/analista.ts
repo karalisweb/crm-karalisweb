@@ -1,0 +1,251 @@
+/**
+ * L'Analista della scheda azienda (Fase 2, v3.145). Legge il sito dell'azienda (home + le pagine che dicono chi sono,
+ * cosa fanno e cosa hanno fatto) e, per ogni difetto che un caso studio attivo ha risolto, chiede all'AI se questa
+ * azienda ha lo stesso problema, con la frase copiata dal sito. Le regole (analista-regole.ts) tengono solo quello
+ * che si ritrova nel sito e scelgono il caso studio: poi la scheda passa ad "Analizzata" o viene scartata con
+ * "nessun difetto risolvibile".
+ */
+import * as cheerio from "cheerio";
+import { db } from "@/lib/db";
+import { chiediJSON, REGOLE_COMUNI, type Schema } from "@/lib/agents/ai";
+import { scaricaPagina, scaricaTesto } from "@/lib/agents/pagina";
+import { schedaAzienda } from "@/lib/agents/materiali";
+import {
+  osservazioniDaControlli,
+  PAGINE_DA_LEGGERE,
+  scegliAbbinamento,
+  sitoCompromesso,
+  verificaControllo,
+  type Controllo,
+  type DifettoDaControllare,
+  type PaginaLetta,
+  type Presenza,
+} from "./analista-regole";
+import { NOMI_VOCE, VOCI, type Voce } from "./stato";
+import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda } from "./server";
+
+const MAX_PAGINE = 6;
+const MAX_TESTO_PAGINA = 6000;
+
+function testoDi(html: string): string {
+  const $ = cheerio.load(html);
+  $("script, style, noscript, iframe, svg, form").remove();
+  return $("body").text().replace(/\s+/g, " ").trim();
+}
+
+/** Le pagine del sito che servono: la home e fino a 6 pagine interne su chi sono, cosa fanno, cosa hanno fatto. */
+export async function leggiSito(website: string): Promise<PaginaLetta[]> {
+  const home = await scaricaPagina(website);
+  const taglia = (url: string, t: string): PaginaLetta => ({ url, testo: t.slice(0, MAX_TESTO_PAGINA), troncata: t.length > MAX_TESTO_PAGINA });
+  const pagine: PaginaLetta[] = [taglia(home.url, testoDi(home.html))];
+  const $ = cheerio.load(home.html);
+  const link = new Map<string, string>();
+  $("a[href]").each((_, a) => {
+    const h = $(a).attr("href") ?? "";
+    if (!PAGINE_DA_LEGGERE.test(`${h} ${$(a).text()}`)) return;
+    try {
+      const u = new URL(h, home.origin);
+      const chiave = u.origin + u.pathname.replace(/\/+$/, "");
+      if (u.origin === home.origin && u.pathname.length > 1 && !/\.(pdf|jpe?g|png|webp|zip)$/i.test(u.pathname) && !link.has(chiave)) link.set(chiave, u.origin + u.pathname);
+    } catch {
+      /* link non valido */
+    }
+  });
+  for (const url of [...link.values()].slice(0, MAX_PAGINE)) {
+    const h = await scaricaTesto(url);
+    if (!h) continue;
+    const testo = testoDi(h);
+    if (testo.length > 150) pagine.push(taglia(url, testo));
+  }
+  return pagine;
+}
+
+/** I difetti risolti dei casi studio attivi, il più recente prima. */
+export async function difettiDaControllare(): Promise<DifettoDaControllare[]> {
+  const righe = await db.difettoRisolto.findMany({
+    where: { attivo: true, casoStudio: { stato: "ATTIVO" } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, casoStudioId: true, voce: true, difetto: true, risultato: true, casoStudio: { select: { settore: true, termini: true, aziendaNome: true, titolo: true } } },
+  });
+  return righe
+    .filter((r) => (VOCI as readonly string[]).includes(r.voce))
+    .map((r) => ({
+      id: r.id,
+      casoStudioId: r.casoStudioId,
+      voce: r.voce as Voce,
+      difetto: r.difetto,
+      risultato: r.risultato,
+      settore: r.casoStudio.settore,
+      termini: Array.isArray(r.casoStudio.termini) ? r.casoStudio.termini.map(String) : [],
+      azienda: r.casoStudio.aziendaNome ?? r.casoStudio.titolo,
+    }));
+}
+
+interface RispostaAnalista {
+  controlli: { difetto_id: string; presente: Presenza; frase: string; citazione: string; pagina: string; mancanza: boolean }[];
+}
+
+const SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    controlli: {
+      type: "array",
+      description: "Un controllo per ogni difetto dell'elenco, nello stesso ordine",
+      items: {
+        type: "object",
+        properties: {
+          difetto_id: { type: "string", description: "L'id del difetto dell'elenco (copiato)" },
+          presente: { type: "string", enum: ["sì", "no", "non si può dire"], description: "Questa azienda ha lo stesso problema?" },
+          frase: {
+            type: "string",
+            description: "Se 'sì': il problema di QUESTA azienda in una frase, detta al titolare, con un fatto preciso del suo sito (cosa c'è scritto o cosa manca). Altrimenti stringa vuota.",
+          },
+          citazione: { type: "string", description: "Frase COPIATA ALLA LETTERA dal sito che lo dimostra (anche per 'no'). Vuota solo se il problema è una mancanza." },
+          pagina: { type: "string", description: "L'indirizzo (copiato dall'elenco PAGINE) della pagina dove sta la citazione, o dove manca la cosa" },
+          mancanza: {
+            type: "boolean",
+            description: "true se il problema è che una cosa NON c'è: allora la frase deve riportare tra «» le parole (almeno 3) che il sito usa al suo posto",
+          },
+        },
+        required: ["difetto_id", "presente", "frase", "citazione", "pagina", "mancanza"],
+      },
+    },
+  },
+  required: ["controlli"],
+};
+
+const SISTEMA = `${REGOLE_COMUNI}
+
+Sei l'Analista. Ricevi i testi del sito di un'azienda e un elenco di difetti che Karalisweb ha già risolto per altri clienti (i casi studio). Per ogni difetto dell'elenco dici se QUESTA azienda ha lo stesso problema.
+- "sì" solo se lo vedi nei testi, con una frase copiata alla lettera dal sito, o, se il problema è una mancanza, indicando la pagina letta dove la cosa dovrebbe esserci e non c'è.
+- "no" se il sito fa bene proprio quella cosa: copia la frase che lo dimostra.
+- "non si può dire" se i testi non bastano. Vedi solo i testi: non parlare mai di foto, volti, immagini o video, che non vedi.
+- Se il problema è una mancanza (es. nessun nome delle persone), la frase riporta tra «» le parole che il sito usa al posto della cosa che manca (es. «il nostro staff qualificato»), copiate alla lettera, almeno 3 parole. Una persona nominata anche una sola volta (es. il fondatore) vuol dire che le persone non mancano.
+- Una pagina marcata [TAGLIATA] l'hai letta solo in parte: lì non puoi dire che una cosa manca.
+La frase va detta al titolare, concreta e verificabile ("Nella pagina Chi siamo c'è scritto solo «il nostro staff», senza un nome"), mai un giudizio generico ("comunicazione poco efficace", "linguaggio poco chiaro"). Non promettere niente e non citare il caso studio nella frase.
+Sii severo: un difetto falso fa perdere la faccia ad Alessio con il titolare. Nel dubbio, "non si può dire".`;
+
+export interface EsitoAnalista {
+  schedaId: string;
+  azienda: string;
+  sito: string | null;
+  esito: "analizzata" | "scartata" | "errore";
+  difetto: string | null;
+  caso: string | null;
+  voce: string | null;
+  pagina: string | null;
+  controlli: { caso: string | null; voce: string; presente: Presenza; frase: string; citazione: string; pagina: string; vale: boolean; perche: string | null }[];
+  pagineLette: string[];
+  costCents: number;
+  errore: string | null;
+}
+
+export interface AziendaDaAnalizzare {
+  name: string;
+  website: string;
+  category: string | null;
+  address: string | null;
+  googleRating: number | null;
+  googleReviewsCount: number | null;
+}
+
+export interface Analisi {
+  pagine: PaginaLetta[];
+  difetti: DifettoDaControllare[];
+  controlli: Controllo[];
+  abbinamento: ReturnType<typeof scegliAbbinamento>;
+  /** La pagina che mostra che il sito è stato bucato (casinò, scommesse…), se c'è. */
+  compromesso: string | null;
+  costCents: number;
+}
+
+/** Il lavoro dell'Analista senza scrivere niente: legge il sito, chiede all'AI, applica le regole. */
+export async function analizzaSito(az: AziendaDaAnalizzare, difetti: DifettoDaControllare[]): Promise<Analisi> {
+  const pagine = await leggiSito(az.website);
+  const totale = pagine.reduce((n, p) => n + p.testo.length, 0);
+  if (totale < 300) throw new ErroreSchede(422, `Il sito ha troppo poco testo leggibile (${totale} caratteri): probabilmente è fatto tutto di immagini o si carica col JavaScript.`);
+
+  const elenco = difetti.map((d, i) => `${i + 1}. id ${d.id} — ${NOMI_VOCE[d.voce]} — risolto per ${d.azienda ?? "un cliente"} (${d.settore ?? "settore non indicato"}):\n${d.difetto}`).join("\n\n");
+  const ai = await chiediJSON<RispostaAnalista>({
+    sistema: SISTEMA,
+    testo: [schedaAzienda({ id: "", phone: null, citta: null, ...az }), "", "DIFETTI DA CONTROLLARE:", elenco, "", "PAGINE DEL SITO (lette oggi):", ...pagine.map((p) => `--- ${p.url}${p.troncata ? " [TAGLIATA]" : ""}\n${p.testo}`)].join("\n"),
+    schema: SCHEMA,
+    maxTokens: 4000,
+  });
+  const controlli: Controllo[] = ai.dati.controlli
+    .filter((c) => difetti.some((d) => d.id === c.difetto_id))
+    .map((c) => ({ difettoRisoltoId: c.difetto_id, presente: c.presente, frase: c.frase ?? "", citazione: c.citazione ?? "", pagina: c.pagina ?? "", mancanza: !!c.mancanza }));
+  return { pagine, difetti, controlli, compromesso: sitoCompromesso(pagine), abbinamento: scegliAbbinamento(controlli, difetti, pagine, { categoria: az.category, nome: az.name }), costCents: ai.costCents };
+}
+
+/** I controlli come si leggono: per ogni difetto, cosa ha detto l'AI e se la prova regge. */
+export function controlliLeggibili(a: Analisi) {
+  return a.controlli.map((c) => {
+    const d = a.difetti.find((x) => x.id === c.difettoRisoltoId)!;
+    const v = verificaControllo(c, a.pagine);
+    return { caso: d.azienda, voce: d.voce, presente: c.presente, frase: c.frase, citazione: c.citazione, pagina: v.ok ? v.pagina : c.pagina, vale: v.ok, perche: v.ok ? null : v.motivo };
+  });
+}
+
+/**
+ * Analizza una scheda "Trovata": legge il sito, controlla i difetti dei casi studio, scrive le osservazioni (con
+ * fonte e data) e aggiunge il passo ANALIZZATA (con il difetto e il caso abbinati) o SCARTATA (NESSUN_DIFETTO).
+ */
+export async function analizzaScheda(schedaId: string, chi = "analista"): Promise<EsitoAnalista> {
+  const s = await leggiScheda(schedaId);
+  const esito: EsitoAnalista = {
+    schedaId,
+    azienda: s.lead.name,
+    sito: s.lead.website,
+    esito: "errore",
+    difetto: null,
+    caso: null,
+    voce: null,
+    pagina: null,
+    controlli: [],
+    pagineLette: [],
+    costCents: 0,
+    errore: null,
+  };
+  if (s.stato.codice !== "TROVATA") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: l'Analista lavora solo sulle «Trovate».`);
+  if (!s.lead.website) throw new ErroreSchede(400, "L'azienda non ha il sito: l'Analista non ha niente da leggere.");
+
+  const difetti = await difettiDaControllare();
+  if (!difetti.length) throw new ErroreSchede(409, "Nessun difetto risolto attivo nei casi studio: non c'è niente da cercare.");
+
+  const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: "analista_scheda", status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId } } });
+  try {
+    const a = await analizzaSito({ ...s.lead, website: s.lead.website, googleRating: s.lead.googleRating == null ? null : Number(s.lead.googleRating) }, difetti);
+    esito.costCents = a.costCents;
+    esito.pagineLette = a.pagine.map((p) => p.url);
+    esito.controlli = controlliLeggibili(a);
+
+    const oggi = new Date().toISOString();
+    for (const o of osservazioniDaControlli(a.controlli, difetti, a.pagine)) {
+      await aggiornaScheda(schedaId, "osservazione", { voce: o.voce, esito: o.esito, dettaglio: o.dettaglio, fonte: o.fonteUrl, letto_il: oggi }, chi);
+    }
+
+    const ab = a.abbinamento;
+    if (ab) {
+      await aggiornaScheda(schedaId, "analisi", { difetto: ab.controllo.frase.trim(), difetto_risolto_id: ab.difetto.id }, chi);
+      await aggiornaScheda(schedaId, "azienda", { caso_studio_id: ab.difetto.casoStudioId }, chi);
+      await aggiungiPasso(schedaId, "ANALIZZATA", { chi, nota: `Pagine lette: ${a.pagine.length}` });
+      Object.assign(esito, { esito: "analizzata", difetto: ab.controllo.frase.trim(), caso: ab.difetto.azienda, voce: ab.difetto.voce, pagina: ab.pagina });
+    } else {
+      const visti = esito.controlli.filter((c) => c.presente === "sì").length;
+      await aggiungiPasso(schedaId, "SCARTATA", {
+        chi,
+        motivo: "NESSUN_DIFETTO",
+        nota: `Letto il sito (${a.pagine.length} pagine): nessuno dei ${difetti.length} difetti risolti dai casi studio si vede con una prova${visti ? ` (${visti} segnalati senza prova valida)` : ""}.`,
+      });
+      esito.esito = "scartata";
+    }
+    await db.agentRun.update({ where: { id: run.id }, data: { status: "FATTO", finishedAt: new Date(), costCents: esito.costCents } });
+    return esito;
+  } catch (err) {
+    esito.errore = err instanceof Error ? err.message : String(err);
+    await db.agentRun.update({ where: { id: run.id }, data: { status: "FALLITO", finishedAt: new Date(), costCents: esito.costCents, error: esito.errore.slice(0, 500) } });
+    if (err instanceof ErroreSchede) throw err;
+    throw new ErroreSchede(502, `Analista: ${esito.errore}`);
+  }
+}
