@@ -2342,12 +2342,19 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - **3 Investigatore**: home + 4 pagine (chi siamo, contatti…, con i mailto) + 2 ricerche Google (`cercaSuGoogle`, link
   di Google seguiti con `linkVero`) → AI elenca i candidati → `titolareDaFonti`: due URL distinti → TITOLARE_DUE_FONTI;
   una sola dal sito con il ruolo (o nome nel nome dell'azienda) → TITOLARE_UNA_FONTE + TITOLARE_CONFERMATO (chi = regola);
-  una sola altrove → DA_VERIFICARE (Alessio). Salva `leads.email` (`sceltaEmail`) e il LinkedIn del titolare.
+  una sola altrove → DA_VERIFICARE (Alessio); nessuno → SCARTATA `SENZA_TITOLARE` (v3.149). Salva `leads.email`
+  (`sceltaEmail`), il LinkedIn del titolare (`di: titolare`) e le pagine social dell'azienda dai link del sito
+  (`socialAziendaDaLink`, `di: azienda`) in `titolare_social`.
 - **4 Sì/no**: Alessio (`decidiScheda`, lista del mattino). **5 Riscaldamento**: `titolariDaScaldare` mette i titolari
-  IN_RISCALDAMENTO in testa a `profili_da_controllare` (giri dei commenti); un profilo senza data dell'ultimo post conta
-  come da scaldare (`titolareAttivo`). Clicca Alessio.
+  IN_RISCALDAMENTO in testa a `profili_da_controllare` (con `scheda_id` e `pagine_azienda`); il giro segna l'ultimo post
+  con `aggiorna_scheda` sezione `social` (si unisce per indirizzo, ammessa anche dopo il sì). `titolareAttivo`: un post
+  negli ultimi 90 giorni (titolare o azienda) o un profilo non ancora guardato (`controllato` falso) → si scalda;
+  altrimenti VIA_BNI. Clicca Alessio. La call prenotata dal calendario (`callDalCalendario`) vale anche per i titolari
+  delle schede con RICHIESTA_CALL.
 - **6 Bozza**: su PRONTA_CONTATTO senza bozza, `preparaMessaggio` (AI, `messaggioValido`, link al calendario da
   `acquisizione_config`) scrive `bozza_messaggio`. La manda Alessio.
 - `risposteSchede` legge ancora le risposte alle mail mandate dal CRM il 8/12 (solo Imedia).
-- Un tentativo fallito non si rifà per 30 giorni. Ogni giro lascia un `agent_runs` `giro_schede`.
+- Un lavoro finito non si rifà per 30 giorni, uno fallito si riprova dopo 6 ore. Ogni giro lascia un `agent_runs`
+  `giro_schede`. Prova dei 4 casi (titolare trovato fino alla call, non trovato, poco presente, post dell'azienda):
+  `DATABASE_URL=…sales_app_copia npx tsx scripts/prova-scenari-schede.ts`.
 

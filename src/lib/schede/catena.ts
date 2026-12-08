@@ -24,7 +24,7 @@ import { scaricaPagina, scaricaTesto } from "@/lib/agents/pagina";
 import { eAutomatica, filtroMittente, stessoMittente, testoRisposta } from "@/lib/agents/risposte-regole";
 import { caricaConfig } from "@/lib/acquisizione/server";
 import { analizzaScheda, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
-import { emailNelleFonti, LIMITI_CATENA, messaggioValido, nomeDiBattesimo, sceltaEmail, titolareDaFonti } from "./catena-regole";
+import { emailNelleFonti, LIMITI_CATENA, messaggioValido, nomeDiBattesimo, sceltaEmail, socialAziendaDaLink, titolareDaFonti } from "./catena-regole";
 import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda } from "./server";
 
 const STADI_FUORI = ["NON_TARGET", "CLIENTE", "PERSO", "ARCHIVIATO"] as const;
@@ -83,14 +83,22 @@ export async function ricercatore(oggi = new Date(), massimo?: number): Promise<
 
 // ─── Utilità: tentativi recenti ─────────────────────────────────────────────
 
-/** Le schede su cui un agente ha già lavorato di recente (per non rifare a ogni giro lo stesso tentativo fallito). */
+/**
+ * Le schede su cui un agente ha già lavorato di recente, per non rifare a ogni giro lo stesso lavoro. Un lavoro finito
+ * vale 30 giorni; uno fallito (es. Google in errore per qualche minuto) si riprova dopo 6 ore.
+ */
 async function tentateDiRecente(agente: string, oggi: Date): Promise<Set<string>> {
   const runs = await db.agentRun.findMany({
     where: { agent: agente, startedAt: { gte: new Date(oggi.getTime() - giorni(LIMITI_CATENA.giorniPrimaDiRiprovare)) } },
-    select: { input: true },
+    select: { input: true, status: true, startedAt: true },
   });
-  // Le prove (bozza scritta, mail non mandata) non contano: la scheda va ancora contattata davvero.
-  return new Set(runs.filter((r) => !(r.input as { prova?: boolean } | null)?.prova).map((r) => (r.input as { schedaId?: string } | null)?.schedaId).filter((x): x is string => !!x));
+  const seiOre = oggi.getTime() - 6 * 3_600_000;
+  return new Set(
+    runs
+      .filter((r) => r.status !== "FALLITO" || (r.startedAt?.getTime() ?? 0) > seiOre)
+      .map((r) => (r.input as { schedaId?: string } | null)?.schedaId)
+      .filter((x): x is string => !!x),
+  );
 }
 
 /** Le schede in un certo stato, le più vecchie prima. */
@@ -118,11 +126,12 @@ const testoDi = (html: string) => {
 };
 
 /** La home e fino a 4 pagine su chi sono e come contattarli, con i mailto. */
-async function pagineTitolare(website: string): Promise<Fonte[]> {
+async function pagineTitolare(website: string): Promise<{ fonti: Fonte[]; social: ReturnType<typeof socialAziendaDaLink> }> {
   const home = await scaricaPagina(website);
   const fonti: Fonte[] = [{ url: home.url, titolo: "Sito: home", testo: testoDi(home.html), delSito: true }];
   const $ = cheerio.load(home.html);
   const link = new Set<string>();
+  const esterni = $("a[href]").map((_, el) => $(el).attr("href") ?? "").get();
   $("a[href]").each((_, el) => {
     const h = $(el).attr("href") ?? "";
     if (!PAGINE_TITOLARE.test(`${h} ${$(el).text()}`)) return;
@@ -135,9 +144,12 @@ async function pagineTitolare(website: string): Promise<Fonte[]> {
   });
   for (const u of [...link].slice(0, 4)) {
     const html = await scaricaTesto(u);
-    if (html) fonti.push({ url: u, titolo: "Sito", testo: testoDi(html), delSito: true });
+    if (!html) continue;
+    fonti.push({ url: u, titolo: "Sito", testo: testoDi(html), delSito: true });
+    const $p = cheerio.load(html);
+    esterni.push(...$p("a[href]").map((_, el) => $p(el).attr("href") ?? "").get());
   }
-  return fonti;
+  return { fonti, social: socialAziendaDaLink(esterni) };
 }
 
 /** I link di Google ("google.com/goto?…") si seguono fino alla pagina vera: due link allo stesso profilo sono una fonte. */
@@ -165,7 +177,7 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
   try {
     const nome = nomePulito(s.lead.name);
     const zona = (s.lead.address ?? "").split(",").slice(-2).join(" ").replace(/\d{5}/g, " ").replace(/\s+/g, " ").trim();
-    const sito = await pagineTitolare(s.lead.website);
+    const { fonti: sito, social: socialAzienda } = await pagineTitolare(s.lead.website);
     let google: Fonte[] = [];
     if (dataForSeoConfigurato()) {
       const [a, b] = await Promise.all([
@@ -199,7 +211,13 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
 
     let esito: string;
     if (!t) {
+      // Punto 3 non riuscito: senza chi decide non c'è relazione possibile (regola "senza relazione molla").
       esito = "titolare non trovato";
+      await aggiungiPasso(schedaId, "SCARTATA", {
+        chi: "investigatore",
+        motivo: "SENZA_TITOLARE",
+        nota: `Cercato sul sito (${sito.length} pagine) e su Google e LinkedIn: nessun titolare, amministratore o fondatore con una fonte.`,
+      });
     } else {
       const letto = oggi.toISOString();
       const fontiScheda = (t.fonti.length ? t.fonti : [{ url: sito[0].url, cosa: "nome dell'azienda" }]).map((f) => ({ url: f.url, cosa: f.cosa, letto_il: letto }));
@@ -207,7 +225,10 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
         nome: t.nome,
         ruolo: t.ruolo,
         fonti: fontiScheda,
-        ...(t.linkedin ? { social: [{ social: "linkedin", url: t.linkedin, letto_il: letto }] } : {}),
+        social: [
+          ...(t.linkedin ? [{ social: "linkedin", url: t.linkedin, di: "titolare", letto_il: letto }] : []),
+          ...socialAzienda.map((x) => ({ social: x.social, url: x.url, di: "azienda", letto_il: letto })),
+        ],
       }, "investigatore");
       if (fontiScheda.length >= 2 && new Set(fontiScheda.map((f) => f.url)).size >= 2) {
         await aggiungiPasso(schedaId, "TITOLARE_DUE_FONTI", { chi: "investigatore" });
@@ -223,7 +244,7 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
       }
     }
     await db.agentRun.update({ where: { id: run.id }, data: { status: "FATTO", finishedAt: new Date(), costCents: costo, error: t ? null : esito } });
-    return `${esito}${email ? ` · email ${email}` : " · nessuna email sul sito"}`;
+    return `${esito}${socialAzienda.length ? ` · pagine azienda: ${socialAzienda.map((x) => x.social).join(", ")}` : ""}${email ? ` · email ${email}` : ""}`;
   } catch (err) {
     const e = err instanceof Error ? err.message : String(err);
     await db.agentRun.update({ where: { id: run.id }, data: { status: "FALLITO", finishedAt: new Date(), costCents: costo, error: e.slice(0, 500) } });

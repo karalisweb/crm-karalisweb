@@ -14,6 +14,23 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.149.0] - 2026-12-08
+
+### Added
+- **Il giro dei 6 punti si chiude in ogni caso** (provati i 4 casi con `scripts/prova-scenari-schede.ts`):
+  - **titolare che non si trova** (sito, Google, LinkedIn): la scheda è scartata con il motivo nuovo «chi decide non
+    si trova» e non torna;
+  - **titolare poco presente** sui social: i profili si segnano con l'ultimo post (sezione `social`, anche dopo il sì);
+    se né lui né l'azienda hanno post negli ultimi 90 giorni la scheda va da sola «via BNI»;
+  - **post dell'azienda**: l'Investigatore prende dal sito le pagine Facebook, Instagram e LinkedIn dell'azienda; i giri
+    dei commenti le ricevono insieme ai profili del titolare, e si scalda anche commentando l'azienda;
+  - **la call prenotata** dal calendario si riconosce anche per i titolari delle schede.
+- Nei giri dei commenti (`profili_da_controllare`) ogni titolare da scaldare arriva con la scheda, le pagine
+  dell'azienda e le istruzioni per segnare l'ultimo post.
+
+### Fixed
+- Un errore momentaneo (es. Google in errore) bloccava la scheda per 30 giorni: ora si riprova dopo 6 ore.
+
 ## [3.148.0] - 2026-12-08
 
 ### Changed

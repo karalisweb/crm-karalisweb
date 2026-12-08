@@ -20,7 +20,7 @@ import { ESITI, MOTIVI_SCARTO, NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib
  */
 
 interface Fonte { url: string; cosa?: string | null; letto_il?: string | null }
-interface Social { social: string; url: string; ultimo_post?: string | null; letto_il?: string | null }
+interface Social { social: string; url: string; di?: string; ultimo_post?: string | null; controllato?: boolean; letto_il?: string | null }
 interface Scheda {
   id: string;
   partitaIva: string | null;
@@ -229,7 +229,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
       <Sezione id="scheda-titolare" titolo="Titolare" conteggio={s.titolareNome ? `${s.titolareFonti.length} font${s.titolareFonti.length === 1 ? "e" : "i"}` : "mancante"}>
         <Riga etichetta="Nome">{s.titolareNome ?? <Mancante />}{s.titolareRuolo && ` · ${s.titolareRuolo}`}</Riga>
         <Riga etichetta="Fonti">{s.titolareFonti.length ? <span className="space-y-1 block">{s.titolareFonti.map((f) => <span key={f.url} className="block"><Link2 url={f.url} testo={f.cosa || f.url} /> · {giorno(f.letto_il)}</span>)}</span> : <Mancante />}</Riga>
-        <Riga etichetta="Social">{s.titolareSocial.length ? <span className="space-y-1 block">{s.titolareSocial.map((x) => <span key={x.url} className="block"><Link2 url={x.url} testo={x.social} /> · ultimo post {x.ultimo_post ? giorno(x.ultimo_post) : "mai visto"}</span>)}</span> : <Mancante />}</Riga>
+        <Riga etichetta="Social">{s.titolareSocial.length ? <span className="space-y-1 block">{s.titolareSocial.map((x) => <span key={x.url} className="block"><Link2 url={x.url} testo={`${x.social}${x.di === "azienda" ? " (azienda)" : ""}`} /> · {x.ultimo_post ? `ultimo post ${giorno(x.ultimo_post)}` : x.controllato ? "nessun post" : "post da guardare"}</span>)}</span> : <Mancante />}</Riga>
         {s.persona && <Riga etichetta="Nel CRM">{s.persona.nome}</Riga>}
         {["ANALIZZATA", "DA_VERIFICARE", "TITOLARE_TROVATO"].includes(s.stato.codice) && <FormTitolare s={s} occupato={occupato} sezione={sezione} passo={passo} />}
       </Sezione>

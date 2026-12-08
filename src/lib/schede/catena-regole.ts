@@ -112,3 +112,21 @@ export function messaggioValido(testo: string, link: string): string | null {
 
 /** "Mario Rossi" → "Mario" (per il saluto). */
 export const nomeDiBattesimo = (nome: string) => nome.trim().split(/\s+/)[0];
+
+/**
+ * Le pagine social dell'AZIENDA dai link del suo sito (v3.149): pagina Facebook, profilo Instagram, pagina LinkedIn
+ * aziendale. Una per social, senza link di condivisione, post singoli o profili di persone.
+ */
+export function socialAziendaDaLink(link: string[]): { social: "facebook" | "instagram" | "linkedin"; url: string }[] {
+  const regole: { social: "facebook" | "instagram" | "linkedin"; re: RegExp; no: RegExp }[] = [
+    { social: "facebook", re: /^https?:\/\/(www\.|m\.|it-it\.)?(facebook|fb)\.com\/[^/?#]+/i, no: /sharer|share\.php|dialog|plugins|\/(events|groups|photo|watch|story)\b|tr\?/i },
+    { social: "instagram", re: /^https?:\/\/(www\.)?instagram\.com\/[A-Za-z0-9._]+/i, no: /\/(p|reel|explore|stories|tv)\//i },
+    { social: "linkedin", re: /^https?:\/\/([a-z]{2,3}\.)?linkedin\.com\/(company|school|showcase)\/[^/?#]+/i, no: /shareArticle|\/feed\//i },
+  ];
+  const out: { social: "facebook" | "instagram" | "linkedin"; url: string }[] = [];
+  for (const r of regole) {
+    const l = link.find((x) => r.re.test(x) && !r.no.test(x));
+    if (l) out.push({ social: r.social, url: l.match(r.re)![0].replace(/\/+$/, "") });
+  }
+  return out;
+}

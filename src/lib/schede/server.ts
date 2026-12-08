@@ -106,7 +106,13 @@ export function socialDi(v: unknown): SocialTitolare[] {
     .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
     .map((x) => {
       const d = pulisci(x.ultimo_post) ? new Date(String(x.ultimo_post)) : null;
-      return { social: String(x.social ?? ""), url: String(x.url ?? ""), ultimoPost: d && !Number.isNaN(d.getTime()) ? d : null };
+      return {
+        social: String(x.social ?? ""),
+        url: String(x.url ?? ""),
+        ultimoPost: d && !Number.isNaN(d.getTime()) ? d : null,
+        di: x.di === "azienda" ? ("azienda" as const) : ("titolare" as const),
+        controllato: x.controllato === true,
+      };
     });
 }
 
@@ -222,7 +228,21 @@ export async function creaScheda(n: NuovaScheda): Promise<{ id: string; nuova: b
 
 // ─── Aggiornare una sezione ─────────────────────────────────────────────────
 
-export const SEZIONI = ["azienda", "dimensione", "analisi", "osservazione", "titolare", "contatto"] as const;
+/** Un profilo social (del titolare o dell'azienda) con l'ultimo post e la data in cui è stato guardato. */
+function socialValido(x: Record<string, unknown> | undefined, i: number) {
+  const sc = pulisci(x?.social);
+  if (!sc || !["linkedin", "instagram", "facebook"].includes(sc)) throw new ErroreSchede(400, `social[${i}].social: linkedin, instagram o facebook.`);
+  return {
+    social: sc,
+    url: fonte(x?.url, `social[${i}].url`),
+    di: x?.di === "azienda" ? "azienda" : "titolare",
+    ultimo_post: pulisci(x?.ultimo_post) ? data(x?.ultimo_post, `social[${i}].ultimo_post`).toISOString() : null,
+    controllato: x?.controllato === true || !!pulisci(x?.ultimo_post),
+    letto_il: data(x?.letto_il, `social[${i}].letto_il`).toISOString(),
+  };
+}
+
+export const SEZIONI = ["azienda", "dimensione", "analisi", "osservazione", "titolare", "social", "contatto"] as const;
 export type Sezione = (typeof SEZIONI)[number];
 
 /** Dopo quali stati una sezione non si tocca più (si scarta e se ne fa un'altra, o si esce dalle interazioni). */
@@ -308,7 +328,7 @@ export async function aggiornaScheda(id: string, sezione: string, d: Record<stri
         ? (d.social as Record<string, unknown>[]).map((x, i) => {
             const sc = pulisci(x?.social);
             if (!sc || !["linkedin", "instagram", "facebook"].includes(sc)) throw new ErroreSchede(400, `social[${i}].social: linkedin, instagram o facebook.`);
-            return { social: sc, url: fonte(x?.url, `social[${i}].url`), ultimo_post: pulisci(x?.ultimo_post) ? data(x?.ultimo_post, `social[${i}].ultimo_post`).toISOString() : null, letto_il: data(x?.letto_il, `social[${i}].letto_il`).toISOString() };
+            return socialValido(x, i);
           })
         : undefined;
       await db.schedaAzienda.update({
@@ -320,6 +340,16 @@ export async function aggiornaScheda(id: string, sezione: string, d: Record<stri
           ...(social && { titolareSocial: social }),
         },
       });
+      break;
+    }
+    case "social": {
+      // v3.149: i profili social (del titolare e dell'azienda) si aggiornano anche dopo l'approvazione: il giro dei
+      // commenti segna l'ultimo post (o che non ce ne sono) e la scheda va in riscaldamento o «via BNI» da sola.
+      if (!Array.isArray(d.social) || !d.social.length) throw new ErroreSchede(400, "Serve «social»: [{social, url, di, ultimo_post, controllato, letto_il}].");
+      const nuovi = (d.social as Record<string, unknown>[]).map((x, i) => socialValido(x, i));
+      const chiave = (u: string) => u.replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/^https?:\/\/(www\.|it\.)?/, "").toLowerCase();
+      const vecchi = (Array.isArray(s.titolareSocial) ? (s.titolareSocial as Record<string, unknown>[]) : []).filter((v) => !nuovi.some((n) => chiave(n.url) === chiave(String(v.url ?? ""))));
+      await db.schedaAzienda.update({ where: { id }, data: { titolareSocial: [...vecchi, ...nuovi] as Prisma.InputJsonValue } });
       break;
     }
     case "contatto": {
@@ -366,7 +396,7 @@ export async function aggiungiPasso(id: string, tipo: string, opz: { motivo?: st
 async function personaDelTitolare(s: SchedaCaricata): Promise<string> {
   if (s.personaId) return s.personaId;
   const social = socialDi(s.titolareSocial);
-  const url = (k: string) => social.find((x) => x.social === k)?.url?.replace(/[?#].*$/, "").replace(/\/+$/, "") ?? null;
+  const url = (k: string) => social.find((x) => x.social === k && x.di !== "azienda")?.url?.replace(/[?#].*$/, "").replace(/\/+$/, "") ?? null;
   const linkedinUrl = url("linkedin");
   if (linkedinUrl) {
     const gia = await db.persona.findFirst({

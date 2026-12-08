@@ -47,7 +47,7 @@ export const PASSI = [
 ] as const;
 export type Passo = (typeof PASSI)[number];
 
-export const MOTIVI_SCARTO = ["FUORI_PROFILO", "NESSUN_DIFETTO", "DOPPIONE", "TITOLARE_SBAGLIATO", "ALESSIO"] as const;
+export const MOTIVI_SCARTO = ["FUORI_PROFILO", "NESSUN_DIFETTO", "SENZA_TITOLARE", "DOPPIONE", "TITOLARE_SBAGLIATO", "ALESSIO"] as const;
 export type MotivoScarto = (typeof MOTIVI_SCARTO)[number];
 
 /** Le uscite dopo l'approvazione: vengono dal titolare, non dalla scheda. */
@@ -57,6 +57,7 @@ export type MotivoChiusura = (typeof MOTIVI_CHIUSURA)[number];
 export const NOMI_MOTIVO_SCHEDA: Record<MotivoScarto | MotivoChiusura, string> = {
   FUORI_PROFILO: "fuori profilo",
   NESSUN_DIFETTO: "nessun difetto risolvibile",
+  SENZA_TITOLARE: "chi decide non si trova",
   DOPPIONE: "doppione",
   TITOLARE_SBAGLIATO: "titolare sbagliato",
   ALESSIO: "scartata da Alessio",
@@ -101,6 +102,10 @@ export interface SocialTitolare {
   social: string;
   url: string;
   ultimoPost: Date | null;
+  /** Di chi è il profilo: del titolare o la pagina dell'azienda (v3.149: si scalda anche commentando l'azienda). */
+  di?: "titolare" | "azienda";
+  /** Qualcuno (il giro dei commenti) ha guardato i post: ultimoPost null + controllato = nessun post. */
+  controllato?: boolean;
 }
 
 export interface InterazioneTitolare {
@@ -131,11 +136,15 @@ const fai = (codice: CodiceScheda, extra: Partial<Omit<StatoScheda, "codice" | "
 });
 
 /**
- * Il titolare si può scaldare: ha un post negli ultimi 90 giorni su almeno un social, oppure ha un profilo di cui non
- * si sa ancora l'ultimo post (v3.148: lo dice il giro dei commenti quando lo legge; se è fermo, il silenzio lo chiude).
+ * Il titolare si può scaldare: lui o la sua azienda hanno un post negli ultimi 90 giorni su almeno un social, oppure
+ * c'è un profilo che nessuno ha ancora guardato (lo guarda il giro dei commenti e lo segna: se è fermo o vuoto, la
+ * scheda va «via BNI»).
  */
 export function titolareAttivo(social: SocialTitolare[], oggi: Date): boolean {
-  return social.some((s) => (s.ultimoPost ? oggi.getTime() - s.ultimoPost.getTime() <= GIORNI_SOCIAL_ATTIVO * 86_400_000 : !!s.url));
+  return social.some((s) => {
+    if (s.ultimoPost) return oggi.getTime() - s.ultimoPost.getTime() <= GIORNI_SOCIAL_ATTIVO * 86_400_000;
+    return !!s.url && !s.controllato;
+  });
 }
 
 const motivoScarto = (m: string | null | undefined): MotivoScarto =>

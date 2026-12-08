@@ -224,7 +224,7 @@ const STRUMENTI = [
   {
     name: "aggiorna_scheda",
     title: "Aggiorna una sezione della scheda",
-    description: `Aggiorna una sezione: ${SEZIONI.join(", ")}. Ogni dato vuole la fonte (indirizzo della pagina) e la data di lettura, sennò viene rifiutato; un dato che manca si lascia vuoto, mai dedotto. Campi in «dati»: azienda {partita_iva, caso_studio_id, profilo}; dimensione {fatturato, dipendenti, fonte, letto_il}; osservazione {voce: ${VOCI.join("|")}, esito: ${ESITI.join("|")}, dettaglio, fonte, letto_il}; analisi {difetto, soluzione, difetto_risolto_id, concorrente {nome, voto, recensioni, fonte, letto_il}}; titolare {nome, ruolo, fonti [{url, cosa, letto_il}], social [{social, url, ultimo_post, letto_il}]} (il nome mai dall'email o dal nome dell'azienda); contatto {bozza_messaggio, social}. Lo stato non cambia: per quello c'è passo_scheda.`,
+    description: `Aggiorna una sezione: ${SEZIONI.join(", ")}. Ogni dato vuole la fonte (indirizzo della pagina) e la data di lettura, sennò viene rifiutato; un dato che manca si lascia vuoto, mai dedotto. Campi in «dati»: azienda {partita_iva, caso_studio_id, profilo}; dimensione {fatturato, dipendenti, fonte, letto_il}; osservazione {voce: ${VOCI.join("|")}, esito: ${ESITI.join("|")}, dettaglio, fonte, letto_il}; analisi {difetto, soluzione, difetto_risolto_id, concorrente {nome, voto, recensioni, fonte, letto_il}}; titolare {nome, ruolo, fonti [{url, cosa, letto_il}], social [{social, url, di: titolare|azienda, ultimo_post, controllato, letto_il}]} (il nome mai dall'email o dal nome dell'azienda); social {social [{social, url, di, ultimo_post, controllato, letto_il}]} (anche dopo l'approvazione: l'ultimo post guardato nel giro dei commenti; si unisce per indirizzo); contatto {bozza_messaggio, social}. Lo stato non cambia: per quello c'è passo_scheda.`,
     inputSchema: {
       type: "object",
       properties: { scheda_id: S("L'id della scheda"), sezione: { type: "string", description: "La sezione", enum: SEZIONI }, dati: { type: "object", description: "I campi della sezione (vedi descrizione)" } },
@@ -404,6 +404,8 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
         profili: [
           ...daScheda.map((s) => ({
             persona_id: s.persona!.id,
+            scheda_id: s.id,
+            pagine_azienda: socialDi(s.titolareSocial).filter((x) => x.di === "azienda").map((x) => ({ social: x.social, url: x.url, ultimo_post: x.ultimoPost ? ggmm(x.ultimoPost) : null, controllato: x.controllato })),
             nome: s.persona!.nome,
             azienda: s.lead.name,
             ruolo: s.titolareRuolo,
@@ -414,7 +416,8 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
             commenti: s.persona!.interazioni.filter((i) => i.tipo === "COMMENTO").length,
             risposte: s.persona!.interazioni.filter((i) => i.tipo === "RISPOSTA_A_COMMENTO").length,
             ultimo_commento: null,
-            cosa_guardare: "post nuovi da commentare (commenti in forma di domanda); se ha risposto a un commento, accettato il collegamento o messo mi piace ad Alessio. Il problema notato sul suo sito, da NON citare nei commenti: " + (s.difetto ?? ""),
+            cosa_guardare:
+              "Titolare di una scheda azienda: guarda i SUOI post e quelli delle pagine della sua azienda. Post nuovi → bozze di commento (in forma di domanda, con proponi_commento). Segni suoi → registra_interazione (RISPOSTA_A_COMMENTO, COLLEGAMENTO_ACCETTATO, MI_PIACE_RICEVUTO). Poi segna l'ultimo post di ogni profilo guardato con aggiorna_scheda (sezione social, scheda_id qui sopra): {social:[{social, url, di: titolare|azienda, ultimo_post: AAAA-MM-GG oppure vuoto, controllato: true, letto_il: oggi}]}. Se nessun profilo ha post negli ultimi 90 giorni la scheda va da sola «via BNI». Il problema notato sul suo sito, da NON citare nei commenti: " + (s.difetto ?? ""),
             post_gia_visti: [...(postVisti.get(s.persona!.id) ?? [])],
           })),
           ...scelti.map(({ p, stato }) => ({
@@ -603,7 +606,7 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
           : "mancante",
         osservazioni: s.osservazioni.map((o) => ({ voce: NOMI_VOCE[o.voce as keyof typeof NOMI_VOCE] ?? o.voce, esito: o.esito, dettaglio: o.dettaglio, fonte: o.fonteUrl, letto_il: ggmm(o.lettoIl), da: o.agente })),
         analisi: { difetto: s.difetto, soluzione: s.soluzione, caso_abbinato: s.difettoRisolto ? { caso: s.difettoRisolto.casoStudio.titolo, difetto: s.difettoRisolto.difetto, soluzione: s.difettoRisolto.soluzione, risultato: s.difettoRisolto.risultato } : null, concorrente: s.concorrente },
-        titolare: { nome: s.titolareNome ?? "mancante", ruolo: s.titolareRuolo, fonti: fontiDi(s.titolareFonti).map((f) => ({ url: f.url, cosa: f.cosa })), social: socialDi(s.titolareSocial).map((x) => ({ social: x.social, url: x.url, ultimo_post: x.ultimoPost ? ggmm(x.ultimoPost) : null })), persona_id: s.personaId },
+        titolare: { nome: s.titolareNome ?? "mancante", ruolo: s.titolareRuolo, fonti: fontiDi(s.titolareFonti).map((f) => ({ url: f.url, cosa: f.cosa })), social: socialDi(s.titolareSocial).map((x) => ({ social: x.social, url: x.url, di: x.di, ultimo_post: x.ultimoPost ? ggmm(x.ultimoPost) : null, controllato: x.controllato })), persona_id: s.personaId },
         contatto: { bozza: s.bozzaMessaggio, social: s.messaggioSocial },
         passi: s.passi.map((p) => ({ passo: p.tipo, quando: ggmm(p.quando), chi: p.chi, motivo: p.motivo, nota: p.nota })),
         interazioni_titolare: (s.persona?.interazioni ?? []).map((i) => ({ tipo: i.tipo, quando: ggmm(i.quando), post: i.postUrl, da: i.registrataDa })),

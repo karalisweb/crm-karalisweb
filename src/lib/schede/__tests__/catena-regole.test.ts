@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailNelleFonti, fontiDellaPersona, messaggioValido, sceltaEmail, titolareDaFonti } from "../catena-regole";
+import { emailNelleFonti, fontiDellaPersona, messaggioValido, sceltaEmail, socialAziendaDaLink, titolareDaFonti } from "../catena-regole";
 
 const f = (url: string, testo: string, delSito = false, titolo = "") => ({ url, titolo, testo, delSito });
 const AZ = "Acqualine Piscine Srl";
@@ -55,5 +55,24 @@ describe("messaggioValido", () => {
     expect(messaggioValido("Ci sentiamo?", link)).toMatch(/link/);
     expect(messaggioValido(`Buongiorno {nome} ${link}`, link)).toMatch(/segnaposto/);
     expect(messaggioValido(`Buongiorno Mario, ne parliamo? ${link}`, link)).toBeNull();
+  });
+});
+
+describe("socialAziendaDaLink", () => {
+  it("una pagina per social, niente condivisioni né post singoli", () => {
+    expect(
+      socialAziendaDaLink([
+        "https://www.facebook.com/sharer/sharer.php?u=x",
+        "https://www.facebook.com/AcqualinePiscine/",
+        "https://www.instagram.com/p/ABC123/",
+        "https://www.instagram.com/acqualine.piscine/?hl=it",
+        "https://it.linkedin.com/in/mariorossi",
+        "https://www.linkedin.com/company/acqualine/about/",
+      ]),
+    ).toEqual([
+      { social: "facebook", url: "https://www.facebook.com/AcqualinePiscine" },
+      { social: "instagram", url: "https://www.instagram.com/acqualine.piscine" },
+      { social: "linkedin", url: "https://www.linkedin.com/company/acqualine" },
+    ]);
   });
 });
