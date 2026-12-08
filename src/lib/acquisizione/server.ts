@@ -63,6 +63,7 @@ export async function caricaFlusso(): Promise<PersonaDelFlusso[]> {
       ruolo: true,
       aziendaNome: true,
       leadId: true,
+      fonte: true,
       linkedinUrl: true,
       facebookUrl: true,
       instagramUrl: true,
@@ -337,7 +338,7 @@ export async function callDalCalendario(appuntamenti: CalendarAppointment[], ade
   // v3.149: anche i titolari delle schede azienda a cui Alessio ha mandato il messaggio (punto 6 della catena).
   const titolari = await db.persona.findMany({
     where: { fonte: "scheda", interazioni: { some: { tipo: "RICHIESTA_CALL" } } },
-    select: { id: true, nome: true, ruolo: true, aziendaNome: true, leadId: true, linkedinUrl: true, facebookUrl: true, instagramUrl: true, socialPrincipale: true, gradoLinkedin: true, interazioni: { select: { tipo: true, quando: true, esito: true }, orderBy: { quando: "asc" } } },
+    select: { id: true, nome: true, ruolo: true, aziendaNome: true, leadId: true, fonte: true, linkedinUrl: true, facebookUrl: true, instagramUrl: true, socialPrincipale: true, gradoLinkedin: true, interazioni: { select: { tipo: true, quando: true, esito: true }, orderBy: { quando: "asc" } } },
   });
   const persone = [...(await caricaFlusso()), ...titolari];
   const candidati = persone.filter((p) => statoPersona(p, p.interazioni, adesso).codice === "CALL_RICHIESTA").map((p) => ({ id: p.id, nome: p.nome }));

@@ -14,6 +14,19 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.152.0] - 2026-12-08
+
+### Added
+- **Segnare se il titolare (o la sua azienda) pubblica.** Nella scheda, sotto ogni profilo social, due pulsanti:
+  «Pubblica» e «Nessun post da 3 mesi». Se nessun profilo pubblica e non l'hai ancora scaldato, la scheda va da sola
+  «via BNI». Prima questo passo del diagramma non lo faceva nessuno.
+
+### Changed
+- **Una regola sola per i titolari delle schede, anche in «Passi di oggi».** Prima lì seguivano le regole delle altre
+  persone (collegamento, invito alla newsletter, 2 risposte prima della call), diverse da quelle della scheda. Ora:
+  si commenta; al primo suo segno (anche un mi piace) tocca al messaggio, e il messaggio che il CRM prepara per la
+  scheda compare anche in «Passi di oggi» come richiesta di call.
+
 ## [3.151.0] - 2026-12-08
 
 ### Added

@@ -227,10 +227,10 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
         {s.stato.codice === "TITOLARE_TROVATO" && <FormAnalisi s={s} casi={casi} occupato={occupato} sezione={sezione} passo={passo} />}
       </Sezione>
 
-      <Sezione id="scheda-titolare" titolo="Titolare" conteggio={s.titolareNome ? `${s.titolareFonti.length} font${s.titolareFonti.length === 1 ? "e" : "i"}` : "mancante"}>
+      <Sezione id="scheda-titolare" titolo="Titolare" conteggio={s.titolareNome ? `${s.titolareFonti.length} font${s.titolareFonti.length === 1 ? "e" : "i"}` : s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? "pagina dell'azienda" : "mancante"}>
         <Riga etichetta="Nome">{s.titolareNome ?? (s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? "Non trovato: si scalda la pagina dell'azienda" : <Mancante />)}{s.titolareRuolo && ` · ${s.titolareRuolo}`}</Riga>
         <Riga etichetta="Fonti">{s.titolareFonti.length ? <span className="space-y-1 block">{s.titolareFonti.map((f) => <span key={f.url} className="block"><Link2 url={f.url} testo={f.cosa || f.url} /> · {giorno(f.letto_il)}</span>)}</span> : <Mancante />}</Riga>
-        <Riga etichetta="Social">{s.titolareSocial.length ? <span className="space-y-1 block">{s.titolareSocial.map((x) => <span key={x.url} className="block"><Link2 url={x.url} testo={`${x.social}${x.di === "azienda" ? " (azienda)" : ""}`} /> · {x.ultimo_post ? `ultimo post ${giorno(x.ultimo_post)}` : x.controllato ? "nessun post" : "post da guardare"}</span>)}</span> : <Mancante />}</Riga>
+        <Riga etichetta="Social">{s.titolareSocial.length ? <ProfiliSocial s={s} occupato={occupato} sezione={sezione} /> : <Mancante />}</Riga>
         {s.persona && <Riga etichetta="Nel CRM">{s.persona.nome}</Riga>}
         {["TROVATA", "DA_VERIFICARE"].includes(s.stato.codice) && <FormTitolare s={s} occupato={occupato} sezione={sezione} passo={passo} />}
       </Sezione>
@@ -251,6 +251,31 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
 }
 
 type Sez = (sez: string, dati: unknown, ok?: string) => Promise<boolean>;
+
+/**
+ * I profili social del titolare e della sua azienda, con l'ultimo post. Chi li guarda (tu, mentre commenti) segna se
+ * pubblicano: se nessuno ha post negli ultimi 3 mesi la scheda va da sola «via BNI» (v3.152).
+ */
+function ProfiliSocial({ s, occupato, sezione }: { s: Scheda; occupato: boolean; sezione: Sez }) {
+  const aperta = !["SCARTATA", "CHIUSA"].includes(s.stato.codice);
+  const segna = (x: Social, recente: boolean) =>
+    sezione("social", { social: [{ social: x.social, url: x.url, di: x.di ?? "titolare", ultimo_post: recente ? oggiIso() : "", controllato: true, letto_il: oggiIso() }] }, recente ? "Segnato: pubblica" : "Segnato: nessun post");
+  return (
+    <span className="space-y-2 block">
+      {s.titolareSocial.map((x) => (
+        <span key={x.url} className="block">
+          <Link2 url={x.url} testo={`${x.social}${x.di === "azienda" ? " (azienda)" : ""}`} /> · {x.ultimo_post ? `post recente (segnato il ${giorno(x.ultimo_post)})` : x.controllato ? "nessun post negli ultimi 3 mesi" : "post da guardare"}
+          {aperta && (
+            <span className="mt-1 flex flex-wrap gap-1">
+              <Button size="sm" variant="outline" disabled={occupato} onClick={() => segna(x, true)}>Pubblica</Button>
+              <Button size="sm" variant="outline" disabled={occupato} onClick={() => segna(x, false)}>Nessun post da 3 mesi</Button>
+            </span>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
 type Pas = (corpo: Record<string, unknown>, ok?: string) => Promise<boolean>;
 
 function FormAzienda({ s, casi, occupato, sezione }: { s: Scheda; casi: Caso[]; occupato: boolean; sezione: Sez }) {

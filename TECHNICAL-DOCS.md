@@ -2342,7 +2342,10 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 > controlli) quando nessun difetto risolto combacia; sito bucato = problema. Investigatore: 3 ricerche Google + `REGISTRO`
 > (siti con i dati camerali, con il ruolo = confermato). **v3.151:** titolare non trovato ma pagine Facebook/Instagram
 > dal sito → passo `SOLO_AZIENDA` (vale come titolare trovato; `personaDelTitolare` crea «Pagina di …» con gli url
-> delle pagine; la bozza saluta con "Buongiorno,"); senza pagine → SCARTATA `SENZA_TITOLARE`. Lista commenti: `WHERE_FLUSSO` include `fonte: "scheda"`;
+> delle pagine; la bozza saluta con "Buongiorno,"); senza pagine → SCARTATA `SENZA_TITOLARE`. **v3.152:** pulsanti
+> «Pubblica» / «Nessun post da 3 mesi» per profilo (`ProfiliSocial`, sezione `social`); `statoPersona` con
+> `fonte: "scheda"`: solo DA_COMMENTARE → al primo segno (anche MI_PIACE_RICEVUTO) PRONTO_CALL (niente collegamento né
+> invito); `preparaMessaggio` crea anche la bozza `CALL` (`proponiBozza`) che «Passi di oggi» mostra come richiesta di call. Lista commenti: `WHERE_FLUSSO` include `fonte: "scheda"`;
 > `profili_da_controllare` aggiunge `scheda_id`, `pagine_azienda`, `nota_scheda`. Pagina: `Bacheca` (colonne `FILA`).
 
 - `src/lib/schede/catena.ts` + `catena-regole.ts` (pure, testate). Cron `POST /api/cron/schede` (CRON_SECRET), crontab

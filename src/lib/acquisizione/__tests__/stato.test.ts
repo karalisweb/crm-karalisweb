@@ -169,3 +169,21 @@ describe("Percorso, chiavi e link", () => {
     expect(normalizzaUrl("https://instagram.com/p/CxAbC")).not.toBe(normalizzaUrl("https://instagram.com/p/cxabc"));
   });
 });
+
+describe("Titolare di una scheda azienda (v3.152): segue la regola della scheda", () => {
+  const SCHEDA: PersonaPerStato = { ...LINKEDIN, fonte: "scheda" };
+  it("prima del suo segno si commenta e basta: niente collegamento né invito", () => {
+    expect(statoPersona(SCHEDA, [i("COMMENTO", 5), i("COMMENTO", 3), i("COMMENTO", 1)], OGGI).codice).toBe("DA_COMMENTARE");
+  });
+  it("basta un suo segno, anche un mi piace, per il messaggio", () => {
+    expect(statoPersona(SCHEDA, [i("COMMENTO", 3), i("MI_PIACE_RICEVUTO", 1)], OGGI).codice).toBe("PRONTO_CALL");
+    expect(statoPersona(SCHEDA, [i("COMMENTO", 3), i("RISPOSTA_A_COMMENTO", 1)], OGGI).codice).toBe("PRONTO_CALL");
+  });
+  it("messaggio mandato e call: come gli altri", () => {
+    expect(statoPersona(SCHEDA, [i("COMMENTO", 3), i("MI_PIACE_RICEVUTO", 2), i("RICHIESTA_CALL", 1)], OGGI).codice).toBe("CALL_RICHIESTA");
+    expect(statoPersona(SCHEDA, [i("RICHIESTA_CALL", 2), i("CALL_PRENOTATA", 1)], OGGI).codice).toBe("CALL_FISSATA");
+  });
+  it("le altre persone restano con le loro regole (2 risposte per la call)", () => {
+    expect(statoPersona(LINKEDIN, [i("COMMENTO", 3), i("RISPOSTA_A_COMMENTO", 1)], OGGI).codice).not.toBe("PRONTO_CALL");
+  });
+});

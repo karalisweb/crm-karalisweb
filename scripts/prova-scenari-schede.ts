@@ -5,7 +5,7 @@
  * Crea aziende "PROVA SCENARIO …", controlla ogni stato e alla fine le cancella.
  */
 import { db } from "../src/lib/db";
-import { chiaveInterazione, type Tipo } from "../src/lib/acquisizione/stato";
+import { chiaveInterazione, statoPersona, type Tipo } from "../src/lib/acquisizione/stato";
 import { caricaFlusso } from "../src/lib/acquisizione/server";
 import { aggiornaScheda, aggiungiPasso, creaScheda, decidiScheda, leggiScheda, listaDelMattinoSchede } from "../src/lib/schede/server";
 
@@ -87,6 +87,10 @@ async function main() {
     await stato(id, "IN_RISCALDAMENTO", "5. Alessio commenta un suo post");
     await interazione(p, "RISPOSTA_A_COMMENTO", 2, "https://www.linkedin.com/feed/update/prova-1");
     await stato(id, "PRONTA_CONTATTO", "5. Il titolare risponde al commento");
+    const inPassi = (await caricaFlusso()).find((x) => x.id === p);
+    const stessaRegola = !!inPassi && statoPersona(inPassi, inPassi.interazioni, OGGI).codice === "PRONTO_CALL";
+    if (!stessaRegola) errori++;
+    righe.push(`   ${stessaRegola ? "OK " : "NO "} anche in «Passi di oggi» ora tocca al messaggio (stessa regola della scheda)`);
     await aggiornaScheda(id, "contatto", { bozza_messaggio: "Buongiorno Mario, … https://calendar.app.google/x  Alessio" }, "bozza_messaggio_scheda");
     righe.push("   OK  6. Il CRM prepara la bozza (qui scritta a mano: in produzione la scrive l'AI)");
     await interazione(p, "RICHIESTA_CALL", 1);

@@ -74,6 +74,8 @@ export const RISPOSTE_PER_LA_CALL = 2;
 const SEGNI_SUOI: Tipo[] = ["RISPOSTA_A_COMMENTO", "COLLEGAMENTO_ACCETTATO", "ISCRIZIONE", "RISPOSTA_INVITO", "CALL_PRENOTATA"];
 
 export interface PersonaPerStato {
+  /** "scheda" = titolare (o pagina) di una scheda azienda: segue le regole della scheda (v3.152). */
+  fonte?: string | null;
   linkedinUrl: string | null;
   facebookUrl: string | null;
   instagramUrl: string | null;
@@ -154,6 +156,14 @@ export function statoPersona(persona: PersonaPerStato, interazioni: InterazioneP
   if (silenzioDal && oggi.getTime() - silenzioDal.getTime() >= GIORNI_SILENZIO * 86_400_000) return fai("USCITO", { motivo: "SILENZIO" });
 
   if (ha("RICHIESTA_CALL")) return fai("CALL_RICHIESTA");
+
+  // v3.152: il titolare di una scheda azienda segue la regola della scheda: basta un suo segno (anche un mi piace) per
+  // mandargli il messaggio; niente collegamento né invito alla newsletter. Prima si commenta e basta.
+  if (persona.fonte === "scheda") {
+    const unSegno = ordinate.some((i) => [...SEGNI_SUOI, "MI_PIACE_RICEVUTO"].includes(i.tipo as Tipo));
+    return unSegno ? fai("PRONTO_CALL") : fai("DA_COMMENTARE", { daCommentare: true });
+  }
+
   if (risposte >= RISPOSTE_PER_LA_CALL || rispostoAllInvito) return fai("PRONTO_CALL");
 
   // 3. Il riscaldamento: si commenta sempre, finché non risponde.
