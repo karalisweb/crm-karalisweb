@@ -10,6 +10,8 @@
 > cantieri, testimonianze), che nella lista di controllo della specifica non c'era: **aggiunta da Alessio (v3.144.0)**
 > come voce `prove_visibili`. Ora 4 proposte spente: IEM e Tecno Signal su "Cosa vendono e a chi", AD Solution e
 > Liliana Mitroi su "Prove visibili".
+> **Poi (8/12):** Liliana spenta; aggiunti e attivati Epsilon Software e Zeta Piscine (Piscine Arcobaleno), con un problema
+> risolto proposto ciascuno. Casi attivi: IEM, Tecno Signal, AD Solution, Epsilon, Zeta. Tutte le proposte da confermare.
 
 **Obiettivo:** trovare aziende simili ai casi studio, vedere un difetto che Karalisweb ha già risolto per un cliente,
 trovare il titolare, scaldarlo sui social e preparare il primo messaggio. Alessio approva, clicca e manda: **15 minuti al giorno**.

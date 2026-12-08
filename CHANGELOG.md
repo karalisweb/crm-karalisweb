@@ -16,6 +16,12 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 
 ## [3.144.0] - 2026-12-08
 
+### Operativo (casi studio, decisione di Alessio)
+- **Liliana Mitroi spenta** ("sta facendo solo casino"): caso e chiavi di ricerca spenti, niente cancellato.
+- **Due casi nuovi caricati e attivati** con la lettura del PDF della pagina Casi studio: Epsilon Software (software
+  house) e Zeta Piscine (Piscine Arcobaleno). Frase "cosa è cambiato" riscritta fedele al PDF (decisioni, non risultati
+  già ottenuti). Per ognuno un problema risolto proposto, ancora da confermare.
+
 ### Added
 - **Nuova voce nella lista di controllo: «Prove visibili»** (opere, cantieri, casi raccontati, testimonianze). Decisa da
   Alessio: è il difetto che 3 casi studio su 4 hanno risolto, e la specifica non lo aveva.
