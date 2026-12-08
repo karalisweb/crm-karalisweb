@@ -6,7 +6,8 @@
  */
 import { db } from "../src/lib/db";
 import { chiaveInterazione, type Tipo } from "../src/lib/acquisizione/stato";
-import { aggiornaScheda, aggiungiPasso, creaScheda, decidiScheda, leggiScheda, listaDelMattinoSchede, titolariDaScaldare } from "../src/lib/schede/server";
+import { caricaFlusso } from "../src/lib/acquisizione/server";
+import { aggiornaScheda, aggiungiPasso, creaScheda, decidiScheda, leggiScheda, listaDelMattinoSchede } from "../src/lib/schede/server";
 
 if (!/sales_app_copia/.test(process.env.DATABASE_URL ?? "")) {
   console.error("Solo sulla copia locale (sales_app_copia).");
@@ -32,18 +33,15 @@ async function interazione(personaId: string, tipo: Tipo, giorni: number, postUr
   await db.interazione.create({ data: { personaId, tipo, quando, postUrl, registrataDa: "prova", chiave: chiaveInterazione(personaId, tipo, postUrl, quando) } });
 }
 
-/** Punti 1 e 2 come li fanno Ricercatore e Analista: la scheda, l'osservazione con la fonte, il problema abbinato. */
-async function trovataEAnalizzata(n: number, difettoId: string, voce: string) {
+/** Punto 1 come lo fa il Ricercatore. */
+async function trovata(n: number) {
   const sito = `https://prova-scenario-${n}.example.it`;
   const { id } = await creaScheda({ nome: `PROVA SCENARIO ${n}`, sito, settore: "Ditta specializzata in piscine", chi: "ricercatore" });
   await stato(id, "TROVATA", "1. Trovata dal Ricercatore");
-  await aggiornaScheda(id, "osservazione", { voce, esito: "difetto", dettaglio: "Chi siamo dice solo «il nostro staff qualificato»", fonte: `${sito}/chi-siamo`, letto_il: ieri }, "analista");
-  await aggiornaScheda(id, "analisi", { difetto: "Nella pagina Chi siamo c'è scritto solo «il nostro staff qualificato», nessun nome.", soluzione: "I nomi delle persone nella pagina Chi siamo.", difetto_risolto_id: difettoId }, "analista");
-  await aggiungiPasso(id, "ANALIZZATA", { chi: "analista" });
-  await stato(id, "ANALIZZATA", "2. Problema già risolto da un caso studio");
   return { id, sito };
 }
 
+/** Punto 2 come lo fa l'Investigatore. */
 async function titolare(id: string, sito: string, social: Record<string, unknown>[], dueFonti = true) {
   await aggiornaScheda(id, "titolare", {
     nome: "Mario Prova",
@@ -54,23 +52,37 @@ async function titolare(id: string, sito: string, social: Record<string, unknown
   await aggiungiPasso(id, dueFonti ? "TITOLARE_DUE_FONTI" : "TITOLARE_UNA_FONTE", { chi: "investigatore" });
 }
 
+/** Punto 3 come lo fa l'Analista: con un caso studio che ha lo stesso problema, o senza (il problema non scarta più). */
+async function problema(id: string, sito: string, difettoId: string | null, voce: string) {
+  await aggiornaScheda(id, "osservazione", { voce, esito: "difetto", dettaglio: "Chi siamo dice solo «il nostro staff qualificato»", fonte: `${sito}/chi-siamo`, letto_il: ieri }, "analista");
+  await aggiornaScheda(id, "analisi", { difetto: "Nella pagina Chi siamo c'è scritto solo «il nostro staff qualificato», nessun nome.", soluzione: "I nomi delle persone nella pagina Chi siamo.", ...(difettoId ? { difetto_risolto_id: difettoId } : {}) }, "analista");
+  await aggiungiPasso(id, "ANALIZZATA", { chi: "analista" });
+  await stato(id, "ANALIZZATA", `3. Problema trovato ${difettoId ? "(un caso studio l'ha già risolto)" : "(nessun caso studio uguale: si tiene lo stesso)"}`);
+}
+
 async function main() {
   const dr = await db.difettoRisolto.findFirst({ where: { attivo: true, risultato: { not: "" }, casoStudio: { stato: "ATTIVO" } }, select: { id: true, voce: true } });
   if (!dr) throw new Error("Nessun difetto risolto attivo nella copia locale.");
   await pulisci();
+  const linkedinAttivo = (n: number) => [{ social: "linkedin", url: `https://it.linkedin.com/in/mario-prova-${n}`, di: "titolare", ultimo_post: fa(10).toISOString().slice(0, 10), letto_il: ieri }];
 
   // ── A. Titolare che si trova, attivo su LinkedIn: fino alla call ──
   righe.push("\nA. Titolare che si trova, attivo sui social → fino alla call");
   {
-    const { id, sito } = await trovataEAnalizzata(1, dr.id, dr.voce);
-    await titolare(id, sito, [{ social: "linkedin", url: "https://it.linkedin.com/in/mario-prova", di: "titolare", ultimo_post: fa(10).toISOString().slice(0, 10), letto_il: ieri }]);
-    await stato(id, "TITOLARE_TROVATO", "3. Titolare con due fonti");
+    const { id, sito } = await trovata(1);
+    await titolare(id, sito, linkedinAttivo(1));
+    await stato(id, "TITOLARE_TROVATO", "2. Titolare con due fonti");
+    await problema(id, sito, dr.id, dr.voce);
     const lista = await listaDelMattinoSchede();
-    righe.push(`   ${lista.voci.some((v) => v.schedaId === id && v.tipo === "APPROVARE") ? "OK " : "NO "} nella lista del mattino: «Approvare»`);
+    const inLista = lista.voci.some((v) => v.schedaId === id && v.tipo === "APPROVARE");
+    if (!inLista) errori++;
+    righe.push(`   ${inLista ? "OK " : "NO "} nella lista del mattino: «sì o no»`);
     const s = await decidiScheda(id, true, { chi: "alessio" });
     righe.push(`   OK  4. Alessio dice sì → ${s.nome}`);
     const p = (await leggiScheda(id)).personaId!;
-    righe.push(`   ${(await titolariDaScaldare()).some((x) => x.id === id) ? "OK " : "NO "} 5. Nei giri dei commenti (profili_da_controllare)`);
+    const nellaLista = (await caricaFlusso()).some((x) => x.id === p);
+    if (!nellaLista) errori++;
+    righe.push(`   ${nellaLista ? "OK " : "NO "} 5. Il titolare è nella stessa lista delle persone da commentare`);
     await interazione(p, "COMMENTO", 3, "https://www.linkedin.com/feed/update/prova-1");
     await stato(id, "IN_RISCALDAMENTO", "5. Alessio commenta un suo post");
     await interazione(p, "RISPOSTA_A_COMMENTO", 2, "https://www.linkedin.com/feed/update/prova-1");
@@ -83,30 +95,40 @@ async function main() {
     await stato(id, "CALL_FISSATA", "6. Prenota la call (calendario o «Call fissata»)");
   }
 
-  // ── B. Titolare che non si trova ──
+  // ── B. Titolare che non si trova: si scarta prima di analizzare il sito ──
   righe.push("\nB. Titolare che non si trova");
   {
-    const { id } = await trovataEAnalizzata(2, dr.id, dr.voce);
-    await aggiungiPasso(id, "SCARTATA", { chi: "investigatore", motivo: "SENZA_TITOLARE", nota: "Cercato sul sito e su Google e LinkedIn." });
-    await stato(id, "SCARTATA", "3. Nessuna fonte → scartata con il motivo");
+    const { id } = await trovata(2);
+    await aggiungiPasso(id, "SCARTATA", { chi: "investigatore", motivo: "SENZA_TITOLARE", nota: "Cercato sul sito, su Google, su LinkedIn e nel registro delle imprese." });
+    await stato(id, "SCARTATA", "2. Nessuna fonte → scartata con il motivo (il sito non si analizza: niente spesa)");
     let rifiutato = false;
     try {
       await decidiScheda(id, true);
     } catch {
       rifiutato = true;
     }
-    righe.push(`   ${rifiutato ? "OK " : "NO "} non si può più approvare né contattare`);
     if (!rifiutato) errori++;
+    righe.push(`   ${rifiutato ? "OK " : "NO "} non si può più approvare né contattare`);
+  }
+
+  // ── B bis. Titolare trovato ma né lui né l'azienda sui social ──
+  righe.push("\nB bis. Titolare trovato ma nessun social (né suo né dell'azienda)");
+  {
+    const { id, sito } = await trovata(6);
+    await titolare(id, sito, []);
+    await aggiungiPasso(id, "SCARTATA", { chi: "investigatore", motivo: "SENZA_SOCIAL", nota: "Nessun profilo LinkedIn e nessuna pagina social dal sito." });
+    await stato(id, "SCARTATA", "2. Non si può scaldare → scartata subito");
   }
 
   // ── C. Titolare che si trova ma poco presente (LinkedIn fermo, Facebook dell'azienda vuoto) ──
   righe.push("\nC. Titolare che si trova ma poco presente sui social (LinkedIn e Meta)");
   {
-    const { id, sito } = await trovataEAnalizzata(3, dr.id, dr.voce);
+    const { id, sito } = await trovata(3);
     await titolare(id, sito, [
       { social: "linkedin", url: "https://it.linkedin.com/in/mario-prova-3", di: "titolare", letto_il: ieri },
       { social: "facebook", url: "https://www.facebook.com/provascenario3", di: "azienda", letto_il: ieri },
     ]);
+    await problema(id, sito, null, "chiarezza_offerta");
     await decidiScheda(id, true, { chi: "alessio" });
     await stato(id, "IN_RISCALDAMENTO", "4. Sì → profili ancora da guardare: si prova a scaldare");
     await aggiornaScheda(id, "social", {
@@ -114,22 +136,22 @@ async function main() {
         { social: "linkedin", url: "https://it.linkedin.com/in/mario-prova-3", di: "titolare", ultimo_post: fa(240).toISOString().slice(0, 10), letto_il: ieri },
         { social: "facebook", url: "https://www.facebook.com/provascenario3", di: "azienda", controllato: true, letto_il: ieri },
       ],
-    }, "giro commenti");
-    await stato(id, "VIA_BNI", "5. Il giro dei commenti segna: LinkedIn fermo da 8 mesi, Facebook senza post");
-    righe.push(`   ${(await titolariDaScaldare()).some((x) => x.id === id) ? "NO " : "OK "} esce dai giri dei commenti`);
+    }, "commenti");
+    await stato(id, "VIA_BNI", "5. Guardati i profili: LinkedIn fermo da 8 mesi, Facebook senza post");
   }
 
   // ── D. Titolare che non posta, ma la sua azienda sì: si commentano i post dell'azienda ──
   righe.push("\nD. Titolare a cui si commentano i post (suoi e/o dell'azienda)");
   {
-    const { id, sito } = await trovataEAnalizzata(4, dr.id, dr.voce);
+    const { id, sito } = await trovata(4);
     await titolare(id, sito, [
       { social: "linkedin", url: "https://it.linkedin.com/in/mario-prova-4", di: "titolare", controllato: true, letto_il: ieri },
       { social: "instagram", url: "https://www.instagram.com/provascenario4", di: "azienda", ultimo_post: fa(5).toISOString().slice(0, 10), letto_il: ieri },
     ], false);
-    await stato(id, "DA_VERIFICARE", "3. Titolare con una fonte sola → lo verifica Alessio");
+    await stato(id, "DA_VERIFICARE", "2. Titolare con una fonte sola → lo verifica Alessio");
     await aggiungiPasso(id, "TITOLARE_CONFERMATO", { chi: "alessio" });
-    await stato(id, "TITOLARE_TROVATO", "3. Alessio conferma il profilo");
+    await stato(id, "TITOLARE_TROVATO", "2. Alessio conferma il profilo");
+    await problema(id, sito, dr.id, dr.voce);
     await decidiScheda(id, true, { chi: "alessio" });
     const p = (await leggiScheda(id)).personaId!;
     await stato(id, "IN_RISCALDAMENTO", "4. Sì → il titolare non posta, l'Instagram dell'azienda sì: si scalda");
@@ -138,8 +160,9 @@ async function main() {
     await stato(id, "PRONTA_CONTATTO", "5. Commento a un post dell'azienda, il titolare mette mi piace");
 
     // Variante: nessun segno per 4 settimane dopo il primo commento → chiusa per silenzio.
-    const { id: id2, sito: sito2 } = await trovataEAnalizzata(5, dr.id, dr.voce);
+    const { id: id2, sito: sito2 } = await trovata(5);
     await titolare(id2, sito2, [{ social: "instagram", url: "https://www.instagram.com/provascenario5", di: "azienda", ultimo_post: fa(3).toISOString().slice(0, 10), letto_il: ieri }]);
+    await problema(id2, sito2, null, "prove_visibili");
     await decidiScheda(id2, true, { chi: "alessio" });
     const p2 = (await leggiScheda(id2)).personaId!;
     await interazione(p2, "COMMENTO", 30, "https://www.instagram.com/p/prova-5");
@@ -148,7 +171,8 @@ async function main() {
 
   console.log(righe.join("\n"));
   console.log(`\n${errori ? `${errori} CONTROLLI FALLITI` : "Tutti i controlli passati."}`);
-  await pulisci();
+  // TIENI=1: lascia le aziende di prova per guardare la bacheca (si cancellano al giro dopo).
+  if (!process.env.TIENI) await pulisci();
   await db.$disconnect();
   process.exit(errori ? 1 : 0);
 }

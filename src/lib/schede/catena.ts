@@ -170,7 +170,7 @@ const SCHEMA_TITOLARE: Schema = {
 
 export async function investigatore(schedaId: string, oggi = new Date()): Promise<string> {
   const s = await leggiScheda(schedaId, oggi);
-  if (s.stato.codice !== "ANALIZZATA") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}».`);
+  if (s.stato.codice !== "TROVATA") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: il titolare si cerca sulle «Trovate».`);
   if (!s.lead.website) throw new ErroreSchede(400, "Senza sito.");
   const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_INDAGINE, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId } } });
   let costo = 0;
@@ -180,12 +180,15 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
     const { fonti: sito, social: socialAzienda } = await pagineTitolare(s.lead.website);
     let google: Fonte[] = [];
     if (dataForSeoConfigurato()) {
-      const [a, b] = await Promise.all([
+      // v3.150: più fonti. Oltre a Google e LinkedIn, i siti che riportano i dati della Camera di Commercio
+      // (amministratore, legale rappresentante) e la pagina "chi siamo" del sito.
+      const ricerche = await Promise.all([
         cercaSuGoogle(`"${nome}" ${zona} titolare OR amministratore OR fondatore`),
         cercaSuGoogle(`site:linkedin.com/in "${nome}"`),
+        cercaSuGoogle(`"${nome}" "legale rappresentante" OR "amministratore unico" OR "socio"`),
       ]);
-      google = await indirizziVeri([...a.fonti, ...b.fonti]);
-      costo += a.costo + b.costo;
+      google = await indirizziVeri(ricerche.flatMap((r) => r.fonti));
+      costo += ricerche.reduce((n, r) => n + r.costo, 0);
     }
     const fonti = [...sito, ...google];
     const ai = await chiediJSON<{ persone: { nome: string; ruolo: string }[] }>({
@@ -195,8 +198,9 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
     });
     costo += ai.costCents;
     let t = titolareDaFonti(ai.dati.persone ?? [], fonti, s.lead.name);
-    // Una fonte sola fuori dal sito: una ricerca sul nome della persona può portare la seconda (il suo LinkedIn).
-    if (t && t.fonti.length < 2 && !t.dalSito && dataForSeoConfigurato()) {
+    // Una fonte sola: una ricerca sul nome della persona può portare la seconda (il suo LinkedIn), che serve anche per
+    // scaldarlo.
+    if (t && (t.fonti.length < 2 || !t.linkedin) && dataForSeoConfigurato()) {
       const c = await cercaSuGoogle(`"${t.nome}" site:linkedin.com/in`);
       costo += c.costo;
       t = titolareDaFonti([{ nome: t.nome, ruolo: t.ruolo }], [...fonti, ...(await indirizziVeri(c.fonti))], s.lead.name) ?? t;
@@ -236,11 +240,20 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
       } else {
         await aggiungiPasso(schedaId, "TITOLARE_UNA_FONTE", { chi: "investigatore" });
         if (t.dalSito) {
-          await aggiungiPasso(schedaId, "TITOLARE_CONFERMATO", { chi: "regola", nota: "Lo dice il sito dell'azienda, con il ruolo (o il nome è nel nome dell'azienda)." });
-          esito = `${t.nome} (${t.ruolo}), confermato dal sito`;
+          await aggiungiPasso(schedaId, "TITOLARE_CONFERMATO", { chi: "regola", nota: "Lo dice il sito dell'azienda o il registro delle imprese, con il ruolo (o il nome è nel nome dell'azienda)." });
+          esito = `${t.nome} (${t.ruolo}), confermato dal sito o dal registro`;
         } else {
           esito = `${t.nome} (${t.ruolo}), una fonte sola: da verificare`;
         }
+      }
+    }
+    // v3.150: titolare trovato ma né lui né l'azienda sui social → non si può scaldare, si scarta subito (prima di
+    // spendere per l'analisi del sito).
+    if (t && !t.linkedin && !socialAzienda.length) {
+      const st = (await leggiScheda(schedaId, oggi)).stato.codice;
+      if (st === "TITOLARE_TROVATO" || st === "DA_VERIFICARE") {
+        await aggiungiPasso(schedaId, "SCARTATA", { chi: "investigatore", motivo: "SENZA_SOCIAL", nota: `${t.nome}: nessun profilo LinkedIn trovato e il sito non porta a pagine social dell'azienda.` });
+        esito += " · nessun social: scartata";
       }
     }
     await db.agentRun.update({ where: { id: run.id }, data: { status: "FATTO", finishedAt: new Date(), costCents: costo, error: t ? null : esito } });
@@ -295,7 +308,11 @@ export async function preparaMessaggio(schedaId: string, oggi = new Date()): Pro
           segno ? `IL SUO SEGNO: ${segno.tipo.toLowerCase().replace(/_/g, " ")}${segno.testo ? ` — «${segno.testo.slice(0, 300)}»` : ""}` : null,
           `PROBLEMA NOTATO SUL SUO SITO: ${s.difetto}`,
           soluzione ? `SOLUZIONE PER LUI: ${soluzione}` : null,
-          caso ? `CASO SIMILE: ${caso.casoStudio.aziendaNome ?? caso.casoStudio.titolo} (${caso.casoStudio.settore ?? "settore simile"}). Il problema che aveva: ${caso.difetto}` : null,
+          caso
+            ? `CASO SIMILE: ${caso.casoStudio.aziendaNome ?? caso.casoStudio.titolo} (${caso.casoStudio.settore ?? "settore simile"}). Il problema che aveva: ${caso.difetto}`
+            : s.casoStudio
+              ? `CASO DELLO STESSO SETTORE (non ha avuto questo problema: citalo solo come azienda simile con cui Karalisweb ha lavorato): ${s.casoStudio.titolo}${s.casoStudio.settore ? ` (${s.casoStudio.settore})` : ""}`
+              : null,
           `LINK AL CALENDARIO: ${link}`,
           motivo ? `ATTENZIONE: la versione di prima era sbagliata (${motivo}). Correggi.` : null,
         ]
@@ -314,7 +331,7 @@ export async function preparaMessaggio(schedaId: string, oggi = new Date()): Pro
     if (!testo) throw new ErroreSchede(422, `La bozza non va bene neanche al secondo tentativo: ${motivo}.`);
     await aggiornaScheda(schedaId, "contatto", { bozza_messaggio: testo }, AGENTE_MESSAGGIO);
     await db.agentRun.update({ where: { id: run.id }, data: { status: "FATTO", finishedAt: new Date(), costCents: costo } });
-    return { scheda: schedaId, azienda: s.lead.name, titolare: s.titolareNome, perche: s.difetto, caso: caso?.casoStudio.aziendaNome ?? null, soluzione };
+    return { scheda: schedaId, azienda: s.lead.name, titolare: s.titolareNome, perche: s.difetto, caso: caso?.casoStudio.aziendaNome ?? s.casoStudio?.titolo ?? null, soluzione };
   } catch (err) {
     const e = err instanceof Error ? err.message : String(err);
     await db.agentRun.update({ where: { id: run.id }, data: { status: "FALLITO", finishedAt: new Date(), costCents: costo, error: e.slice(0, 500) } });
@@ -392,31 +409,32 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
   // 1. Trovare aziende simili
   if (!opz.senzaRicerca) g.nuoveSchede = (await passo("ricercatore", undefined, () => ricercatore(oggi))) ?? 0;
 
-  // 2. Il problema già risolto
-  const giaAnalizzate = await tentateDiRecente("analista_scheda", oggi);
-  for (const id of await schedeIn("TROVATA", oggi, giaAnalizzate, LIMITI_CATENA.analisiPerGiro)) {
-    const r = await passo("analista", id, () => analizzaScheda(id, "analista"));
-    if (r) {
-      g.analizzate.push({ scheda: id, azienda: r.azienda, esito: r.esito === "analizzata" ? `problema: ${r.difetto}` : "scartata: nessun problema risolvibile" });
-      continue;
-    }
-    // Sito morto o senza testo: per questa tattica l'azienda non serve, si scarta con il motivo (non torna).
+  // Sito morto o senza testo: per questa tattica l'azienda non serve, si scarta con il motivo (non torna).
+  const scartaSeSitoMorto = async (id: string) => {
     const ultimo = g.errori.at(-1);
-    if (ultimo?.scheda === id && (SITO_MORTO.test(ultimo.errore) || SITO_ILLEGGIBILE.test(ultimo.errore))) {
-      const nota = SITO_MORTO.test(ultimo.errore) ? `Il sito non risponde: ${ultimo.errore}` : `Il sito non ha testo leggibile, neanche col browser.`;
-      const ok = await passo("scarto sito", id, () => aggiungiPasso(id, "SCARTATA", { motivo: "FUORI_PROFILO", nota: nota.slice(0, 300), chi: "analista" }));
-      if (ok) {
-        g.errori.pop();
-        g.analizzate.push({ scheda: id, azienda: (await leggiScheda(id, oggi)).lead.name, esito: `scartata: ${nota.slice(0, 120)}` });
-      }
+    if (ultimo?.scheda !== id || !(SITO_MORTO.test(ultimo.errore) || SITO_ILLEGGIBILE.test(ultimo.errore))) return;
+    const nota = SITO_MORTO.test(ultimo.errore) ? `Il sito non risponde: ${ultimo.errore}` : `Il sito non ha testo leggibile, neanche col browser.`;
+    const ok = await passo("scarto sito", id, () => aggiungiPasso(id, "SCARTATA", { motivo: "FUORI_PROFILO", nota: nota.slice(0, 300), chi: "crm" }));
+    if (ok) {
+      g.errori.pop();
+      g.titolari.push({ scheda: id, azienda: (await leggiScheda(id, oggi)).lead.name, esito: `scartata: ${nota.slice(0, 120)}` });
     }
-  }
+  };
 
-  // 3. Il titolare
+  // 2. Il titolare (v3.150: prima del problema; senza titolare o senza social si scarta senza spendere per l'analisi)
   const giaIndagate = await tentateDiRecente(AGENTE_INDAGINE, oggi);
-  for (const id of await schedeIn("ANALIZZATA", oggi, giaIndagate, LIMITI_CATENA.indaginiPerGiro)) {
+  for (const id of await schedeIn("TROVATA", oggi, giaIndagate, LIMITI_CATENA.indaginiPerGiro)) {
     const r = await passo("investigatore", id, () => investigatore(id, oggi));
     if (r) g.titolari.push({ scheda: id, azienda: (await leggiScheda(id, oggi)).lead.name, esito: r });
+    else await scartaSeSitoMorto(id);
+  }
+
+  // 3. Il problema (non scarta più: se nessun caso studio combacia si prende il problema più concreto del sito)
+  const giaAnalizzate = await tentateDiRecente("analista_scheda", oggi);
+  for (const id of await schedeIn("TITOLARE_TROVATO", oggi, giaAnalizzate, LIMITI_CATENA.analisiPerGiro)) {
+    const r = await passo("analista", id, () => analizzaScheda(id, "analista"));
+    if (r) g.analizzate.push({ scheda: id, azienda: r.azienda, esito: r.esito === "analizzata" ? `problema: ${r.difetto}` : "scartata: nessun problema dimostrabile" });
+    else await scartaSeSitoMorto(id);
   }
 
   // 4-5: decide e scalda Alessio. 6: la bozza al primo segno del titolare (la manda lui).

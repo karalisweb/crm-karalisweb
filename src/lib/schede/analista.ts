@@ -108,6 +108,8 @@ export async function difettiDaControllare(): Promise<DifettoDaControllare[]> {
 
 interface RispostaAnalista {
   controlli: { difetto_id: string; presente: Presenza; frase: string; soluzione: string; citazione: string; pagina: string; mancanza: boolean }[];
+  /** v3.150: il problema più concreto del sito, anche se nessun caso studio l'ha risolto (il problema non scarta più). */
+  problema_principale: { voce: string; frase: string; soluzione: string; citazione: string; pagina: string; mancanza: boolean };
 }
 
 const SCHEMA: Schema = {
@@ -140,13 +142,27 @@ const SCHEMA: Schema = {
         required: ["difetto_id", "presente", "frase", "soluzione", "citazione", "pagina", "mancanza"],
       },
     },
+    problema_principale: {
+      type: "object",
+      description:
+        "Il problema più concreto e importante di questo sito per un cliente che sta scegliendo a chi chiedere un preventivo, anche se non è nell'elenco. Con la stessa prova dei controlli (frase copiata, pagina). Se non ne trovi uno vero: frase vuota.",
+      properties: {
+        voce: { type: "string", enum: [...VOCI], description: "La voce della lista di controllo a cui appartiene" },
+        frase: { type: "string", description: "Il problema in una frase, detta al titolare, con il fatto preciso del sito. Vuota se non c'è un problema vero." },
+        soluzione: { type: "string", description: "Cosa cambiare nel suo sito, in una o due frasi concrete" },
+        citazione: { type: "string", description: "Frase COPIATA ALLA LETTERA dal sito che lo dimostra; vuota solo per una mancanza" },
+        pagina: { type: "string", description: "L'indirizzo (dall'elenco PAGINE) della pagina" },
+        mancanza: { type: "boolean", description: "true se il problema è che una cosa non c'è (allora la frase riporta tra «» almeno 3 parole che il sito usa al suo posto)" },
+      },
+      required: ["voce", "frase", "soluzione", "citazione", "pagina", "mancanza"],
+    },
   },
-  required: ["controlli"],
+  required: ["controlli", "problema_principale"],
 };
 
 const SISTEMA = `${REGOLE_COMUNI}
 
-Sei l'Analista. Ricevi i testi del sito di un'azienda e un elenco di difetti che Karalisweb ha già risolto per altri clienti (i casi studio). Per ogni difetto dell'elenco dici se QUESTA azienda ha lo stesso problema.
+Sei l'Analista. Ricevi i testi del sito di un'azienda e un elenco di difetti che Karalisweb ha già risolto per altri clienti (i casi studio). Per ogni difetto dell'elenco dici se QUESTA azienda ha lo stesso problema. Poi indichi il problema principale del sito (anche fuori dall'elenco), con le stesse regole di prova.
 - "sì" solo se lo vedi nei testi, con una frase copiata alla lettera dal sito, o, se il problema è una mancanza, indicando la pagina letta dove la cosa dovrebbe esserci e non c'è.
 - "no" se il sito fa bene proprio quella cosa: copia la frase che lo dimostra.
 - "non si può dire" se i testi non bastano. Vedi solo i testi: non parlare mai di foto, volti, immagini o video, che non vedi.
@@ -187,6 +203,8 @@ export interface Analisi {
   difetti: DifettoDaControllare[];
   controlli: Controllo[];
   abbinamento: ReturnType<typeof scegliAbbinamento>;
+  /** Il problema più concreto, verificato sul sito, quando nessun caso studio combacia (v3.150). */
+  principale: { voce: Voce; frase: string; soluzione: string; citazione: string; pagina: string } | null;
   /** La pagina che mostra che il sito è stato bucato (casinò, scommesse…), se c'è. */
   compromesso: string | null;
   costCents: number;
@@ -211,7 +229,13 @@ export async function analizzaSito(az: AziendaDaAnalizzare, difetti: DifettoDaCo
   // Un sito bucato non si giudica: i testi non sono dell'azienda. Si segnala e lo guarda Alessio.
   const compromesso = sitoCompromesso(pagine);
   const abbinamento = compromesso ? null : scegliAbbinamento(controlli, difetti, pagine, { categoria: az.category, nome: az.name });
-  return { pagine, difetti, controlli, compromesso, abbinamento, costCents: ai.costCents };
+  let principale: Analisi["principale"] = null;
+  const pp = ai.dati.problema_principale;
+  if (!compromesso && pp?.frase?.trim() && (VOCI as readonly string[]).includes(pp.voce)) {
+    const v = verificaControllo({ difettoRisoltoId: "", presente: "sì", frase: pp.frase, citazione: pp.citazione ?? "", pagina: pp.pagina ?? "", mancanza: !!pp.mancanza }, pagine);
+    if (v.ok) principale = { voce: pp.voce as Voce, frase: pp.frase.trim(), soluzione: (pp.soluzione ?? "").trim(), citazione: (pp.citazione ?? "").trim(), pagina: v.pagina };
+  }
+  return { pagine, difetti, controlli, compromesso, abbinamento, principale, costCents: ai.costCents };
 }
 
 /** I controlli come si leggono: per ogni difetto, cosa ha detto l'AI e se la prova regge. */
@@ -244,7 +268,7 @@ export async function analizzaScheda(schedaId: string, chi = "analista"): Promis
     costCents: 0,
     errore: null,
   };
-  if (s.stato.codice !== "TROVATA") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: l'Analista lavora solo sulle «Trovate».`);
+  if (s.stato.codice !== "TITOLARE_TROVATO") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: l'Analista lavora dopo che il titolare è stato trovato.`);
   if (!s.lead.website) throw new ErroreSchede(400, "L'azienda non ha il sito: l'Analista non ha niente da leggere.");
 
   const difetti = await difettiDaControllare();
@@ -264,19 +288,31 @@ export async function analizzaScheda(schedaId: string, chi = "analista"): Promis
 
     const ab = a.abbinamento;
     if (a.compromesso) {
-      throw new ErroreSchede(409, `Il sito è stato bucato: pubblica pagine che non sono dell'azienda (es. ${a.compromesso}). Non si giudica: la scheda resta «Trovata», guardala tu.`);
-    }
-    if (ab) {
+      // v3.150: un sito bucato è il problema più concreto di tutti (e si dimostra con la pagina).
+      const frase = "Il sito pubblica pagine che non sono vostre (recensioni di casinò e scommesse): qualcuno ci è entrato e lo usa per sé.";
+      const soluzione = "Ripulire il sito, metterlo in sicurezza e aggiornarlo: oggi chi lo apre e Google vedono quelle pagine.";
+      await aggiornaScheda(schedaId, "osservazione", { voce: "ultimo_aggiornamento", esito: "difetto", dettaglio: `${frase} Pagina: ${a.compromesso}`, fonte: a.compromesso, letto_il: oggi }, chi);
+      await aggiornaScheda(schedaId, "analisi", { difetto: frase, soluzione }, chi);
+      await aggiungiPasso(schedaId, "ANALIZZATA", { chi, nota: "Sito bucato." });
+      Object.assign(esito, { esito: "analizzata", difetto: frase, soluzione, caso: null, voce: "ultimo_aggiornamento", pagina: a.compromesso });
+    } else if (ab) {
       await aggiornaScheda(schedaId, "analisi", { difetto: ab.controllo.frase.trim(), soluzione: soluzioneDi(ab), difetto_risolto_id: ab.difetto.id }, chi);
       await aggiornaScheda(schedaId, "azienda", { caso_studio_id: ab.difetto.casoStudioId }, chi);
       await aggiungiPasso(schedaId, "ANALIZZATA", { chi, nota: `Pagine lette: ${a.pagine.length}` });
       Object.assign(esito, { esito: "analizzata", difetto: ab.controllo.frase.trim(), soluzione: soluzioneDi(ab), caso: ab.difetto.azienda, voce: ab.difetto.voce, pagina: ab.pagina });
+    } else if (a.principale) {
+      // v3.150: nessun caso studio combacia, ma il sito ha un problema concreto e dimostrato: si tiene. Il caso studio
+      // della ricerca (stesso settore) resta come esempio.
+      const pr = a.principale;
+      await aggiornaScheda(schedaId, "osservazione", { voce: pr.voce, esito: "difetto", dettaglio: `${pr.frase}${pr.citazione ? ` Sul sito: «${pr.citazione}».` : ""}`, fonte: pr.pagina, letto_il: oggi }, chi);
+      await aggiornaScheda(schedaId, "analisi", { difetto: pr.frase, soluzione: pr.soluzione || null }, chi);
+      await aggiungiPasso(schedaId, "ANALIZZATA", { chi, nota: `Problema del sito (nessun caso studio con lo stesso). Pagine lette: ${a.pagine.length}` });
+      Object.assign(esito, { esito: "analizzata", difetto: pr.frase, soluzione: pr.soluzione || null, caso: s.casoStudio?.titolo ?? null, voce: pr.voce, pagina: pr.pagina });
     } else {
-      const visti = esito.controlli.filter((c) => c.presente === "sì").length;
       await aggiungiPasso(schedaId, "SCARTATA", {
         chi,
         motivo: "NESSUN_DIFETTO",
-        nota: `Letto il sito (${a.pagine.length} pagine): nessuno dei ${difetti.length} difetti risolti dai casi studio si vede con una prova${visti ? ` (${visti} segnalati senza prova valida)` : ""}.`,
+        nota: `Letto il sito (${a.pagine.length} pagine): nessun problema concreto che si possa dimostrare con una frase del sito.`,
       });
       esito.esito = "scartata";
     }

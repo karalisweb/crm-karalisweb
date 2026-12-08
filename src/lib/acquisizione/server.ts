@@ -48,9 +48,10 @@ export async function salvaConfig(input: { testi?: unknown; limiti?: unknown }) 
 
 const WHERE_FLUSSO: Prisma.PersonaWhereInput = {
   bniMembroId: null,
-  // v3.143: i titolari delle schede azienda hanno la loro tattica (conteggi separati), non entrano in "Passi di oggi".
-  fonte: { notIn: ["bni", "scheda"] },
-  OR: [{ fonte: { in: [...FONTI_DEL_FLUSSO] } }, { interazioni: { some: {} } }],
+  // v3.150 (Alessio: "non c'è bisogno di separarli"): i titolari delle schede a cui ha detto sì stanno nella stessa
+  // lista delle altre persone da commentare.
+  fonte: { not: "bni" },
+  OR: [{ fonte: { in: [...FONTI_DEL_FLUSSO, "scheda"] } }, { interazioni: { some: {} } }],
 };
 
 export async function caricaFlusso(): Promise<PersonaDelFlusso[]> {

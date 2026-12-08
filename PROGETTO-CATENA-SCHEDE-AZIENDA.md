@@ -19,6 +19,10 @@
 > manda Alessio.** Il v3.146 mandava anche le mail da solo: Alessio non lo voleva ("in autonomia" era lo sviluppo),
 > partita una sola mail (Imedia, 8/12 16:40), invio tolto in v3.148.
 
+> **v3.150 (8/12 sera):** ordine nuovo — 1 azienda, 2 titolare (senza titolare o senza social esce), 3 problema (non
+> scarta più: il caso studio è solo l'esempio), 4 sì/no, 5 scaldare (stessa lista delle altre persone), 6 messaggio.
+> Bacheca a colonne in fila in `/schede`. Diagramma aggiornato (artifact «Catena delle schede azienda»).
+
 **Obiettivo:** trovare aziende simili ai casi studio, vedere un difetto che Karalisweb ha già risolto per un cliente,
 trovare il titolare, scaldarlo sui social e preparare il primo messaggio. Alessio approva, clicca e manda: **15 minuti al giorno**.
 

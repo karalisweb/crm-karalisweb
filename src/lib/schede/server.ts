@@ -438,7 +438,7 @@ export async function decidiScheda(id: string, si: boolean, opz: { motivo?: stri
   }
   const s = await carica(id);
   const stato = calcola(s);
-  if (stato.codice !== "TITOLARE_TROVATO") throw new ErroreSchede(409, `Si approva una scheda con il titolare trovato; questa è «${stato.nome}».`);
+  if (stato.codice !== "ANALIZZATA") throw new ErroreSchede(409, `Si dice sì a una scheda con il titolare e il problema trovati; questa è «${stato.nome}».`);
   const personaId = await personaDelTitolare(s);
   await db.schedaAzienda.update({ where: { id }, data: { personaId } });
   return aggiungiPasso(id, "APPROVATA", { nota: opz.nota, chi });

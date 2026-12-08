@@ -29,7 +29,6 @@ import {
   leggiScheda,
   listaDelMattinoSchede,
   schedePerStato,
-  titolariDaScaldare,
   SEZIONI,
   socialDi,
 } from "@/lib/schede/server";
@@ -377,10 +376,12 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
         // Chi non ha niente da far leggere (tocca ad Alessio, o la call è in calendario) non prende un posto dei 20.
         .filter((x) => !["USCITO", "CLIENTE", "PRONTO_CALL", "CALL_FISSATA", "PRONTO_VENDITA"].includes(x.stato.codice))
         .sort((a, b) => b.stato.numero - a.stato.numero || b.stato.risposte - a.stato.risposte || b.stato.commenti - a.stato.commenti || a.p.nome.localeCompare(b.p.nome));
-      // v3.148: prima i titolari delle schede approvate da scaldare (tattica schede, punto 5), poi le persone del flusso.
-      const daScheda = (await titolariDaScaldare(adesso)).slice(0, PROFILI_AL_GIORNO);
-      const scelti = vivi.filter((x) => !daScheda.some((s) => s.personaId === x.p.id)).slice(0, PROFILI_AL_GIORNO - daScheda.length);
-      const ids = [...daScheda.map((s) => s.personaId!), ...scelti.map((x) => x.p.id)];
+      const scelti = vivi.slice(0, PROFILI_AL_GIORNO);
+      const ids = scelti.map((x) => x.p.id);
+      // v3.150: i titolari delle schede stanno nella stessa lista; per loro si aggiungono la scheda e le pagine dell'azienda.
+      const schedeDi = new Map(
+        (await db.schedaAzienda.findMany({ where: { personaId: { in: ids } }, select: { id: true, personaId: true, titolareSocial: true, difetto: true } })).map((x) => [x.personaId!, x]),
+      );
       const da = new Date(adesso.getTime() - 45 * 86_400_000);
       const [visti, bozze] = await Promise.all([
         db.interazione.findMany({ where: { personaId: { in: ids }, postUrl: { not: null }, quando: { gte: da } }, select: { personaId: true, postUrl: true } }),
@@ -402,24 +403,6 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
         limite: PROFILI_AL_GIORNO,
         nel_flusso_attivi: vivi.length,
         profili: [
-          ...daScheda.map((s) => ({
-            persona_id: s.persona!.id,
-            scheda_id: s.id,
-            pagine_azienda: socialDi(s.titolareSocial).filter((x) => x.di === "azienda").map((x) => ({ social: x.social, url: x.url, ultimo_post: x.ultimoPost ? ggmm(x.ultimoPost) : null, controllato: x.controllato })),
-            nome: s.persona!.nome,
-            azienda: s.lead.name,
-            ruolo: s.titolareRuolo,
-            linkedin: s.persona!.linkedinUrl,
-            instagram: s.persona!.instagramUrl,
-            facebook: s.persona!.facebookUrl,
-            stato: "Scheda azienda: da scaldare",
-            commenti: s.persona!.interazioni.filter((i) => i.tipo === "COMMENTO").length,
-            risposte: s.persona!.interazioni.filter((i) => i.tipo === "RISPOSTA_A_COMMENTO").length,
-            ultimo_commento: null,
-            cosa_guardare:
-              "Titolare di una scheda azienda: guarda i SUOI post e quelli delle pagine della sua azienda. Post nuovi → bozze di commento (in forma di domanda, con proponi_commento). Segni suoi → registra_interazione (RISPOSTA_A_COMMENTO, COLLEGAMENTO_ACCETTATO, MI_PIACE_RICEVUTO). Poi segna l'ultimo post di ogni profilo guardato con aggiorna_scheda (sezione social, scheda_id qui sopra): {social:[{social, url, di: titolare|azienda, ultimo_post: AAAA-MM-GG oppure vuoto, controllato: true, letto_il: oggi}]}. Se nessun profilo ha post negli ultimi 90 giorni la scheda va da sola «via BNI». Il problema notato sul suo sito, da NON citare nei commenti: " + (s.difetto ?? ""),
-            post_gia_visti: [...(postVisti.get(s.persona!.id) ?? [])],
-          })),
           ...scelti.map(({ p, stato }) => ({
           persona_id: p.id,
           nome: p.nome,
@@ -434,6 +417,15 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
           ultimo_commento: ultimo(p, "COMMENTO") ? ggmm(ultimo(p, "COMMENTO")!) : null,
           cosa_guardare: aspetta[stato.codice] ?? "",
           post_gia_visti: [...(postVisti.get(p.id) ?? [])],
+          ...(schedeDi.has(p.id)
+            ? {
+                scheda_id: schedeDi.get(p.id)!.id,
+                pagine_azienda: socialDi(schedeDi.get(p.id)!.titolareSocial).filter((x) => x.di === "azienda").map((x) => ({ social: x.social, url: x.url })),
+                nota_scheda:
+                  "Guarda anche i post delle pagine della sua azienda: si commentano allo stesso modo. Dopo averli guardati segna l'ultimo post di ogni profilo con aggiorna_scheda (sezione social): {social:[{social, url, di: titolare|azienda, ultimo_post: AAAA-MM-GG o vuoto, controllato: true, letto_il: oggi}]}. Il problema del suo sito NON va citato nei commenti: " +
+                  (schedeDi.get(p.id)!.difetto ?? ""),
+              }
+            : {}),
         })),
         ],
       };

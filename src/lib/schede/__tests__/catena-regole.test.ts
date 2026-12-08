@@ -23,6 +23,11 @@ describe("fontiDellaPersona e titolareDaFonti", () => {
   it("niente ruolo che decide: niente titolare", () => {
     expect(titolareDaFonti([{ nome: "Mario Rossi", ruolo: "Tecnico" }], fonti, AZ)).toBeNull();
   });
+  it("una fonte dal registro delle imprese con il ruolo: confermato", () => {
+    const t = titolareDaFonti([{ nome: "Mario Rossi", ruolo: "Amministratore unico" }], [f("https://www.ufficiocamerale.it/123/acqualine", "Amministratore unico: Mario Rossi", false, "ACQUALINE PISCINE SRL")], AZ);
+    expect(t?.dalSito).toBe(true);
+    expect(t?.fonti[0].cosa).toBe("registro delle imprese");
+  });
   it("una fonte fuori dal sito: non confermato", () => {
     const t = titolareDaFonti([{ nome: "Mario Rossi", ruolo: "Titolare" }], [fonti[1]], AZ);
     expect(t?.fonti).toHaveLength(1);

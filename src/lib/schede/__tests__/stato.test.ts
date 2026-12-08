@@ -17,18 +17,21 @@ const i = (tipo: string, giorni: number, esito: string | null = null): Interazio
 
 const ATTIVO: SocialTitolare[] = [{ social: "linkedin", url: "https://linkedin.com/in/mario", ultimoPost: giorniFa(10) }];
 const FERMO: SocialTitolare[] = [{ social: "instagram", url: "https://instagram.com/mario", ultimoPost: giorniFa(200) }];
-const APPROVATA_PRIMA = [p("TROVATA", 20), p("ANALIZZATA", 19), p("TITOLARE_DUE_FONTI", 18)];
-const APPROVATA = [p("TROVATA", 20), p("ANALIZZATA", 19), p("TITOLARE_DUE_FONTI", 18), p("APPROVATA", 17)];
+const APPROVATA_PRIMA = [p("TROVATA", 20), p("TITOLARE_DUE_FONTI", 19), p("ANALIZZATA", 18)];
+const APPROVATA = [...APPROVATA_PRIMA, p("APPROVATA", 17)];
 
 describe("Stato della scheda — prima dell'approvazione", () => {
   it("appena nata: trovata", () => expect(statoScheda([p("TROVATA")], [], [], OGGI).codice).toBe("TROVATA"));
-  it("con il difetto: analizzata", () => expect(statoScheda([p("TROVATA"), p("ANALIZZATA")], [], [], OGGI).codice).toBe("ANALIZZATA"));
-  it("una fonte sola: titolare da verificare", () =>
-    expect(statoScheda([p("TROVATA"), p("ANALIZZATA"), p("TITOLARE_UNA_FONTE")], [], [], OGGI).codice).toBe("DA_VERIFICARE"));
-  it("due fonti: titolare trovato", () =>
-    expect(statoScheda([p("TROVATA"), p("ANALIZZATA"), p("TITOLARE_DUE_FONTI")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO"));
+  it("una fonte sola: titolare da verificare", () => expect(statoScheda([p("TROVATA"), p("TITOLARE_UNA_FONTE")], [], [], OGGI).codice).toBe("DA_VERIFICARE"));
+  it("due fonti: titolare trovato", () => expect(statoScheda([p("TROVATA"), p("TITOLARE_DUE_FONTI")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO"));
   it("da verificare e confermato da Alessio: titolare trovato", () =>
-    expect(statoScheda([p("TROVATA"), p("ANALIZZATA"), p("TITOLARE_UNA_FONTE"), p("TITOLARE_CONFERMATO")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO"));
+    expect(statoScheda([p("TROVATA"), p("TITOLARE_UNA_FONTE"), p("TITOLARE_CONFERMATO")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO"));
+  it("titolare e poi il problema: problema trovato (si decide)", () =>
+    expect(statoScheda([p("TROVATA"), p("TITOLARE_DUE_FONTI"), p("ANALIZZATA")], [], [], OGGI).codice).toBe("ANALIZZATA"));
+  it("analizzata col vecchio ordine ma senza titolare: resta trovata finché il titolare non si trova", () => {
+    expect(statoScheda([p("TROVATA"), p("ANALIZZATA")], [], [], OGGI).codice).toBe("TROVATA");
+    expect(statoScheda([p("TROVATA"), p("ANALIZZATA"), p("TITOLARE_DUE_FONTI")], [], [], OGGI).codice).toBe("ANALIZZATA");
+  });
   it("un profilo di cui non si sa l'ultimo post si scalda (lo legge il giro dei commenti)", () => {
     const sconosciuto: SocialTitolare[] = [{ social: "linkedin", url: "https://linkedin.com/in/mario", ultimoPost: null }];
     expect(statoScheda([...APPROVATA_PRIMA, p("APPROVATA", 1)], sconosciuto, [], OGGI).codice).toBe("IN_RISCALDAMENTO");
@@ -92,26 +95,33 @@ const BASE: SchedaPerRegole = {
 };
 
 describe("Regole dei passi", () => {
-  it("analizzata: ammessa con difetto, caso abbinato con risultato e osservazione con fonte", () => expect(passoAmmesso("ANALIZZATA", "TROVATA", BASE)).toBeNull());
-  it("analizzata senza caso studio abbinato: no", () => expect(passoAmmesso("ANALIZZATA", "TROVATA", { ...BASE, difettoRisolto: null })).toMatch(/non è abbinato/));
-  it("analizzata senza risultato documentato: no", () =>
-    expect(passoAmmesso("ANALIZZATA", "TROVATA", { ...BASE, difettoRisolto: { voce: "modo_contatto", risultato: " " } })).toMatch(/risultato documentato/));
-  it("analizzata senza osservazione sulla stessa voce: no", () =>
-    expect(passoAmmesso("ANALIZZATA", "TROVATA", { ...BASE, osservazioni: [{ voce: "social", esito: "difetto", fonteUrl: "https://x.it", lettoIl: OGGI }] })).toMatch(/Nessuna osservazione/));
-  it("analizzata due volte o fuori ordine: no", () => expect(passoAmmesso("ANALIZZATA", "ANALIZZATA", BASE)).toMatch(/si fa da/));
+  it("titolare prima del problema: dalla scheda trovata", () => {
+    expect(passoAmmesso("TITOLARE_DUE_FONTI", "TROVATA", BASE)).toBeNull();
+    expect(passoAmmesso("TITOLARE_UNA_FONTE", "TROVATA", BASE)).toBeNull();
+    expect(passoAmmesso("ANALIZZATA", "TROVATA", BASE)).toMatch(/si fa da/);
+  });
+  it("problema: ammesso dopo il titolare, con il problema e un'osservazione con fonte", () => expect(passoAmmesso("ANALIZZATA", "TITOLARE_TROVATO", BASE)).toBeNull());
+  it("il problema non scarta più: senza caso studio abbinato va bene lo stesso", () =>
+    expect(passoAmmesso("ANALIZZATA", "TITOLARE_TROVATO", { ...BASE, difettoRisolto: null })).toBeNull());
+  it("problema senza osservazione con fonte: no", () =>
+    expect(passoAmmesso("ANALIZZATA", "TITOLARE_TROVATO", { ...BASE, difettoRisolto: null, osservazioni: [] })).toMatch(/Nessuna osservazione/));
+  it("problema abbinato a un caso, ma l'osservazione è su un'altra voce: no", () =>
+    expect(passoAmmesso("ANALIZZATA", "TITOLARE_TROVATO", { ...BASE, osservazioni: [{ voce: "social", esito: "difetto", fonteUrl: "https://x.it", lettoIl: OGGI }] })).toMatch(/Nessuna osservazione/));
+  it("problema senza frase: no", () => expect(passoAmmesso("ANALIZZATA", "TITOLARE_TROVATO", { ...BASE, difetto: " " })).toMatch(/Manca il problema/));
   it("due fonti con la stessa pagina scritta diversa contano una", () => {
     const s = { ...BASE, titolareFonti: [{ url: "https://www.esempio.it/chi-siamo/", lettoIl: OGGI }, { url: "http://esempio.it/chi-siamo?x=1", lettoIl: OGGI }] };
-    expect(passoAmmesso("TITOLARE_DUE_FONTI", "ANALIZZATA", s)).toMatch(/due fonti/);
-    expect(passoAmmesso("TITOLARE_UNA_FONTE", "ANALIZZATA", s)).toBeNull();
+    expect(passoAmmesso("TITOLARE_DUE_FONTI", "TROVATA", s)).toMatch(/due fonti/);
+    expect(passoAmmesso("TITOLARE_UNA_FONTE", "TROVATA", s)).toBeNull();
   });
-  it("titolare senza nome: no", () => expect(passoAmmesso("TITOLARE_UNA_FONTE", "ANALIZZATA", { ...BASE, titolareNome: null })).toMatch(/nome/));
-  it("approvata solo da titolare trovato e con la persona nel CRM", () => {
-    expect(passoAmmesso("APPROVATA", "TITOLARE_TROVATO", BASE)).toBeNull();
-    expect(passoAmmesso("APPROVATA", "DA_VERIFICARE", BASE)).toMatch(/si fa da/);
-    expect(passoAmmesso("APPROVATA", "TITOLARE_TROVATO", { ...BASE, personaId: null })).toMatch(/persona/);
+  it("titolare senza nome: no", () => expect(passoAmmesso("TITOLARE_UNA_FONTE", "TROVATA", { ...BASE, titolareNome: null })).toMatch(/nome/));
+  it("il sì solo con titolare e problema trovati, e con la persona nel CRM", () => {
+    expect(passoAmmesso("APPROVATA", "ANALIZZATA", BASE)).toBeNull();
+    expect(passoAmmesso("APPROVATA", "TITOLARE_TROVATO", BASE)).toMatch(/si fa da/);
+    expect(passoAmmesso("APPROVATA", "ANALIZZATA", { ...BASE, personaId: null })).toMatch(/persona/);
   });
-  it("scarto: serve il motivo, e solo prima dell'approvazione", () => {
+  it("scarto: serve il motivo, e solo prima del sì", () => {
     expect(passoAmmesso("SCARTATA", "ANALIZZATA", BASE, "ALESSIO")).toBeNull();
+    expect(passoAmmesso("SCARTATA", "TITOLARE_TROVATO", BASE, "SENZA_SOCIAL")).toBeNull();
     expect(passoAmmesso("SCARTATA", "ANALIZZATA", BASE, null)).toMatch(/motivo/);
     expect(passoAmmesso("SCARTATA", "IN_RISCALDAMENTO", BASE, "ALESSIO")).toMatch(/non si scarta/);
   });
@@ -133,6 +143,6 @@ describe("Voce «prove visibili» (aggiunta l'8/12)", () => {
       difettoRisolto: { voce: "prove_visibili", risultato: "Sito con le opere online" },
       osservazioni: [{ voce: "prove_visibili", esito: "difetto", fonteUrl: "https://esempio.it", lettoIl: OGGI }],
     };
-    expect(passoAmmesso("ANALIZZATA", "TROVATA", s)).toBeNull();
+    expect(passoAmmesso("ANALIZZATA", "TITOLARE_TROVATO", s)).toBeNull();
   });
 });

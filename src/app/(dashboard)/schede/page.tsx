@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sezione } from "@/components/ui/sezione";
-import { chiama, coloreStato, ErroreBox, giorno, type Errore } from "@/components/schede/comuni";
+import { chiama, ErroreBox, type Errore } from "@/components/schede/comuni";
 import { NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib/schede/stato";
 
 /**
@@ -159,6 +159,51 @@ function DifettiDelCaso({ caso, salvato, errore }: { caso: Caso; salvato: () => 
   );
 }
 
+/** Le colonne della bacheca, in fila: un'azienda sta in una sola colonna e va solo avanti (v3.150). */
+const FILA = ["TROVATA", "DA_VERIFICARE", "TITOLARE_TROVATO", "ANALIZZATA", "IN_RISCALDAMENTO", "PRONTA_CONTATTO", "CONTATTATA", "CALL_FISSATA"];
+/** Dove tocca ad Alessio fare qualcosa. */
+const TOCCA_A_TE: Record<string, string> = {
+  DA_VERIFICARE: "verifica il titolare",
+  ANALIZZATA: "sì o no",
+  IN_RISCALDAMENTO: "scaldalo",
+  PRONTA_CONTATTO: "manda il messaggio",
+  CONTATTATA: "segna la call",
+};
+const USCITE = ["VIA_BNI", "SCARTATA", "CHIUSA"];
+
+function Bacheca({ gruppi }: { gruppi: Dati["gruppi"] }) {
+  const colonne = FILA.map((c) => gruppi.find((g) => g.codice === c)).filter((g): g is Dati["gruppi"][number] => !!g);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-base font-semibold">Il giro, in fila</h2>
+        <span className="text-xs text-muted-foreground">scorri a destra →</span>
+      </div>
+      <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory">
+        {colonne.map((g, i) => (
+          <div key={g.codice} className="snap-start shrink-0 w-[78vw] sm:w-64 rounded-lg border bg-muted/30 p-2 space-y-2">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="text-sm font-semibold">{i + 1}. {g.nome}</span>
+              <Badge variant="outline">{g.schede.length}</Badge>
+            </div>
+            {TOCCA_A_TE[g.codice] && g.schede.length > 0 && <div className="px-1 text-xs text-primary">Tocca a te: {TOCCA_A_TE[g.codice]}</div>}
+            {g.schede.length === 0 && <p className="px-1 text-xs text-muted-foreground">Nessuna.</p>}
+            {g.schede.map((x) => (
+              <Link key={x.id} href={`/schede/${x.id}`} className="block">
+                <Card className="hover:bg-muted/40"><CardContent className="p-2 space-y-0.5">
+                  <div className="text-sm font-medium break-words">{x.azienda}</div>
+                  {x.titolare && <div className="text-xs text-muted-foreground break-words">{x.titolare}</div>}
+                  {x.difetto && <div className="text-xs line-clamp-2 break-words">{x.difetto}</div>}
+                </CardContent></Card>
+              </Link>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function SchedePage() {
   const [dati, setDati] = useState<Dati | null>(null);
   const [errore, setErrore] = useState<Errore | null>(null);
@@ -178,14 +223,14 @@ export default function SchedePage() {
   const casiSenza = dati?.casi.filter((c) => !c.difettiRisolti.some((d) => d.attivo)).length ?? 0;
 
   return (
-    <div className="min-w-0 space-y-4 p-4 max-w-4xl mx-auto">
+    <div className="min-w-0 space-y-4 p-4 max-w-6xl mx-auto">
       <div className="flex items-center gap-2">
         <Building2 className="h-6 w-6 text-primary" />
         <h1 className="text-xl font-bold">Schede azienda</h1>
         {dati && <Badge variant="outline">{dati.totale}</Badge>}
       </div>
       <p className="text-sm text-muted-foreground">
-        Aziende simili ai casi studio, con un difetto che hai già risolto per un cliente. Gli agenti riempiono la scheda; tu approvi, clicchi e mandi. Lo stato lo calcola il CRM.
+        Aziende simili ai casi studio. Il CRM trova l&apos;azienda, il titolare e il problema; tu dici sì o no, lo scaldi e mandi il messaggio. Ogni azienda sta in una sola colonna e va solo avanti.
       </p>
       {errore && <ErroreBox e={errore} chiudi={() => setErrore(null)} pagina="/schede" />}
 
@@ -209,23 +254,25 @@ export default function SchedePage() {
             ))}
           </Sezione>
 
-          {dati.gruppi.map((g) => (
-            <Sezione key={g.codice} id={`schede-${g.codice}`} titolo={g.nome} conteggio={g.schede.length}>
-              {g.schede.length === 0 && <p className="text-sm text-muted-foreground">Nessuna.</p>}
-              {g.schede.map((s) => (
-                <Link key={s.id} href={`/schede/${s.id}`} className="block">
-                  <Card className="hover:bg-muted/40"><CardContent className="p-3 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-medium break-words">{s.azienda}</div>
-                      <div className="text-xs text-muted-foreground break-words">{[s.settore, s.titolare && `titolare: ${s.titolare}`, `agg. ${giorno(s.aggiornata)}`].filter(Boolean).join(" · ")}</div>
-                      {s.motivo && <Badge variant="outline" className={`mt-1 ${coloreStato(g.codice)}`}>{nomeMotivo(s.motivo)}{s.nota ? `: ${s.nota.slice(0, 80)}` : ""}</Badge>}
-                    </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  </CardContent></Card>
-                </Link>
-              ))}
-            </Sezione>
-          ))}
+          <Bacheca gruppi={dati.gruppi} />
+
+          {USCITE.map((codice) => {
+            const g = dati.gruppi.find((x) => x.codice === codice);
+            if (!g) return null;
+            return (
+              <Sezione key={g.codice} id={`schede-${g.codice}`} titolo={`Fuori dal giro: ${g.nome}`} conteggio={g.schede.length}>
+                {g.schede.length === 0 && <p className="text-sm text-muted-foreground">Nessuna.</p>}
+                {g.schede.map((x) => (
+                  <Link key={x.id} href={`/schede/${x.id}`} className="block">
+                    <Card className="hover:bg-muted/40"><CardContent className="p-3">
+                      <div className="font-medium break-words">{x.azienda}</div>
+                      {x.motivo && <div className="text-xs text-muted-foreground break-words">{nomeMotivo(x.motivo)}{x.nota ? `: ${x.nota.slice(0, 120)}` : ""}</div>}
+                    </CardContent></Card>
+                  </Link>
+                ))}
+              </Sezione>
+            );
+          })}
 
           {Object.keys(dati.motivi).length > 0 && (
             <Sezione id="schede-motivi" titolo="Motivi di scarto e chiusura" conteggio={Object.values(dati.motivi).reduce((a, b) => a + b, 0)}>
@@ -247,7 +294,7 @@ export default function SchedePage() {
           </Sezione>
 
           <Sezione id="schede-casi" titolo="Cosa hanno risolto i casi studio" conteggio={casiSenza ? `${casiSenza} senza` : dati.casi.length}>
-            <p className="text-xs text-muted-foreground">Un difetto vale solo se un caso studio l&apos;ha risolto con un risultato documentato. Senza questo elenco l&apos;Analista non può lavorare.</p>
+            <p className="text-xs text-muted-foreground">I problemi che i casi studio hanno già risolto: quando il sito di un&apos;azienda ha lo stesso problema, il messaggio cita il caso.</p>
             {dati.casi.map((c) => (
               <Sezione key={c.id} id={`caso-${c.id}`} titolo={c.titolo} conteggio={c.difettiRisolti.filter((d) => d.attivo).length}>
                 <DifettiDelCaso caso={c} salvato={carica} errore={setErrore} />

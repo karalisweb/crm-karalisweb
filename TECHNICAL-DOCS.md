@@ -2331,7 +2331,17 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - Limite noto: il difetto «testi del produttore copiati» (IEM) non si vede leggendo un sito solo.
 
 
-### La catena delle schede (v3.146.0, sui 6 punti dal v3.148.0)
+### La catena delle schede (v3.146.0, sui 6 punti dal v3.148.0, prima il titolare dal v3.150.0)
+
+> **v3.150:** ordine nuovo TROVATA → (Investigatore) TITOLARE_TROVATO / DA_VERIFICARE → (Analista) ANALIZZATA =
+> «Problema trovato» → sì/no di Alessio. `statoScheda`: titolare (DUE_FONTI o CONFERMATO) + ANALIZZATA → ANALIZZATA;
+> titolare → TITOLARE_TROVATO; UNA_FONTE → DA_VERIFICARE; altrimenti TROVATA (una scheda analizzata col vecchio ordine
+> senza titolare torna Trovata). `passoAmmesso`: TITOLARE_* da TROVATA, ANALIZZATA da TITOLARE_TROVATO (serve il problema
+> e un'osservazione con fonte; il difetto risolto è facoltativo), APPROVATA da ANALIZZATA. Scarto `SENZA_SOCIAL` se il
+> titolare non ha LinkedIn e il sito non porta a pagine social. Analista: `problema_principale` (stessa verifica dei
+> controlli) quando nessun difetto risolto combacia; sito bucato = problema. Investigatore: 3 ricerche Google + `REGISTRO`
+> (siti con i dati camerali, con il ruolo = confermato). Lista commenti: `WHERE_FLUSSO` include `fonte: "scheda"`;
+> `profili_da_controllare` aggiunge `scheda_id`, `pagine_azienda`, `nota_scheda`. Pagina: `Bacheca` (colonne `FILA`).
 
 - `src/lib/schede/catena.ts` + `catena-regole.ts` (pure, testate). Cron `POST /api/cron/schede` (CRON_SECRET), crontab
   VPS `20 8-18 * * 1-5`. **Non approva e non manda niente** (v3.148, decisione di Alessio dopo l'invio a Imedia).

@@ -51,7 +51,7 @@ interface Scheda {
 }
 interface Caso { id: string; titolo: string; difettiRisolti: { id: string; voce: string; difetto: string; risultato: string; attivo: boolean }[] }
 
-const PRIMA = ["TROVATA", "ANALIZZATA", "DA_VERIFICARE", "TITOLARE_TROVATO"];
+const PRIMA = ["TROVATA", "DA_VERIFICARE", "TITOLARE_TROVATO", "ANALIZZATA"];
 const DOPO = ["IN_RISCALDAMENTO", "VIA_BNI", "PRONTA_CONTATTO", "CONTATTATA", "CALL_FISSATA"];
 const nomeMotivo = (m: string | null) => (m ? NOMI_MOTIVO_SCHEDA[m as keyof typeof NOMI_MOTIVO_SCHEDA] ?? m : "");
 const nomeVoce = (v: string) => NOMI_VOCE[v as keyof typeof NOMI_VOCE] ?? v;
@@ -87,21 +87,21 @@ function PercheContattarla({ s }: { s: Scheda }) {
 function prossimo(s: Scheda): string {
   switch (s.stato.codice) {
     case "TROVATA":
-      return "Analisi: aggiungi le osservazioni (con fonte e data), scrivi il difetto e abbinalo a un difetto risolto da un caso studio. Poi «Segna analizzata». Nessun difetto valido → scarta.";
-    case "ANALIZZATA":
-      return "Titolare: nome, ruolo e le fonti (Registro Imprese, pagina «chi siamo», risultati di ricerca). Due pagine diverse e concordi → «Titolare trovato»; una sola → «Da verificare».";
+      return "Il CRM cerca il titolare (sito, Google, LinkedIn, registro delle imprese). Puoi anche scriverlo tu qui sotto.";
     case "DA_VERIFICARE":
-      return "Controlla il profilo del titolare e conferma (o scarta: titolare sbagliato).";
+      return "Il titolare ha una fonte sola: guarda il profilo e conferma, o scarta.";
     case "TITOLARE_TROVATO":
-      return "Tocca a te: sì o no. Con il sì il titolare diventa una persona del CRM.";
+      return "Il CRM legge il sito e cerca il problema. Puoi anche scriverlo tu qui sotto.";
+    case "ANALIZZATA":
+      return "Tocca a te: sì o no. Con il sì il titolare va nella lista delle persone da commentare.";
     case "IN_RISCALDAMENTO":
-      return "3-4 interazioni in 2 settimane sui post del titolare (mi piace o commento in forma di domanda). Segna quello che fai e il primo segno suo.";
+      return "Scaldalo: mi piace e commenti (come domande) ai suoi post o a quelli della sua azienda. Segna quello che fai e il suo primo segno.";
     case "VIA_BNI":
-      return "Il titolare non pubblica da nessuna parte: porta la scheda nei 121 con la domanda «conosci qualcuno in questa azienda?».";
+      return "Né lui né l'azienda pubblicano: porta la scheda nei 121 con la domanda «conosci qualcuno in questa azienda?».";
     case "PRONTA_CONTATTO":
-      return "Il titolare ha dato un segno: scrivi (o approva) il messaggio con il difetto, il caso simile con il risultato e il link al calendario. Niente offerte gratuite.";
+      return "Ha risposto: il CRM ti prepara il messaggio. Mandalo tu e premi «Messaggio mandato».";
     case "CONTATTATA":
-      return "Messaggio mandato: segna la risposta, la call fissata o il rifiuto.";
+      return "Messaggio mandato: segna la call fissata o il rifiuto.";
     default:
       return "";
   }
@@ -218,12 +218,12 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
         {aperta && <FormOsservazione occupato={occupato} sezione={sezione} />}
       </Sezione>
 
-      <Sezione id="scheda-analisi" titolo="Analisi" conteggio={s.difettoRisolto ? "abbinata" : "da fare"}>
+      <Sezione id="scheda-analisi" titolo="Problema" conteggio={s.difetto ? "trovato" : "da trovare"}>
         <Riga etichetta="Difetto principale">{s.difetto ?? <Mancante />}</Riga>
         <Riga etichetta="Soluzione">{s.soluzione ?? s.difettoRisolto?.soluzione ?? <Mancante />}</Riga>
         <Riga etichetta="Caso abbinato">{s.difettoRisolto ? <>{s.difettoRisolto.casoStudio.titolo} — {s.difettoRisolto.difetto} <span className="text-muted-foreground">(risultato: {s.difettoRisolto.risultato})</span></> : <Mancante />}</Riga>
         <Riga etichetta="Concorrente">{s.concorrente ? <>{s.concorrente.nome}{s.concorrente.voto != null && ` · ${s.concorrente.voto}★`}{s.concorrente.recensioni != null && ` (${s.concorrente.recensioni})`} · <Link2 url={s.concorrente.fonte} testo="fonte" /></> : <Mancante />}</Riga>
-        {s.stato.codice === "TROVATA" && <FormAnalisi s={s} casi={casi} occupato={occupato} sezione={sezione} passo={passo} />}
+        {s.stato.codice === "TITOLARE_TROVATO" && <FormAnalisi s={s} casi={casi} occupato={occupato} sezione={sezione} passo={passo} />}
       </Sezione>
 
       <Sezione id="scheda-titolare" titolo="Titolare" conteggio={s.titolareNome ? `${s.titolareFonti.length} font${s.titolareFonti.length === 1 ? "e" : "i"}` : "mancante"}>
@@ -231,7 +231,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
         <Riga etichetta="Fonti">{s.titolareFonti.length ? <span className="space-y-1 block">{s.titolareFonti.map((f) => <span key={f.url} className="block"><Link2 url={f.url} testo={f.cosa || f.url} /> · {giorno(f.letto_il)}</span>)}</span> : <Mancante />}</Riga>
         <Riga etichetta="Social">{s.titolareSocial.length ? <span className="space-y-1 block">{s.titolareSocial.map((x) => <span key={x.url} className="block"><Link2 url={x.url} testo={`${x.social}${x.di === "azienda" ? " (azienda)" : ""}`} /> · {x.ultimo_post ? `ultimo post ${giorno(x.ultimo_post)}` : x.controllato ? "nessun post" : "post da guardare"}</span>)}</span> : <Mancante />}</Riga>
         {s.persona && <Riga etichetta="Nel CRM">{s.persona.nome}</Riga>}
-        {["ANALIZZATA", "DA_VERIFICARE", "TITOLARE_TROVATO"].includes(s.stato.codice) && <FormTitolare s={s} occupato={occupato} sezione={sezione} passo={passo} />}
+        {["TROVATA", "DA_VERIFICARE"].includes(s.stato.codice) && <FormTitolare s={s} occupato={occupato} sezione={sezione} passo={passo} />}
       </Sezione>
 
       <Sezione id="scheda-passi" titolo="Passi" conteggio={s.passi.length}>
@@ -320,7 +320,7 @@ function FormAnalisi({ s, casi, occupato, sezione, passo }: { s: Scheda; casi: C
       </div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={occupato} onClick={() => sezione("analisi", { difetto, soluzione, difetto_risolto_id: dr || null, ...(c.nome.trim() ? { concorrente: { ...c, voto: c.voto ? Number(c.voto.replace(",", ".")) : null } } : {}) }, "Analisi salvata")}>Salva l&apos;analisi</Button>
-        <Button disabled={occupato} onClick={() => passo({ tipo: "ANALIZZATA" }, "Analizzata")}><Check className="h-4 w-4 mr-1" /> Segna analizzata</Button>
+        <Button disabled={occupato} onClick={() => passo({ tipo: "ANALIZZATA" }, "Problema trovato")}><Check className="h-4 w-4 mr-1" /> Segna problema trovato</Button>
       </div>
       {s.difetto !== difetto && <p className="text-xs text-muted-foreground">Salva l&apos;analisi prima di segnarla analizzata.</p>}
     </div>
@@ -334,7 +334,7 @@ function FormTitolare({ s, occupato, sezione, passo }: { s: Scheda; occupato: bo
   const [social, setSocial] = useState<Social[]>(s.titolareSocial.map((x) => ({ ...x, ultimo_post: x.ultimo_post?.slice(0, 10) ?? "", letto_il: x.letto_il?.slice(0, 10) ?? oggiIso() })));
   const salva = () =>
     sezione("titolare", { nome, ruolo, fonti: fonti.filter((f) => f.url.trim()), social: social.filter((x) => x.url.trim()).map((x) => ({ ...x, ultimo_post: x.ultimo_post || null })) }, "Titolare salvato");
-  const ancoraPrima = ["ANALIZZATA", "DA_VERIFICARE"].includes(s.stato.codice);
+  const ancoraPrima = ["TROVATA", "DA_VERIFICARE"].includes(s.stato.codice);
   return (
     <div className="space-y-2 border-t pt-2">
       <div className="grid gap-2 sm:grid-cols-2">
@@ -366,7 +366,7 @@ function FormTitolare({ s, occupato, sezione, passo }: { s: Scheda; occupato: bo
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={occupato} onClick={salva}>Salva il titolare</Button>
         {ancoraPrima && <Button disabled={occupato} onClick={() => passo({ tipo: "TITOLARE_DUE_FONTI" }, "Titolare trovato")}><Check className="h-4 w-4 mr-1" /> Due fonti: trovato</Button>}
-        {s.stato.codice === "ANALIZZATA" && <Button variant="outline" disabled={occupato} onClick={() => passo({ tipo: "TITOLARE_UNA_FONTE" }, "Da verificare")}>Una fonte: da verificare</Button>}
+        {s.stato.codice === "TROVATA" && <Button variant="outline" disabled={occupato} onClick={() => passo({ tipo: "TITOLARE_UNA_FONTE" }, "Da verificare")}>Una fonte: da verificare</Button>}
       </div>
     </div>
   );
@@ -381,15 +381,15 @@ function Decisioni({ s, occupato, passo }: { s: Scheda; occupato: boolean; passo
   return (
     <Card><CardContent className="p-3 space-y-2">
       <div className="flex flex-wrap gap-2">
-        {s.stato.codice === "TITOLARE_TROVATO" && <Button disabled={occupato} onClick={() => passo({ decisione: "si" }, "Approvata")}><Check className="h-4 w-4 mr-1" /> Sì, approvo</Button>}
+        {s.stato.codice === "ANALIZZATA" && <Button disabled={occupato} onClick={() => passo({ decisione: "si" }, "Sì")}><Check className="h-4 w-4 mr-1" /> Sì</Button>}
         {s.stato.codice === "DA_VERIFICARE" && <Button disabled={occupato} onClick={() => passo({ decisione: "conferma_titolare" }, "Titolare confermato")}><Check className="h-4 w-4 mr-1" /> Ho visto il profilo: è lui</Button>}
-        <Button variant={s.stato.codice === "TITOLARE_TROVATO" ? "outline" : "ghost"} onClick={() => setScarto(!scarto)}><X className="h-4 w-4 mr-1" /> {s.stato.codice === "TITOLARE_TROVATO" ? "No" : "Scarta"}</Button>
+        <Button variant={s.stato.codice === "ANALIZZATA" ? "outline" : "ghost"} onClick={() => setScarto(!scarto)}><X className="h-4 w-4 mr-1" /> {s.stato.codice === "ANALIZZATA" ? "No" : "Scarta"}</Button>
       </div>
       {scarto && (
         <div className="space-y-2 rounded-md border p-2">
           <Campo etichetta="Perché"><Select value={motivo} onChange={(e) => setMotivo(e.target.value)}>{MOTIVI_SCARTO.map((m) => <option key={m} value={m}>{NOMI_MOTIVO_SCHEDA[m]}</option>)}</Select></Campo>
           <Textarea rows={2} placeholder="Due parole (obbligatorie se la scarti tu)" value={nota} onChange={(e) => setNota(e.target.value)} />
-          <Button variant="destructive" disabled={occupato} onClick={() => passo(s.stato.codice === "TITOLARE_TROVATO" ? { decisione: "no", motivo, nota } : { tipo: "SCARTATA", motivo, nota }, "Scartata (resta con il motivo)")}>Scarta</Button>
+          <Button variant="destructive" disabled={occupato} onClick={() => passo(s.stato.codice === "ANALIZZATA" ? { decisione: "no", motivo, nota } : { tipo: "SCARTATA", motivo, nota }, "Scartata (resta con il motivo)")}>Scarta</Button>
         </div>
       )}
     </CardContent></Card>

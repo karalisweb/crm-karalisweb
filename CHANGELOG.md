@@ -14,6 +14,26 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.150.0] - 2026-12-08
+
+### Changed
+- **Prima il titolare, poi il problema** (Alessio: "1 su 100 in call non regge"). Il CRM cerca chi decide subito dopo
+  aver trovato l'azienda; il sito si analizza solo se il titolare c'è ed è sui social (lui o l'azienda). Senza titolare
+  o senza social l'azienda esce subito, senza spendere per l'analisi.
+- **Il problema non scarta più.** Se nessun caso studio ha lo stesso problema, l'Analista prende il problema più
+  concreto del sito (sempre con la frase del sito come prova); il caso studio dello stesso settore resta come esempio
+  nel messaggio. Un sito bucato (pagine di casinò) diventa il problema.
+- **Più fonti per il titolare:** una ricerca in più (legale rappresentante, amministratore unico, socio) e i siti che
+  riportano i dati della Camera di Commercio valgono come il sito dell'azienda; si cerca il suo LinkedIn anche quando
+  le fonti sono già due.
+- **I titolari delle schede stanno nella stessa lista delle altre persone da commentare** (niente separazione), con le
+  pagine social della loro azienda.
+- **Bacheca in fila** in Schede azienda: 8 colonne nell'ordine del giro (Trovata, Titolare da verificare, Titolare
+  trovato, Problema trovato, Da scaldare, Ha risposto, Messaggio mandato, Call fissata). Un'azienda sta in una sola
+  colonna e va solo avanti; dove tocca a te c'è scritto. Le uscite (via BNI, scartate, chiuse) stanno sotto, fuori dalla fila.
+- Il sì o no si dà quando ci sono titolare e problema (stato «Problema trovato»). Motivo di scarto nuovo: «né lui né
+  l'azienda sono sui social».
+
 ## [3.149.0] - 2026-12-08
 
 ### Added

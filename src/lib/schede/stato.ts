@@ -38,7 +38,7 @@ export type Esito = (typeof ESITI)[number];
 /** I fatti della scheda. Gli stati dopo l'approvazione non sono passi: vengono dalle interazioni del titolare. */
 export const PASSI = [
   "TROVATA", // il Ricercatore (o Alessio) la inserisce dentro il profilo
-  "ANALIZZATA", // l'Analista ha un difetto abbinato a un caso studio
+  "ANALIZZATA", // l'Analista ha trovato un problema concreto sul sito (dal v3.150 dopo il titolare)
   "TITOLARE_UNA_FONTE", // un nome, una fonte sola → da verificare
   "TITOLARE_DUE_FONTI", // due fonti concordi
   "TITOLARE_CONFERMATO", // Alessio l'ha verificato sul profilo
@@ -47,7 +47,7 @@ export const PASSI = [
 ] as const;
 export type Passo = (typeof PASSI)[number];
 
-export const MOTIVI_SCARTO = ["FUORI_PROFILO", "NESSUN_DIFETTO", "SENZA_TITOLARE", "DOPPIONE", "TITOLARE_SBAGLIATO", "ALESSIO"] as const;
+export const MOTIVI_SCARTO = ["FUORI_PROFILO", "NESSUN_DIFETTO", "SENZA_TITOLARE", "SENZA_SOCIAL", "DOPPIONE", "TITOLARE_SBAGLIATO", "ALESSIO"] as const;
 export type MotivoScarto = (typeof MOTIVI_SCARTO)[number];
 
 /** Le uscite dopo l'approvazione: vengono dal titolare, non dalla scheda. */
@@ -58,6 +58,7 @@ export const NOMI_MOTIVO_SCHEDA: Record<MotivoScarto | MotivoChiusura, string> =
   FUORI_PROFILO: "fuori profilo",
   NESSUN_DIFETTO: "nessun difetto risolvibile",
   SENZA_TITOLARE: "chi decide non si trova",
+  SENZA_SOCIAL: "né lui né l'azienda sono sui social",
   DOPPIONE: "doppione",
   TITOLARE_SBAGLIATO: "titolare sbagliato",
   ALESSIO: "scartata da Alessio",
@@ -66,16 +67,20 @@ export const NOMI_MOTIVO_SCHEDA: Record<MotivoScarto | MotivoChiusura, string> =
   USCITA: "uscito dal flusso",
 };
 
+/**
+ * Gli stati, nell'ordine in cui un'azienda li attraversa (v3.150: prima il titolare, poi il problema). Un'azienda è in
+ * un solo stato e va solo avanti; VIA_BNI, SCARTATA e CHIUSA sono le uscite.
+ */
 export const STATI_SCHEDA = [
   { codice: "TROVATA", nome: "Trovata" },
-  { codice: "ANALIZZATA", nome: "Analizzata" },
   { codice: "DA_VERIFICARE", nome: "Titolare da verificare" },
   { codice: "TITOLARE_TROVATO", nome: "Titolare trovato" },
-  { codice: "IN_RISCALDAMENTO", nome: "In riscaldamento" },
-  { codice: "VIA_BNI", nome: "Via BNI" },
-  { codice: "PRONTA_CONTATTO", nome: "Pronta per il contatto" },
-  { codice: "CONTATTATA", nome: "Contattata" },
+  { codice: "ANALIZZATA", nome: "Problema trovato" },
+  { codice: "IN_RISCALDAMENTO", nome: "Da scaldare" },
+  { codice: "PRONTA_CONTATTO", nome: "Ha risposto" },
+  { codice: "CONTATTATA", nome: "Messaggio mandato" },
   { codice: "CALL_FISSATA", nome: "Call fissata" },
+  { codice: "VIA_BNI", nome: "Via BNI" },
   { codice: "SCARTATA", nome: "Scartata" },
   { codice: "CHIUSA", nome: "Chiusa" },
 ] as const;
@@ -159,10 +164,13 @@ export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], inte
   if (scarto && !ha("APPROVATA")) return fai("SCARTATA", { motivo: motivoScarto(scarto.motivo), nota: scarto.nota ?? null, titolareAttivo: attivo });
 
   // 2. Prima dell'approvazione: il passo più avanti fatto.
+  // v3.150: prima il titolare, poi il problema. Una scheda analizzata col vecchio ordine (problema prima) senza titolare
+  // torna «Trovata» finché il titolare non si trova; poi è subito «Problema trovato».
   if (!ha("APPROVATA")) {
-    if (ha("TITOLARE_DUE_FONTI") || ha("TITOLARE_CONFERMATO")) return fai("TITOLARE_TROVATO", { titolareAttivo: attivo });
+    const titolare = ha("TITOLARE_DUE_FONTI") || ha("TITOLARE_CONFERMATO");
+    if (titolare && ha("ANALIZZATA")) return fai("ANALIZZATA", { titolareAttivo: attivo });
+    if (titolare) return fai("TITOLARE_TROVATO", { titolareAttivo: attivo });
     if (ha("TITOLARE_UNA_FONTE")) return fai("DA_VERIFICARE", { titolareAttivo: attivo });
-    if (ha("ANALIZZATA")) return fai("ANALIZZATA", { titolareAttivo: attivo });
     return fai("TROVATA", { titolareAttivo: attivo });
   }
 
@@ -201,11 +209,11 @@ export interface SchedaPerRegole {
 /** Da quali stati si può fare un passo. SCARTATA: da tutti gli stati prima dell'approvazione. */
 const DA: Record<Exclude<Passo, "SCARTATA">, CodiceScheda[]> = {
   TROVATA: [],
-  ANALIZZATA: ["TROVATA"],
-  TITOLARE_UNA_FONTE: ["ANALIZZATA"],
-  TITOLARE_DUE_FONTI: ["ANALIZZATA", "DA_VERIFICARE"],
+  TITOLARE_UNA_FONTE: ["TROVATA"],
+  TITOLARE_DUE_FONTI: ["TROVATA", "DA_VERIFICARE"],
   TITOLARE_CONFERMATO: ["DA_VERIFICARE"],
-  APPROVATA: ["TITOLARE_TROVATO"],
+  ANALIZZATA: ["TITOLARE_TROVATO"],
+  APPROVATA: ["ANALIZZATA"],
 };
 const PRIMA_DELL_APPROVAZIONE: CodiceScheda[] = ["TROVATA", "ANALIZZATA", "DA_VERIFICARE", "TITOLARE_TROVATO"];
 
@@ -231,11 +239,12 @@ export function passoAmmesso(tipo: string, stato: CodiceScheda, s: SchedaPerRego
   if (!da.includes(stato)) return `«${tipo}» si fa da: ${da.map(nomeStato).join(", ")}. La scheda è «${nomeStato(stato)}».`;
 
   if (tipo === "ANALIZZATA") {
-    if (!s.difetto?.trim()) return "Manca il difetto principale (una frase).";
-    if (!s.difettoRisolto) return "Il difetto non è abbinato a un caso studio che l'ha risolto: senza, non vale (scarta con NESSUN_DIFETTO).";
-    if (!s.difettoRisolto.risultato.trim()) return "Il caso studio abbinato non ha un risultato documentato.";
-    const prova = s.osservazioni.find((o) => o.voce === s.difettoRisolto!.voce && o.esito === "difetto" && o.fonteUrl && o.lettoIl);
-    if (!prova) return `Nessuna osservazione con fonte e data mostra il difetto sulla voce «${NOMI_VOCE[s.difettoRisolto.voce as Voce] ?? s.difettoRisolto.voce}».`;
+    // v3.150 (Alessio): il problema non scarta più. Serve un problema concreto con la sua prova; il caso studio, se c'è,
+    // è l'esempio da citare, non una condizione.
+    if (!s.difetto?.trim()) return "Manca il problema (una frase).";
+    const voce = s.difettoRisolto?.voce;
+    const prova = s.osservazioni.find((o) => o.esito === "difetto" && o.fonteUrl && o.lettoIl && (!voce || o.voce === voce));
+    if (!prova) return voce ? `Nessuna osservazione con fonte e data mostra il problema sulla voce «${NOMI_VOCE[voce as Voce] ?? voce}».` : "Nessuna osservazione con fonte e data mostra il problema.";
   }
   if (tipo === "TITOLARE_UNA_FONTE" || tipo === "TITOLARE_DUE_FONTI") {
     if (!s.titolareNome?.trim()) return "Manca il nome del titolare.";

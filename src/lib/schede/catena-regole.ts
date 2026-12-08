@@ -13,6 +13,9 @@ export const LIMITI_CATENA = {
   giorniPrimaDiRiprovare: 30,
 } as const;
 
+/** Siti che riportano i dati della Camera di Commercio: con il ruolo valgono come il sito dell'azienda. */
+export const REGISTRO = /ufficiocamerale\.it|reportaziende\.it|registroimprese\.it|companyreports\.it|informazione-aziende\.it|fatturatoitalia\.it|atoka\.io|aziende\.virgilio\.it|registroaziende\.it|italiaonline\.it\/aziende/i;
+
 const RUOLI = /titolar|amministrator|fondator|founder|\bceo\b|\bsoci[oa]\b|proprietari|owner|president|legale rappresentante|direttore generale/i;
 
 export interface TitolareTrovato {
@@ -20,7 +23,7 @@ export interface TitolareTrovato {
   ruolo: string;
   /** Le pagine (distinte) che lo nominano per questa azienda. */
   fonti: { url: string; cosa: string }[];
-  /** Una fonte sola, ma è il sito dell'azienda che lo dice con il ruolo: vale come confermato. */
+  /** Una fonte sola, ma è il sito dell'azienda (o un sito del registro delle imprese) che lo dice con il ruolo: vale come confermato. */
   dalSito: boolean;
   linkedin: string | null;
 }
@@ -57,12 +60,12 @@ export function titolareDaFonti(candidati: { nome: string; ruolo: string }[], fo
     if (!dalNome && !RUOLI.test(c.ruolo)) continue;
     const sue = fontiDellaPersona(nome, fonti, azienda);
     if (!sue.length && !dalNome) continue;
-    const sito = sue.find((f) => f.delSito && RUOLI.test(f.testo));
+    const sito = sue.find((f) => (f.delSito || REGISTRO.test(f.url)) && RUOLI.test(`${f.titolo} ${f.testo}`));
     const linkedin = sue.find((f) => /linkedin\.com\/in\//i.test(f.url))?.url.split("?")[0] ?? null;
     return {
       nome,
       ruolo: dalNome && !RUOLI.test(c.ruolo) ? "Titolare" : c.ruolo.trim(),
-      fonti: sue.map((f) => ({ url: f.url, cosa: f.delSito ? "sito dell'azienda" : /linkedin/i.test(f.url) ? "profilo LinkedIn" : f.titolo.slice(0, 80) || "risultato di Google" })),
+      fonti: sue.map((f) => ({ url: f.url, cosa: f.delSito ? "sito dell'azienda" : /linkedin/i.test(f.url) ? "profilo LinkedIn" : REGISTRO.test(f.url) ? "registro delle imprese" : f.titolo.slice(0, 80) || "risultato di Google" })),
       dalSito: !!sito || dalNome,
       linkedin,
     };

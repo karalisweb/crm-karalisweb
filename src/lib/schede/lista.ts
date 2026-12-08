@@ -23,7 +23,7 @@ export const MINUTI_VOCE: Record<TipoVoce, number> = { MESSAGGIO: 2, SCALDARE: 1
 const DA_STATO: Partial<Record<CodiceScheda, TipoVoce>> = {
   PRONTA_CONTATTO: "MESSAGGIO",
   IN_RISCALDAMENTO: "SCALDARE",
-  TITOLARE_TROVATO: "APPROVARE",
+  ANALIZZATA: "APPROVARE",
   DA_VERIFICARE: "VERIFICARE",
 };
 
