@@ -79,14 +79,19 @@ export function verificaControllo(c: Controllo, pagine: PaginaLetta[]): { ok: tr
     if (altra) return { ok: true, pagina: altra.url };
     return { ok: false, motivo: "la citazione non si trova nel sito" };
   }
-  // Una mancanza non si cita, ma la frase deve riportare tra «» quello che c'è scritto al suo posto (almeno 3 parole),
+  // Senza citazione valgono le parole tra «» della frase (almeno 3 parole ciascuna), se sono davvero nel sito.
+  const tra = [...c.frase.matchAll(/«([^»]+)»/g)].map((m) => m[1]).filter((q) => normalizza(q).split(" ").length >= 3);
+  if (!c.mancanza) {
+    if (!tra.length) return { ok: false, motivo: "manca la citazione" };
+    const dove = [letta(c.pagina), ...pagine].find((p) => p && tra.every((q) => citazioneNelTesto(q, p.testo)));
+    return dove ? { ok: true, pagina: dove.url } : { ok: false, motivo: "la frase tra «» non si trova nel sito" };
+  }
+  // Una mancanza non si cita, ma la frase deve riportare tra «» quello che c'è scritto al suo posto,
   // su una pagina letta per intero. E il Lettore vede solo testi: niente giudizi su foto e immagini.
-  if (!c.mancanza) return { ok: false, motivo: "manca la citazione" };
   if (PAROLE_IMMAGINI.test(c.frase)) return { ok: false, motivo: "parla di foto o immagini, che dal testo non si vedono" };
   const indicata = letta(c.pagina);
   if (!indicata) return { ok: false, motivo: "la pagina indicata non è tra quelle lette" };
   if (indicata.troncata) return { ok: false, motivo: "la pagina è stata letta solo in parte: non si può dire che una cosa manca" };
-  const tra = [...c.frase.matchAll(/«([^»]+)»/g)].map((m) => m[1]).filter((q) => normalizza(q).split(" ").length >= 3);
   if (!tra.length) return { ok: false, motivo: "la mancanza non riporta tra «» cosa c'è scritto al suo posto" };
   if (!tra.every((q) => citazioneNelTesto(q, indicata.testo))) return { ok: false, motivo: "la frase tra «» non si trova nella pagina" };
   return { ok: true, pagina: indicata.url };

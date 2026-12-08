@@ -61,6 +61,12 @@ describe("verificaControllo", () => {
   it("corregge la pagina se la citazione sta in un'altra pagina letta", () => {
     expect(verificaControllo(sì("d-zeta", { pagina: "https://esempio.it/" }), pagine)).toEqual({ ok: true, pagina: "https://esempio.it/chi-siamo/" });
   });
+  it("senza citazione valgono le parole tra «» della frase, se sono nel sito", () => {
+    const f = (frase: string) => sì("d-zeta", { citazione: "", frase, pagina: "https://esempio.it/" });
+    expect(verificaControllo(f("Dicono «il nostro staff è a vostra disposizione» e nessun nome"), pagine)).toEqual({ ok: true, pagina: "https://esempio.it/chi-siamo/" });
+    expect(verificaControllo(f("Dicono «siamo i migliori in assoluto»"), pagine).ok).toBe(false);
+    expect(verificaControllo(f("Nessun nome nel sito"), pagine).ok).toBe(false);
+  });
   it("non vale se la citazione non c'è nel sito", () => {
     expect(verificaControllo(sì("d-zeta", { citazione: "Siamo i migliori della Sardegna" }), pagine).ok).toBe(false);
   });

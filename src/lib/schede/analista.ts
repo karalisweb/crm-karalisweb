@@ -128,6 +128,7 @@ Sei l'Analista. Ricevi i testi del sito di un'azienda e un elenco di difetti che
 - "no" se il sito fa bene proprio quella cosa: copia la frase che lo dimostra.
 - "non si può dire" se i testi non bastano. Vedi solo i testi: non parlare mai di foto, volti, immagini o video, che non vedi.
 - Se il problema è una mancanza (es. nessun nome delle persone), la frase riporta tra «» le parole che il sito usa al posto della cosa che manca (es. «il nostro staff qualificato»), copiate alla lettera, almeno 3 parole. Una persona nominata anche una sola volta (es. il fondatore) vuol dire che le persone non mancano.
+- Le parole del sito che usi nella frase mettile sempre tra «», copiate alla lettera; e copia la frase intera da cui vengono nel campo citazione (vuoto solo per una mancanza).
 - Una pagina marcata [TAGLIATA] l'hai letta solo in parte: lì non puoi dire che una cosa manca.
 La frase va detta al titolare, concreta e verificabile ("Nella pagina Chi siamo c'è scritto solo «il nostro staff», senza un nome"), mai un giudizio generico ("comunicazione poco efficace", "linguaggio poco chiaro"). Non promettere niente e non citare il caso studio nella frase.
 Sii severo: un difetto falso fa perdere la faccia ad Alessio con il titolare. Nel dubbio, "non si può dire".`;

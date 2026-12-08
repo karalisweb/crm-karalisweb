@@ -14,6 +14,12 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.145.1] - 2026-12-08
+
+### Fixed
+- Analista: un problema con le parole del sito tra «» nella frase vale anche se il campo citazione è vuoto, purché
+  quelle parole siano davvero nel sito (prima si perdevano problemi veri, es. «Oltre 500 lavori eseguiti»).
+
 ## [3.145.0] - 2026-12-08
 
 ### Added
