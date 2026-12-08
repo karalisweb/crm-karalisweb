@@ -72,6 +72,9 @@ export function verificaControllo(c: Controllo, pagine: PaginaLetta[]): { ok: tr
   if (c.presente !== "sì") return { ok: false, motivo: `presenza: ${c.presente}` };
   if (!c.frase.trim()) return { ok: false, motivo: "manca la frase" };
   const letta = (u: string) => pagine.find((p) => p.url.replace(/\/+$/, "") === u.trim().replace(/\/+$/, ""));
+  // Una frase che dice che qualcosa manca ("non compare", "nessun", "manca") è una mancanza anche se l'AI ha messo una
+  // citazione: la citazione mostra cosa c'è, non che il resto manca. Si controlla come una mancanza.
+  if (c.citazione.trim() && !c.mancanza && DICE_CHE_MANCA.test(c.frase)) return verificaControllo({ ...c, citazione: "", mancanza: true }, pagine);
   if (c.citazione.trim()) {
     const indicata = letta(c.pagina);
     if (indicata && citazioneNelTesto(c.citazione, indicata.testo)) return { ok: true, pagina: indicata.url };
@@ -97,6 +100,7 @@ export function verificaControllo(c: Controllo, pagine: PaginaLetta[]): { ok: tr
   return { ok: true, pagina: indicata.url };
 }
 
+const DICE_CHE_MANCA = /\bnon (compare|c'è|ci sono|nomina|indica|mostra|dice|spiega|trova)|\bnessun[oa]?\b|\bmanca(no)?\b|\bsenza\b/i;
 const PAROLE_IMMAGINI = /\bfoto|fotograf|immagin|\bvolt[io]\b|\bvideo\b/i;
 
 /** Un sito bucato: pagine di casinò, scommesse o farmaci che con l'azienda non c'entrano. */

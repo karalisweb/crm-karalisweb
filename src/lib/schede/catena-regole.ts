@@ -130,6 +130,7 @@ export function messaggioValido(testo: string, link: string): string | null {
   if (link && !testo.includes(link)) return "manca il link al calendario";
   if (testo.length > 1500) return "troppo lungo";
   if (/\{[a-z_]+\}|\[[A-Z ]+\]/.test(testo)) return "ci sono segnaposto non sostituiti";
+  if (/documento strategico|brand check|metodo strategico/i.test(testo)) return "usa parole interne di Karalisweb";
   return null;
 }
 

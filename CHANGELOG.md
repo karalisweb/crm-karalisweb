@@ -14,6 +14,14 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.146.2] - 2026-12-08
+
+### Fixed
+- Dal giro di prova: una frase che dice che qualcosa manca ("non compare nessun nome") vale solo se lo dimostra, anche
+  quando l'AI aggiunge una citazione; i link di Google si seguono fino alla pagina vera (due link allo stesso profilo
+  sono una fonte sola, non due); la mail dà sempre del lei, è a paragrafi, non usa parole interne ("Documento
+  Strategico") né i piani dei clienti; le bozze di prova non bloccano l'invio vero.
+
 ## [3.146.1] - 2026-12-08
 
 ### Fixed

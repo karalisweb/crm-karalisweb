@@ -19,7 +19,7 @@ import { db } from "@/lib/db";
 import { casellaImap, mandaOutreach, sendInternalEmail } from "@/lib/email";
 import { chiediJSON, REGOLE_COMUNI, type Schema } from "@/lib/agents/ai";
 import { budgetDisponibile } from "@/lib/agents/costi";
-import { dataForSeoConfigurato } from "@/lib/agents/dataforseo";
+import { dataForSeoConfigurato, linkDiGoogle, linkVero } from "@/lib/agents/dataforseo";
 import { cercaSuGoogle } from "@/lib/agents/chi-decide-server";
 import { nomePulito, type Fonte } from "@/lib/agents/chi-decide-regole";
 import { scaricaPagina, scaricaTesto } from "@/lib/agents/pagina";
@@ -94,7 +94,8 @@ async function tentateDiRecente(agente: string, oggi: Date): Promise<Set<string>
     where: { agent: agente, startedAt: { gte: new Date(oggi.getTime() - giorni(LIMITI_CATENA.giorniPrimaDiRiprovare)) } },
     select: { input: true },
   });
-  return new Set(runs.map((r) => (r.input as { schedaId?: string } | null)?.schedaId).filter((x): x is string => !!x));
+  // Le prove (bozza scritta, mail non mandata) non contano: la scheda va ancora contattata davvero.
+  return new Set(runs.filter((r) => !(r.input as { prova?: boolean } | null)?.prova).map((r) => (r.input as { schedaId?: string } | null)?.schedaId).filter((x): x is string => !!x));
 }
 
 /** Le schede in un certo stato, le più vecchie prima. */
@@ -144,6 +145,12 @@ async function pagineTitolare(website: string): Promise<Fonte[]> {
   return fonti;
 }
 
+/** I link di Google ("google.com/goto?…") si seguono fino alla pagina vera: due link allo stesso profilo sono una fonte. */
+async function indirizziVeri(fonti: Fonte[]): Promise<Fonte[]> {
+  const out = await Promise.all(fonti.map(async (f) => (linkDiGoogle(f.url) ? { ...f, url: (await linkVero(f.url)) ?? "" } : f)));
+  return out.filter((f) => f.url);
+}
+
 const SISTEMA_TITOLARE = `${REGOLE_COMUNI}
 
 Trova CHI DECIDE in un'azienda italiana: titolare, amministratore, fondatore, socio, legale rappresentante. Mai un dipendente, un commerciale, un ex.
@@ -170,7 +177,7 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
         cercaSuGoogle(`"${nome}" ${zona} titolare OR amministratore OR fondatore`),
         cercaSuGoogle(`site:linkedin.com/in "${nome}"`),
       ]);
-      google = [...a.fonti, ...b.fonti];
+      google = await indirizziVeri([...a.fonti, ...b.fonti]);
       costo += a.costo + b.costo;
     }
     const fonti = [...sito, ...google];
@@ -185,7 +192,7 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
     if (t && t.fonti.length < 2 && !t.dalSito && dataForSeoConfigurato()) {
       const c = await cercaSuGoogle(`"${t.nome}" site:linkedin.com/in`);
       costo += c.costo;
-      t = titolareDaFonti([{ nome: t.nome, ruolo: t.ruolo }], [...fonti, ...c.fonti], s.lead.name) ?? t;
+      t = titolareDaFonti([{ nome: t.nome, ruolo: t.ruolo }], [...fonti, ...(await indirizziVeri(c.fonti))], s.lead.name) ?? t;
     }
 
     // L'indirizzo email dal sito: serve al primo contatto.
@@ -240,13 +247,14 @@ const SISTEMA_MESSAGGIO = `${REGOLE_COMUNI}
 
 Scrivi la PRIMA mail di Alessio Loi al titolare di un'azienda che non lo conosce. Scopo: una call di 20 minuti.
 Struttura, in poche righe (massimo 120 parole), dando del lei:
-1. Saluto con il nome di battesimo ("Buongiorno Mario,") e chi è Alessio in mezza riga (Karalisweb, Cagliari, lavora sui siti e la comunicazione delle aziende).
+1. Saluto con il nome di battesimo ("Buongiorno Mario,") e chi è Alessio in mezza riga: Alessio Loi di Karalisweb, a Cagliari; aiuta le aziende a farsi scegliere anche da chi non le conosce.
 2. Il problema notato sul suo sito, detto in modo concreto e rispettoso, con il dettaglio che lo dimostra.
-3. Il caso simile: con quale azienda e di che settore Karalisweb ha lavorato proprio su questo punto, e cosa è stato fatto. Non inventare risultati né numeri: se il risultato non c'è, di' cosa è stato fatto.
+3. Il caso simile: con quale azienda e di che settore Karalisweb ha lavorato proprio su questo punto, in una frase. Non inventare risultati né numeri, non raccontare i piani interni del cliente (date, documenti): basta dire che è lo stesso punto su cui ha lavorato con loro.
 4. Cosa vorrebbe dire per lui (la soluzione), in una frase.
 5. La proposta: parlarne 20 minuti, con il link al calendario scritto per intero.
 6. Firma: "Alessio Loi — Karalisweb".
-Vietato: offrire qualcosa di gratuito (analisi, consulenza, audit, regali), "senza impegno", toni da venditore, punti esclamativi, segnaposto tra parentesi.
+Forma: dai sempre del lei al titolare (mai "voi" e "lei" mischiati: per l'azienda "la sua azienda", "il suo sito"); paragrafi brevi separati da una riga vuota.
+Vietato: parole interne come "Documento Strategico", "Metodo", "piano", "brand check"; offrire qualcosa di gratuito (analisi, consulenza, audit, regali), "senza impegno", toni da venditore, punti esclamativi, segnaposto tra parentesi.
 L'oggetto è breve e concreto, con il nome dell'azienda, senza parole da pubblicità.`;
 const SCHEMA_MESSAGGIO: Schema = { type: "object", required: ["oggetto", "testo"], properties: { oggetto: { type: "string" }, testo: { type: "string" } } };
 
@@ -264,7 +272,7 @@ async function scriviMessaggio(d: {
     const ai = await chiediJSON<Bozza>({
       sistema: SISTEMA_MESSAGGIO,
       testo: [
-        `AZIENDA: ${d.azienda}`,
+        `AZIENDA: ${nomePulito(d.azienda)}`,
         `TITOLARE: ${d.titolare} (saluto: ${nomeDiBattesimo(d.titolare)})`,
         `PROBLEMA NOTATO SUL SUO SITO: ${d.difetto}`,
         d.soluzione ? `SOLUZIONE PER LUI: ${d.soluzione}` : null,

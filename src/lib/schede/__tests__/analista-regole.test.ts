@@ -34,7 +34,7 @@ const ad: DifettoDaControllare = { ...zeta, id: "d-ad", casoStudioId: "c-ad", vo
 const sì = (id: string, o: Partial<Controllo> = {}): Controllo => ({
   difettoRisoltoId: id,
   presente: "sì",
-  frase: "Il sito parla di «staff» senza mostrare nessuno",
+  frase: "La pagina Chi siamo parla solo dello «staff»",
   citazione: "Il nostro staff è a vostra disposizione",
   pagina: "https://esempio.it/chi-siamo/",
   mancanza: false,
@@ -66,6 +66,11 @@ describe("verificaControllo", () => {
     expect(verificaControllo(f("Dicono «il nostro staff è a vostra disposizione» e nessun nome"), pagine)).toEqual({ ok: true, pagina: "https://esempio.it/chi-siamo/" });
     expect(verificaControllo(f("Dicono «siamo i migliori in assoluto»"), pagine).ok).toBe(false);
     expect(verificaControllo(f("Nessun nome nel sito"), pagine).ok).toBe(false);
+  });
+  it("una frase che dice che qualcosa manca si controlla come una mancanza, anche con la citazione", () => {
+    const c = sì("d-zeta", { frase: "Non compare nessun nome, solo «partner ideale»", citazione: "Il nostro staff è a vostra disposizione" });
+    expect(verificaControllo(c, pagine).ok).toBe(false);
+    expect(verificaControllo({ ...c, frase: "Non compare nessun nome, solo «il nostro staff è a vostra disposizione»" }, pagine).ok).toBe(true);
   });
   it("non vale se la citazione non c'è nel sito", () => {
     expect(verificaControllo(sì("d-zeta", { citazione: "Siamo i migliori della Sardegna" }), pagine).ok).toBe(false);
