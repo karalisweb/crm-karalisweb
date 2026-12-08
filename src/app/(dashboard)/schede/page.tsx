@@ -105,13 +105,16 @@ function NuovaScheda({ casi, fatto, errore }: { casi: Caso[]; fatto: (id: string
 function DifettiDelCaso({ caso, salvato, errore }: { caso: Caso; salvato: () => void; errore: (e: Errore) => void }) {
   const vuoto = { voce: "sito_telefono", difetto: "", risultato: "", fonte: "" };
   const [f, setF] = useState(vuoto);
+  /** Il difetto che si sta correggendo (null = se ne aggiunge uno nuovo). */
+  const [inModifica, setInModifica] = useState<DifettoRisolto | null>(null);
   const [occupato, setOccupato] = useState(false);
-  const salva = async (extra: Record<string, unknown> = {}) => {
+  const salva = async () => {
     setOccupato(true);
-    const r = await chiama("/api/schede/difetti", "POST", { casoStudioId: caso.id, ...f, ...extra });
+    const r = await chiama("/api/schede/difetti", "POST", { casoStudioId: caso.id, ...f, ...(inModifica ? { id: inModifica.id, attivo: inModifica.attivo } : {}) });
     setOccupato(false);
     if (!r.ok) return errore(r.errore);
     setF(vuoto);
+    setInModifica(null);
     toast.success("Salvato");
     salvato();
   };
@@ -122,24 +125,32 @@ function DifettiDelCaso({ caso, salvato, errore }: { caso: Caso; salvato: () => 
   };
   return (
     <div className="space-y-2">
+      {caso.difettiRisolti.length > 0 && !caso.difettiRisolti.some((d) => d.attivo) && <p className="text-sm text-amber-600 dark:text-amber-400">Proposte da confermare: correggile e premi «Accendi». Spente, l&apos;Analista non le usa.</p>}
       {caso.difettiRisolti.length === 0 && <p className="text-sm text-amber-600 dark:text-amber-400">Nessun difetto risolto: con questo caso l&apos;Analista non può abbinare niente.</p>}
       {caso.difettiRisolti.map((d) => (
         <div key={d.id} className={`rounded-md border p-2 text-sm space-y-1 ${d.attivo ? "" : "opacity-50"}`}>
           <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">{NOMI_VOCE[d.voce as keyof typeof NOMI_VOCE] ?? d.voce}</Badge>{!d.attivo && <span className="text-xs">spento</span>}</div>
           <div className="break-words">{d.difetto}</div>
-          <div className="text-xs text-muted-foreground break-words">Risultato: {d.risultato}{d.fonte && <> · <a className="underline" href={d.fonte} target="_blank" rel="noreferrer">fonte</a></>}</div>
-          <Button size="sm" variant="ghost" onClick={() => disattiva(d)}>{d.attivo ? "Spegni" : "Riaccendi"}</Button>
+          <div className="text-xs text-muted-foreground break-words">Risultato: {d.risultato}</div>
+          {d.fonte && <div className="text-xs text-muted-foreground break-words">Fonte: {/^https?:\/\//i.test(d.fonte) ? <a className="underline" href={d.fonte} target="_blank" rel="noreferrer">{d.fonte}</a> : d.fonte}</div>}
+          <div className="flex flex-wrap gap-1">
+            <Button size="sm" variant="ghost" onClick={() => { setInModifica(d); setF({ voce: d.voce, difetto: d.difetto, risultato: d.risultato, fonte: d.fonte ?? "" }); }}>Correggi</Button>
+            <Button size="sm" variant="ghost" onClick={() => disattiva(d)}>{d.attivo ? "Spegni" : "Accendi"}</Button>
+          </div>
         </div>
       ))}
       <div className="rounded-md border border-dashed p-2 space-y-2">
-        <div className="text-xs text-muted-foreground">Aggiungi un difetto che questo caso ha risolto</div>
+        <div className="text-xs text-muted-foreground">{inModifica ? "Correggi il difetto (resta acceso o spento com'era)" : "Aggiungi un difetto che questo caso ha risolto"}</div>
         <select className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={f.voce} onChange={(e) => setF({ ...f, voce: e.target.value })}>
           {VOCI.map((v) => <option key={v} value={v}>{NOMI_VOCE[v]}</option>)}
         </select>
         <Textarea rows={2} placeholder="Il difetto, specifico (es. «da telefono il numero non si clicca»)" value={f.difetto} onChange={(e) => setF({ ...f, difetto: e.target.value })} />
         <Textarea rows={2} placeholder="Il risultato documentato, con il numero (es. «da 2 a 9 preventivi al mese in 3 mesi»)" value={f.risultato} onChange={(e) => setF({ ...f, risultato: e.target.value })} />
         <Input placeholder="Dove è documentato (link, facoltativo)" value={f.fonte} onChange={(e) => setF({ ...f, fonte: e.target.value })} />
-        <Button size="sm" onClick={() => salva()} disabled={occupato || !f.difetto.trim() || !f.risultato.trim()}>Salva</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => salva()} disabled={occupato || !f.difetto.trim() || !f.risultato.trim()}>{inModifica ? "Salva la correzione" : "Salva"}</Button>
+          {inModifica && <Button size="sm" variant="ghost" onClick={() => { setInModifica(null); setF(vuoto); }}>Annulla</Button>}
+        </div>
       </div>
     </div>
   );

@@ -5,6 +5,9 @@
 > regola degli stati con test, 8 strumenti nel connettore, pagine `/schede` e `/schede/[id]`. Criterio provato sulla copia
 > locale: una scheda creata a mano attraversa tutti gli stati, scarti e chiusure restano col motivo.
 > **Prossimo: Fase 2 (Analista)**, che parte quando i 4 casi studio hanno i difetti risolti con il risultato.
+> **2026-12-08, difetti dai PDF:** 3 proposte salvate spente (Tecno Signal, IEM, AD Solution, voce "Cosa vendono e a
+> chi"). Nessun PDF ha un numero misurato dopo il lavoro. 3 casi su 4 hanno risolto "prove non visibili" (opere,
+> cantieri, testimonianze), che nella lista di controllo della specifica non c'è: da decidere se aggiungere la voce.
 
 **Obiettivo:** trovare aziende simili ai casi studio, vedere un difetto che Karalisweb ha già risolto per un cliente,
 trovare il titolare, scaldarlo sui social e preparare il primo messaggio. Alessio approva, clicca e manda: **15 minuti al giorno**.

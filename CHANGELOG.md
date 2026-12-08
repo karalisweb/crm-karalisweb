@@ -14,6 +14,21 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.143.1] - 2026-12-08
+
+### Added
+- **Difetti risolti: tasto «Correggi».** Il testo di un difetto risolto si corregge dalla pagina Schede azienda; resta
+  acceso o spento com'era.
+
+### Fixed
+- La fonte di un difetto risolto che non è un link (es. "PDF caso studio") si mostra come testo, non come link rotto.
+
+### Operativo
+- **Proposte dai PDF dei casi studio**, salvate in produzione **spente** (l'Analista non le usa finché Alessio non le
+  accende): Tecno Signal, IEM Piscine, AD Solution, tutte sulla voce "Cosa vendono e a chi". Nessun PDF riporta un
+  numero misurato dopo il lavoro: i risultati dicono cosa è stato deciso o fatto. Liliana Mitroi non ha una proposta:
+  il suo difetto (poche prove: 2 testimonianze, nessun caso) non corrisponde a nessuna voce della lista di controllo.
+
 ## [3.143.0] - 2026-12-08
 
 ### Added
