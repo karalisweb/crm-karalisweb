@@ -14,6 +14,12 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.145.2] - 2026-12-08
+
+### Fixed
+- Analista: un sito bucato (pagine di casinò) non si giudica più. Prima abbinava un problema ai testi del casinò; ora
+  la scheda resta «Trovata» con l'avviso, e la guarda Alessio.
+
 ## [3.145.1] - 2026-12-08
 
 ### Fixed

@@ -184,7 +184,10 @@ export async function analizzaSito(az: AziendaDaAnalizzare, difetti: DifettoDaCo
   const controlli: Controllo[] = ai.dati.controlli
     .filter((c) => difetti.some((d) => d.id === c.difetto_id))
     .map((c) => ({ difettoRisoltoId: c.difetto_id, presente: c.presente, frase: c.frase ?? "", soluzione: c.soluzione ?? "", citazione: c.citazione ?? "", pagina: c.pagina ?? "", mancanza: !!c.mancanza }));
-  return { pagine, difetti, controlli, compromesso: sitoCompromesso(pagine), abbinamento: scegliAbbinamento(controlli, difetti, pagine, { categoria: az.category, nome: az.name }), costCents: ai.costCents };
+  // Un sito bucato non si giudica: i testi non sono dell'azienda. Si segnala e lo guarda Alessio.
+  const compromesso = sitoCompromesso(pagine);
+  const abbinamento = compromesso ? null : scegliAbbinamento(controlli, difetti, pagine, { categoria: az.category, nome: az.name });
+  return { pagine, difetti, controlli, compromesso, abbinamento, costCents: ai.costCents };
 }
 
 /** I controlli come si leggono: per ogni difetto, cosa ha detto l'AI e se la prova regge. */
@@ -236,6 +239,9 @@ export async function analizzaScheda(schedaId: string, chi = "analista"): Promis
     }
 
     const ab = a.abbinamento;
+    if (a.compromesso) {
+      throw new ErroreSchede(409, `Il sito è stato bucato: pubblica pagine che non sono dell'azienda (es. ${a.compromesso}). Non si giudica: la scheda resta «Trovata», guardala tu.`);
+    }
     if (ab) {
       await aggiornaScheda(schedaId, "analisi", { difetto: ab.controllo.frase.trim(), soluzione: soluzioneDi(ab), difetto_risolto_id: ab.difetto.id }, chi);
       await aggiornaScheda(schedaId, "azienda", { caso_studio_id: ab.difetto.casoStudioId }, chi);
