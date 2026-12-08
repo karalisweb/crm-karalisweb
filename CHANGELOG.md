@@ -14,6 +14,17 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.144.0] - 2026-12-08
+
+### Added
+- **Nuova voce nella lista di controllo: «Prove visibili»** (opere, cantieri, casi raccontati, testimonianze). Decisa da
+  Alessio: è il difetto che 3 casi studio su 4 hanno risolto, e la specifica non lo aveva.
+
+### Operativo
+- Proposta per **Liliana Mitroi** sulla voce nuova (poche prove: 2 testimonianze, nessun caso), e **AD Solution**
+  spostata dalla voce "Cosa vendono e a chi" a "Prove visibili". Tutte e 4 le proposte restano spente finché Alessio
+  non le accende.
+
 ## [3.143.1] - 2026-12-08
 
 ### Added

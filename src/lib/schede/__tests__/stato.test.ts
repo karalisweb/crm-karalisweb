@@ -119,3 +119,14 @@ describe("Utilità", () => {
     expect(normalizzaPartitaIva("123")).toBeNull();
   });
 });
+
+describe("Voce «prove visibili» (aggiunta l'8/12)", () => {
+  it("un difetto sulle prove si abbina come le altre voci", () => {
+    const s: SchedaPerRegole = {
+      ...BASE,
+      difettoRisolto: { voce: "prove_visibili", risultato: "Sito con le opere online" },
+      osservazioni: [{ voce: "prove_visibili", esito: "difetto", fonteUrl: "https://esempio.it", lettoIl: OGGI }],
+    };
+    expect(passoAmmesso("ANALIZZATA", "TROVATA", s)).toBeNull();
+  });
+});

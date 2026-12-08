@@ -2301,6 +2301,8 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - **Separazione delle tattiche**: le persone `fonte = "scheda"` sono fuori da `WHERE_FLUSSO` (Passi di oggi, contatore);
   i lead `source = "scheda"` sono fuori da `batch-gemini-analysis`; senza `ritrovamenti` non entrano nel giro veloce.
 - **Interazioni**: due tipi nuovi in `TIPI` (`MI_PIACE`, `MI_PIACE_RICEVUTO`); non cambiano `statoPersona`.
+- **Lista di controllo** (`VOCI` in `stato.ts`): le 7 voci della specifica più `prove_visibili` (v3.144.0, decisione di
+  Alessio). La voce è testo: aggiungerne una non richiede migrazioni.
 - **API** (sessione): `GET|POST /api/schede`, `GET|PUT /api/schede/[id]`, `POST /api/schede/[id]/passo`
   (`{decisione: si|no|conferma_titolare}` o `{tipo, motivo, nota}`), `POST /api/schede/difetti`. Le interazioni del
   titolare passano da `POST /api/acquisizione/fatto`. Errori `{passo, error, dettaglio?, ora}`.

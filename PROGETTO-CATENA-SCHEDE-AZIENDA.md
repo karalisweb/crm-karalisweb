@@ -7,7 +7,9 @@
 > **Prossimo: Fase 2 (Analista)**, che parte quando i 4 casi studio hanno i difetti risolti con il risultato.
 > **2026-12-08, difetti dai PDF:** 3 proposte salvate spente (Tecno Signal, IEM, AD Solution, voce "Cosa vendono e a
 > chi"). Nessun PDF ha un numero misurato dopo il lavoro. 3 casi su 4 hanno risolto "prove non visibili" (opere,
-> cantieri, testimonianze), che nella lista di controllo della specifica non c'è: da decidere se aggiungere la voce.
+> cantieri, testimonianze), che nella lista di controllo della specifica non c'era: **aggiunta da Alessio (v3.144.0)**
+> come voce `prove_visibili`. Ora 4 proposte spente: IEM e Tecno Signal su "Cosa vendono e a chi", AD Solution e
+> Liliana Mitroi su "Prove visibili".
 
 **Obiettivo:** trovare aziende simili ai casi studio, vedere un difetto che Karalisweb ha già risolto per un cliente,
 trovare il titolare, scaldarlo sui social e preparare il primo messaggio. Alessio approva, clicca e manda: **15 minuti al giorno**.
@@ -94,7 +96,8 @@ la scheda punta al lead.
 Lo **stato non è una colonna**: si calcola (cap. 4).
 
 **`scheda_osservazioni`** — una riga per voce controllata.
-voce (`sito_telefono`, `chiarezza_offerta`, `modo_contatto`, `ultimo_aggiornamento`, `recensioni`, `social`, `pubblicita`),
+voce (`sito_telefono`, `chiarezza_offerta`, `modo_contatto`, `ultimo_aggiornamento`, `recensioni`, `social`, `pubblicita`,
+`prove_visibili` aggiunta da Alessio l'8/12),
 esito (`ok` | `difetto` | `mancante`), dettaglio, **fonte_url NOT NULL**, **letto_il NOT NULL**, agente.
 Il vincolo 3 ("un dato senza fonte non entra") lo fa rispettare il database, non la buona volontà dell'agente.
 

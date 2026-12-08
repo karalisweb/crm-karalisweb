@@ -16,6 +16,8 @@ export const VOCI = [
   "recensioni", // numero, voto, risposte del titolare, confronto col concorrente
   "social", // ultimo post per profilo aziendale
   "pubblicita", // annunci attivi (Libreria inserzioni Meta, Centro trasparenza Google)
+  // Aggiunta da Alessio il 2026-12-08 (non è nella specifica): è il difetto che 3 casi studio su 4 hanno risolto.
+  "prove_visibili", // opere, cantieri, casi raccontati, testimonianze: chi non li conosce li trova?
 ] as const;
 export type Voce = (typeof VOCI)[number];
 
@@ -27,6 +29,7 @@ export const NOMI_VOCE: Record<Voce, string> = {
   recensioni: "Recensioni Google",
   social: "Social aziendali",
   pubblicita: "Pubblicità",
+  prove_visibili: "Prove visibili (opere, casi, testimonianze)",
 };
 
 export const ESITI = ["ok", "difetto", "mancante"] as const;
