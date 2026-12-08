@@ -28,6 +28,11 @@ describe("Stato della scheda — prima dell'approvazione", () => {
     expect(statoScheda([p("TROVATA"), p("ANALIZZATA"), p("TITOLARE_DUE_FONTI")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO"));
   it("da verificare e confermato da Alessio: titolare trovato", () =>
     expect(statoScheda([p("TROVATA"), p("ANALIZZATA"), p("TITOLARE_UNA_FONTE"), p("TITOLARE_CONFERMATO")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO"));
+  it("chi decide non si trova ma c'è l'email dell'azienda: si può approvare", () => {
+    expect(statoScheda([p("TROVATA"), p("ANALIZZATA"), p("SENZA_TITOLARE")], [], [], OGGI).codice).toBe("TITOLARE_TROVATO");
+    expect(passoAmmesso("SENZA_TITOLARE", "TROVATA", {} as SchedaPerRegole)).toMatch(/si fa da/);
+    expect(passoAmmesso("SENZA_TITOLARE", "ANALIZZATA", {} as SchedaPerRegole)).toBeNull();
+  });
   it("lo scarto vince e tiene il motivo", () => {
     const s = statoScheda([p("TROVATA"), p("SCARTATA", 1, "NESSUN_DIFETTO")], [], [], OGGI);
     expect(s.codice).toBe("SCARTATA");

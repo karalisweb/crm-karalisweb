@@ -154,6 +154,7 @@ Sei l'Analista. Ricevi i testi del sito di un'azienda e un elenco di difetti che
 - Le parole del sito che usi nella frase mettile sempre tra «», copiate alla lettera; e copia la frase intera da cui vengono nel campo citazione (vuoto solo per una mancanza).
 - Una pagina marcata [TAGLIATA] l'hai letta solo in parte: lì non puoi dire che una cosa manca.
 La frase va detta al titolare, concreta e verificabile ("Nella pagina Chi siamo c'è scritto solo «il nostro staff», senza un nome"), mai un giudizio generico ("comunicazione poco efficace", "linguaggio poco chiaro"). Non promettere niente e non citare il caso studio nella frase.
+- Deve essere LO STESSO problema, non uno che gli assomiglia. Esempi di "no": un elenco di servizi non è "più definizioni di sé" (servono due categorie diverse con cui l'azienda si definisce, es. «software house» e «web agency»); la ragione sociale accanto al marchio o una categoria merceologica non sono "nomi diversi" (servono due nomi diversi dell'azienda, es. «Tecno Signal» e «Tecnosin»); una negazione («non siamo un'agenzia») non è una definizione.
 Sii severo: un difetto falso fa perdere la faccia ad Alessio con il titolare. Nel dubbio, "non si può dire".`;
 
 export interface EsitoAnalista {

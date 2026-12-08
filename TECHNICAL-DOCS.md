@@ -2340,7 +2340,8 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - **Analista**: `analizzaScheda` sulle TROVATA (6 a giro; sito fatto col JavaScript → browser del server; sito morto o illeggibile → SCARTATA FUORI_PROFILO con la nota). **Investigatore**: home + 4 pagine (chi siamo, contatti…, con i
   mailto) + 2 ricerche Google DataForSEO (`cercaSuGoogle`) → AI elenca i candidati → `titolareDaFonti`: due URL distinti
   → TITOLARE_DUE_FONTI; una sola dal sito con il ruolo (o nome nel nome dell'azienda) → TITOLARE_UNA_FONTE +
-  TITOLARE_CONFERMATO (chi = regola); una sola altrove → resta DA_VERIFICARE. Salva `leads.email` (`sceltaEmail`: titolare
+  TITOLARE_CONFERMATO (chi = regola); una sola altrove → resta DA_VERIFICARE; nessun titolare ma un'email sul sito → `SENZA_TITOLARE` (v3.147, vale come
+  TITOLARE_TROVATO; la persona si chiama «Titolare di …» e la mail saluta con "Buongiorno,"). Salva `leads.email` (`sceltaEmail`: titolare
   sul dominio → info@/commerciale@ → altro del dominio → webmail; mai un altro dominio aziendale).
 - **Approvazione**: `decidiScheda(si, chi: "regola")` su TITOLARE_TROVATO.
 - **Primo contatto**: AI scrive oggetto e testo (`SISTEMA_MESSAGGIO`), `messaggioValido` (niente gratuito, link al

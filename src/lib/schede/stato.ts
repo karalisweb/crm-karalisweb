@@ -42,7 +42,9 @@ export const PASSI = [
   "TITOLARE_UNA_FONTE", // un nome, una fonte sola → da verificare
   "TITOLARE_DUE_FONTI", // due fonti concordi
   "TITOLARE_CONFERMATO", // Alessio l'ha verificato sul profilo
-  "APPROVATA", // Alessio dice sì
+  // v3.147: chi decide non si trova da nessuna parte, ma il sito ha un indirizzo email: si scrive all'azienda.
+  "SENZA_TITOLARE",
+  "APPROVATA", // Alessio dice sì (dal v3.146 anche la regola)
   "SCARTATA", // con motivo, da chiunque prima dell'approvazione
 ] as const;
 export type Passo = (typeof PASSI)[number];
@@ -147,7 +149,7 @@ export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], inte
 
   // 2. Prima dell'approvazione: il passo più avanti fatto.
   if (!ha("APPROVATA")) {
-    if (ha("TITOLARE_DUE_FONTI") || ha("TITOLARE_CONFERMATO")) return fai("TITOLARE_TROVATO", { titolareAttivo: attivo });
+    if (ha("TITOLARE_DUE_FONTI") || ha("TITOLARE_CONFERMATO") || ha("SENZA_TITOLARE")) return fai("TITOLARE_TROVATO", { titolareAttivo: attivo });
     if (ha("TITOLARE_UNA_FONTE")) return fai("DA_VERIFICARE", { titolareAttivo: attivo });
     if (ha("ANALIZZATA")) return fai("ANALIZZATA", { titolareAttivo: attivo });
     return fai("TROVATA", { titolareAttivo: attivo });
@@ -192,6 +194,7 @@ const DA: Record<Exclude<Passo, "SCARTATA">, CodiceScheda[]> = {
   TITOLARE_UNA_FONTE: ["ANALIZZATA"],
   TITOLARE_DUE_FONTI: ["ANALIZZATA", "DA_VERIFICARE"],
   TITOLARE_CONFERMATO: ["DA_VERIFICARE"],
+  SENZA_TITOLARE: ["ANALIZZATA", "DA_VERIFICARE"],
   APPROVATA: ["TITOLARE_TROVATO"],
 };
 const PRIMA_DELL_APPROVAZIONE: CodiceScheda[] = ["TROVATA", "ANALIZZATA", "DA_VERIFICARE", "TITOLARE_TROVATO"];

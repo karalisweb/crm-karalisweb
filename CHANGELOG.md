@@ -14,6 +14,21 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.147.0] - 2026-12-08
+
+### Added
+- **Si scrive anche quando il titolare non si trova.** Nel primo giro vero 3 aziende su 5 con un problema valido si
+  fermavano perché chi decide non compare né sul sito né su Google. Se il sito ha un indirizzo email, ora la scheda
+  passa (passo nuovo `SENZA_TITOLARE`) e la mail va all'azienda con "Buongiorno," e la richiesta di girarla al titolare.
+
+### Changed
+- Analista più severo sui problemi "più definizioni di sé" e "nomi diversi": un elenco di servizi, la ragione sociale
+  accanto al marchio o una negazione non contano. La mail riscrive in "lei" i testi che danno del "voi".
+
+### Operativo
+- Primo giro vero (8/12, 16:40): **prima mail mandata a Imedia s.r.l.** (Giulio Lai), problema delle definizioni
+  diverse, caso Epsilon Software. Crontab VPS `20 8-18 * * 1-5` acceso.
+
 ## [3.146.2] - 2026-12-08
 
 ### Fixed

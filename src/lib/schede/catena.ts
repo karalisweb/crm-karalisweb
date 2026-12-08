@@ -203,7 +203,11 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
     }
 
     let esito: string;
-    if (!t) {
+    if (!t && email) {
+      // v3.147: chi decide non si trova, ma l'azienda ha un indirizzo: si scrive all'azienda, senza nome.
+      await aggiungiPasso(schedaId, "SENZA_TITOLARE", { chi: "investigatore", nota: `Chi decide non si trova (sito e Google): si scrive a ${email}.` });
+      esito = "titolare non trovato: si scrive all'azienda";
+    } else if (!t) {
       esito = "titolare non trovato";
     } else {
       const letto = oggi.toISOString();
@@ -253,14 +257,14 @@ Struttura, in poche righe (massimo 120 parole), dando del lei:
 4. Cosa vorrebbe dire per lui (la soluzione), in una frase.
 5. La proposta: parlarne 20 minuti, con il link al calendario scritto per intero.
 6. Firma: "Alessio Loi — Karalisweb".
-Forma: dai sempre del lei al titolare (mai "voi" e "lei" mischiati: per l'azienda "la sua azienda", "il suo sito"); paragrafi brevi separati da una riga vuota.
+Forma: i testi del problema e della soluzione che ricevi possono dare del "voi": riscrivili dando del lei. Dai sempre del lei al titolare (mai "voi" e "lei" mischiati: per l'azienda "la sua azienda", "il suo sito"); paragrafi brevi separati da una riga vuota.
 Vietato: parole interne come "Documento Strategico", "Metodo", "piano", "brand check"; offrire qualcosa di gratuito (analisi, consulenza, audit, regali), "senza impegno", toni da venditore, punti esclamativi, segnaposto tra parentesi.
 L'oggetto è breve e concreto, con il nome dell'azienda, senza parole da pubblicità.`;
 const SCHEMA_MESSAGGIO: Schema = { type: "object", required: ["oggetto", "testo"], properties: { oggetto: { type: "string" }, testo: { type: "string" } } };
 
 async function scriviMessaggio(d: {
   azienda: string;
-  titolare: string;
+  titolare: string | null;
   difetto: string;
   soluzione: string | null;
   caso: { azienda: string | null; settore: string | null; difetto: string; risultato: string } | null;
@@ -273,7 +277,7 @@ async function scriviMessaggio(d: {
       sistema: SISTEMA_MESSAGGIO,
       testo: [
         `AZIENDA: ${nomePulito(d.azienda)}`,
-        `TITOLARE: ${d.titolare} (saluto: ${nomeDiBattesimo(d.titolare)})`,
+        d.titolare ? `TITOLARE: ${d.titolare} (saluto: ${nomeDiBattesimo(d.titolare)})` : `TITOLARE: non si sa chi è. La mail va all'indirizzo dell'azienda: saluto "Buongiorno," e una riga che chiede di girarla al titolare.`,
         `PROBLEMA NOTATO SUL SUO SITO: ${d.difetto}`,
         d.soluzione ? `SOLUZIONE PER LUI: ${d.soluzione}` : null,
         d.caso ? `CASO SIMILE: ${d.caso.azienda ?? "un cliente"} (${d.caso.settore ?? "settore simile"}). Il problema che aveva: ${d.caso.difetto} Cosa è stato fatto: ${d.caso.risultato}` : null,
@@ -307,7 +311,7 @@ async function mandatiOggi(oggi: Date): Promise<number> {
 export async function primoContatto(schedaId: string, oggi = new Date(), opz: { prova?: boolean } = {}): Promise<EsitoGiro["contattate"][number]> {
   const s = await leggiScheda(schedaId, oggi);
   if (!["IN_RISCALDAMENTO", "VIA_BNI", "PRONTA_CONTATTO"].includes(s.stato.codice)) throw new ErroreSchede(409, `La scheda è «${s.stato.nome}».`);
-  if (!s.personaId || !s.titolareNome) throw new ErroreSchede(409, "Manca il titolare.");
+  if (!s.personaId) throw new ErroreSchede(409, "Manca la persona a cui scrivere.");
   if (!s.difetto) throw new ErroreSchede(409, "Manca il problema.");
   const lead = await db.lead.findUnique({ where: { id: s.leadId }, select: { email: true, unsubscribed: true, name: true } });
   if (lead?.unsubscribed) throw new ErroreSchede(403, "Si è disiscritto: non si scrive.");
@@ -332,7 +336,7 @@ export async function primoContatto(schedaId: string, oggi = new Date(), opz: { 
       link,
     });
     await aggiornaScheda(schedaId, "contatto", { bozza_messaggio: `Oggetto: ${bozza.oggetto}\n\n${bozza.testo}` }, AGENTE_CONTATTO);
-    const esito = { scheda: schedaId, azienda: s.lead.name, titolare: s.titolareNome, email: lead.email, perche: s.difetto, caso: caso?.casoStudio.aziendaNome ?? null, soluzione };
+    const esito = { scheda: schedaId, azienda: s.lead.name, titolare: s.titolareNome ?? null, email: lead.email, perche: s.difetto, caso: caso?.casoStudio.aziendaNome ?? null, soluzione };
     if (opz.prova) {
       await db.agentRun.update({ where: { id: run.id }, data: { status: "FALLITO", finishedAt: new Date(), costCents: costo, error: "prova: bozza scritta, non mandata" } });
       return esito;

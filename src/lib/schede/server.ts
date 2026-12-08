@@ -379,10 +379,11 @@ async function personaDelTitolare(s: SchedaCaricata): Promise<string> {
     }
   }
   const principale = [...social].sort((a, b) => (b.ultimoPost?.getTime() ?? 0) - (a.ultimoPost?.getTime() ?? 0))[0]?.social ?? null;
+  // v3.147: senza titolare (passo SENZA_TITOLARE) la persona è "chi legge la mail dell'azienda".
   const p = await db.persona.create({
     data: {
-      nome: s.titolareNome!,
-      ruolo: s.titolareRuolo,
+      nome: s.titolareNome ?? `Titolare di ${s.lead.name}`.slice(0, 200),
+      ruolo: s.titolareNome ? s.titolareRuolo : "nome non trovato: si scrive all'indirizzo dell'azienda",
       aziendaNome: s.lead.name,
       leadId: s.leadId,
       linkedinUrl,
