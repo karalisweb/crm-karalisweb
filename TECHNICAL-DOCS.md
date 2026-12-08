@@ -2330,3 +2330,26 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   `analista_scheda` per il costo (~0,3 centesimi a sito con Gemini). Non è ancora in nessun cron né strumento del connettore.
 - Limite noto: il difetto «testi del produttore copiati» (IEM) non si vede leggendo un sito solo.
 
+
+### La catena automatica (v3.146.0)
+
+- `src/lib/schede/catena.ts` (DB, rete, posta) + `catena-regole.ts` (pure, testate). Cron: `POST /api/cron/schede`
+  (CRON_SECRET; `?prova=1` = tutto tranne l'invio), crontab VPS `20 8-18 * * 1-5`.
+- **Ricercatore**: `ritrovamenti` delle chiavi dei casi studio ATTIVI → lead con sito, non `NON_TARGET/CLIENTE/PERSO/ARCHIVIATO`,
+  non disiscritti, senza scheda, senza persone e senza lavorazione (= non già in un'altra tattica). 20 schede a settimana.
+- **Analista**: `analizzaScheda` sulle TROVATA (4 a giro). **Investigatore**: home + 4 pagine (chi siamo, contatti…, con i
+  mailto) + 2 ricerche Google DataForSEO (`cercaSuGoogle`) → AI elenca i candidati → `titolareDaFonti`: due URL distinti
+  → TITOLARE_DUE_FONTI; una sola dal sito con il ruolo (o nome nel nome dell'azienda) → TITOLARE_UNA_FONTE +
+  TITOLARE_CONFERMATO (chi = regola); una sola altrove → resta DA_VERIFICARE. Salva `leads.email` (`sceltaEmail`: titolare
+  sul dominio → info@/commerciale@ → altro del dominio → webmail; mai un altro dominio aziendale).
+- **Approvazione**: `decidiScheda(si, chi: "regola")` su TITOLARE_TROVATO.
+- **Primo contatto**: AI scrive oggetto e testo (`SISTEMA_MESSAGGIO`), `messaggioValido` (niente gratuito, link al
+  calendario da `acquisizione_config.testi.linkCalendario`, niente segnaposto), 2 tentativi; `mandaOutreach` (footer GDPR,
+  List-Unsubscribe, copia in Posta inviata); interazione `RICHIESTA_CALL` (piattaforma email, registrata da crm) → stato
+  CONTATTATA; attività EMAIL_OUTREACH. Limiti: feriali 9-18 Roma, 5 al giorno (`agent_runs` `primo_contatto_scheda` FATTO).
+  Interruttore d'emergenza: `SCHEDE_CONTATTO_SPENTO=1` nel `.env`.
+- **Risposte**: IMAP INBOX in sola lettura, mittente = `leads.email` dopo l'invio → interazione `RISPOSTA_MAIL` + attività
+  + `sendInternalEmail` ad Alessio.
+- Un tentativo fallito (sito illeggibile o bucato, titolare non trovato, email mancante) non si rifà per 30 giorni.
+- Ogni giro lascia un `agent_runs` `giro_schede`; se ha scritto a qualcuno manda ad Alessio il riepilogo con i motivi.
+

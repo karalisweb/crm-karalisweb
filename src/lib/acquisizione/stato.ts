@@ -30,6 +30,8 @@ export const TIPI = [
   // v3.143, schede azienda: il riscaldamento dei titolari usa anche il "mi piace" (non cambia statoPersona).
   "MI_PIACE", // Alessio ha messo "mi piace" a un suo post
   "MI_PIACE_RICEVUTO", // il titolare ha messo "mi piace" a un post o commento di Alessio (lo segna Alessio)
+  // v3.146, schede azienda: il titolare ha risposto alla mail del primo contatto (la legge il CRM nella posta).
+  "RISPOSTA_MAIL",
 ] as const;
 export type Tipo = (typeof TIPI)[number];
 

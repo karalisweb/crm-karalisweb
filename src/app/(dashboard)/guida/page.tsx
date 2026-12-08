@@ -115,6 +115,7 @@ export default function GuidaPage() {
           <Step n={2}><strong>Trovata → Analizzata</strong>: osservazioni con la pagina da cui vengono e la data, il difetto in una frase, abbinato a un difetto risolto, e la soluzione su misura per il suo sito. Nessun difetto valido: si scarta con il motivo. L&apos;Analista (in prova) legge il sito e propone tutto questo con la frase copiata dal sito.</Step>
           <Step n={3}><strong>Il titolare</strong>: nome e fonti. Due pagine diverse che dicono lo stesso nome → trovato; una sola → «da verificare», guardi tu il profilo e confermi.</Step>
           <Step n={4}><strong>Sì o no</strong>: con il sì il titolare entra nel CRM. Se pubblica da qualche parte si scalda (mi piace, commenti come domande), se no va «via BNI». Al primo suo segno: il messaggio con il difetto, il caso simile e il link al calendario. Niente offerte gratuite.</Step>
+          <Tip>Dal 8 dicembre la catena gira da sola: ogni ora nei feriali il CRM prende le aziende simili ai casi studio, trova il problema, il titolare e gli scrive una mail (massimo 5 al giorno, dalle 9 alle 18). Tu ricevi l&apos;elenco con il motivo di ogni contatto e una mail quando qualcuno risponde. In ogni scheda, in alto, «Perché contattarla».</Tip>
           <Tip>Le schede scartate non si cancellano: restano con il motivo, così non tornano e i motivi si contano.</Tip>
         </Section>
 

@@ -14,6 +14,24 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.146.0] - 2026-12-08
+
+### Added
+- **La catena delle schede gira da sola** (Alessio: "non coinvolgermi nelle decisioni, devi contattarla in autonomia").
+  Ogni ora nei feriali, dalle 8 alle 18, il CRM:
+  1. prende le aziende che la ricerca quotidiana ha trovato con le chiavi dei casi studio (con sito, non clienti, non
+     scartate, non già seguite da un'altra tattica), fino a 20 schede nuove a settimana;
+  2. legge il sito e trova un problema già risolto da un caso studio, con la soluzione su misura;
+  3. trova il titolare: due pagine diverse che lo nominano, o il sito dell'azienda che lo dice con il ruolo;
+  4. approva la scheda da solo (il titolare diventa una persona del CRM, fuori da Passi di oggi);
+  5. manda la prima mail al titolare, all'indirizzo trovato sul sito: il problema, il caso simile, la soluzione, il
+     link al calendario. Feriali 9-18, al massimo 5 al giorno, mai a chi si è disiscritto; la copia va in Posta inviata;
+  6. legge le risposte: le segna sulla scheda e manda una mail ad Alessio.
+  A ogni giro in cui scrive a qualcuno, Alessio riceve l'elenco con il motivo di ogni contatto.
+- Nella scheda di ogni azienda, in alto: **«Perché contattarla»** (problema, caso simile, soluzione, a chi, la mail
+  mandata e le risposte).
+- Interazione nuova `RISPOSTA_MAIL` (il titolare ha risposto alla mail).
+
 ## [3.145.2] - 2026-12-08
 
 ### Fixed

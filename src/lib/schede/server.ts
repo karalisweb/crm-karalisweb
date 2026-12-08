@@ -80,7 +80,7 @@ const SELEZIONE = {
   messaggioSocial: true,
   createdAt: true,
   updatedAt: true,
-  lead: { select: { id: true, name: true, website: true, address: true, category: true, phone: true, googleMapsUrl: true, googleRating: true, googleReviewsCount: true, placeId: true } },
+  lead: { select: { id: true, name: true, website: true, email: true, address: true, category: true, phone: true, googleMapsUrl: true, googleRating: true, googleReviewsCount: true, placeId: true } },
   casoStudio: { select: { id: true, titolo: true, settore: true } },
   difettoRisolto: { select: { id: true, voce: true, difetto: true, risultato: true, soluzione: true, fonte: true, casoStudio: { select: { titolo: true } } } },
   persona: {

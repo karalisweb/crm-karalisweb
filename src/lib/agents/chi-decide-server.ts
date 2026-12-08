@@ -28,6 +28,9 @@ async function cerca(keyword: string): Promise<{ fonti: Fonte[]; costo: number }
   return { fonti, costo: costCents };
 }
 
+/** La stessa ricerca Google (DataForSEO) per la catena delle schede (v3.146). */
+export const cercaSuGoogle = cerca;
+
 const testoDi = (html: string) => {
   const $ = cheerio.load(html);
   $("script,style,noscript,svg").remove();

@@ -41,7 +41,7 @@ interface Scheda {
   bozzaMessaggio: string | null;
   messaggioSocial: string | null;
   createdAt: string;
-  lead: { name: string; website: string | null; address: string | null; category: string | null; phone: string | null; googleMapsUrl: string | null; googleRating: number | null; googleReviewsCount: number | null };
+  lead: { name: string; website: string | null; email: string | null; address: string | null; category: string | null; phone: string | null; googleMapsUrl: string | null; googleRating: number | null; googleReviewsCount: number | null };
   casoStudio: { id: string; titolo: string } | null;
   difettoRisolto: { id: string; voce: string; difetto: string; risultato: string; soluzione: string | null; casoStudio: { titolo: string } } | null;
   persona: { id: string; nome: string; interazioni: { tipo: string; quando: string; esito: string | null; postUrl: string | null; testo: string | null; registrataDa: string }[] } | null;
@@ -55,6 +55,33 @@ const PRIMA = ["TROVATA", "ANALIZZATA", "DA_VERIFICARE", "TITOLARE_TROVATO"];
 const DOPO = ["IN_RISCALDAMENTO", "VIA_BNI", "PRONTA_CONTATTO", "CONTATTATA", "CALL_FISSATA"];
 const nomeMotivo = (m: string | null) => (m ? NOMI_MOTIVO_SCHEDA[m as keyof typeof NOMI_MOTIVO_SCHEDA] ?? m : "");
 const nomeVoce = (v: string) => NOMI_VOCE[v as keyof typeof NOMI_VOCE] ?? v;
+
+/** Il motivo per cui il CRM contatta (o ha contattato) quest'azienda, e cosa le ha scritto. */
+function PercheContattarla({ s }: { s: Scheda }) {
+  const mandata = s.persona?.interazioni.filter((i) => i.tipo === "RICHIESTA_CALL").at(-1) ?? null;
+  const risposte = s.persona?.interazioni.filter((i) => i.tipo === "RISPOSTA_MAIL") ?? [];
+  const soluzione = s.soluzione ?? s.difettoRisolto?.soluzione ?? null;
+  return (
+    <Card className="border-emerald-500/40">
+      <CardContent className="p-3 space-y-2 text-sm">
+        <div className="font-medium">Perché contattarla</div>
+        <div className="break-words"><span className="text-muted-foreground">Il problema: </span>{s.difetto}</div>
+        {s.difettoRisolto && <div className="break-words"><span className="text-muted-foreground">Già risolto per: </span>{s.difettoRisolto.casoStudio.titolo}</div>}
+        {soluzione && <div className="break-words"><span className="text-muted-foreground">Cosa le proponi: </span>{soluzione}</div>}
+        {s.titolareNome && <div className="break-words"><span className="text-muted-foreground">A chi: </span>{s.titolareNome}{s.titolareRuolo ? ` (${s.titolareRuolo})` : ""}{s.lead.email ? ` · ${s.lead.email}` : " · nessuna email sul sito"}</div>}
+        {mandata ? (
+          <details className="rounded-md border p-2">
+            <summary className="cursor-pointer">Mail mandata dal CRM il {giorno(mandata.quando)}{risposte.length ? ` · ha risposto (${risposte.length})` : " · nessuna risposta per ora"}</summary>
+            <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-sm">{mandata.testo}</pre>
+            {risposte.map((r, i) => <pre key={i} className="mt-2 whitespace-pre-wrap break-words font-sans text-sm border-t pt-2"><span className="text-muted-foreground">Risposta del {giorno(r.quando)}: </span>{r.testo}</pre>)}
+          </details>
+        ) : (
+          <div className="text-xs text-muted-foreground">Non ancora contattata: il CRM le scrive da solo quando il titolare è confermato (feriali 9-18, massimo 5 al giorno).</div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 /** Cosa manca per il passo dopo: lo dice la scheda, non la memoria di Alessio. */
 function prossimo(s: Scheda): string {
@@ -152,6 +179,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
       </div>
       {prossimo(s) && <Card className="border-primary/40"><CardContent className="p-3 text-sm"><span className="font-medium">Prossimo passo: </span>{prossimo(s)}</CardContent></Card>}
       {errore && <ErroreBox e={errore} chiudi={() => setErrore(null)} pagina={`/schede/${id}`} />}
+      {s.difetto && <PercheContattarla s={s} />}
 
       <Decisioni s={s} occupato={occupato} passo={passo} />
       {DOPO.includes(s.stato.codice) && s.persona && <Riscaldamento s={s} occupato={occupato} fai={fai} />}
