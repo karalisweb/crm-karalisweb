@@ -17,6 +17,7 @@ import {
   sitoCompromesso,
   soluzioneDi,
   verificaControllo,
+  type ChiCercare,
   type Controllo,
   type DifettoDaControllare,
   type PaginaLetta,
@@ -196,6 +197,8 @@ export interface AziendaDaAnalizzare {
   address: string | null;
   googleRating: number | null;
   googleReviewsCount: number | null;
+  /** Il titolare già trovato: se il sito lo nomina, "nessun nome di persona" non vale. */
+  titolare?: string | null;
 }
 
 export interface Analisi {
@@ -207,6 +210,8 @@ export interface Analisi {
   principale: { voce: Voce; frase: string; soluzione: string; citazione: string; pagina: string } | null;
   /** La pagina che mostra che il sito è stato bucato (casinò, scommesse…), se c'è. */
   compromesso: string | null;
+  /** Chi è l'azienda, per le verifiche sui nomi. */
+  chi: ChiCercare;
   costCents: number;
 }
 
@@ -228,21 +233,22 @@ export async function analizzaSito(az: AziendaDaAnalizzare, difetti: DifettoDaCo
     .map((c) => ({ difettoRisoltoId: c.difetto_id, presente: c.presente, frase: c.frase ?? "", soluzione: c.soluzione ?? "", citazione: c.citazione ?? "", pagina: c.pagina ?? "", mancanza: !!c.mancanza }));
   // Un sito bucato non si giudica: i testi non sono dell'azienda. Si segnala e lo guarda Alessio.
   const compromesso = sitoCompromesso(pagine);
-  const abbinamento = compromesso ? null : scegliAbbinamento(controlli, difetti, pagine, { categoria: az.category, nome: az.name });
+  const abbinamento = compromesso ? null : scegliAbbinamento(controlli, difetti, pagine, { categoria: az.category, nome: az.name, titolare: az.titolare });
+  const chi: ChiCercare = { titolare: az.titolare, azienda: az.name };
   let principale: Analisi["principale"] = null;
   const pp = ai.dati.problema_principale;
   if (!compromesso && pp?.frase?.trim() && (VOCI as readonly string[]).includes(pp.voce)) {
-    const v = verificaControllo({ difettoRisoltoId: "", presente: "sì", frase: pp.frase, citazione: pp.citazione ?? "", pagina: pp.pagina ?? "", mancanza: !!pp.mancanza }, pagine);
+    const v = verificaControllo({ difettoRisoltoId: "", presente: "sì", frase: pp.frase, citazione: pp.citazione ?? "", pagina: pp.pagina ?? "", mancanza: !!pp.mancanza }, pagine, chi);
     if (v.ok) principale = { voce: pp.voce as Voce, frase: pp.frase.trim(), soluzione: (pp.soluzione ?? "").trim(), citazione: (pp.citazione ?? "").trim(), pagina: v.pagina };
   }
-  return { pagine, difetti, controlli, compromesso, abbinamento, principale, costCents: ai.costCents };
+  return { pagine, difetti, controlli, compromesso, abbinamento, principale, chi, costCents: ai.costCents };
 }
 
 /** I controlli come si leggono: per ogni difetto, cosa ha detto l'AI e se la prova regge. */
 export function controlliLeggibili(a: Analisi) {
   return a.controlli.map((c) => {
     const d = a.difetti.find((x) => x.id === c.difettoRisoltoId)!;
-    const v = verificaControllo(c, a.pagine);
+    const v = verificaControllo(c, a.pagine, a.chi);
     return { caso: d.azienda, voce: d.voce, presente: c.presente, frase: c.frase, soluzione: c.soluzione ?? "", citazione: c.citazione, pagina: v.ok ? v.pagina : c.pagina, vale: v.ok, perche: v.ok ? null : v.motivo };
   });
 }
@@ -276,13 +282,13 @@ export async function analizzaScheda(schedaId: string, chi = "analista"): Promis
 
   const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: "analista_scheda", status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId } } });
   try {
-    const a = await analizzaSito({ ...s.lead, website: s.lead.website, googleRating: s.lead.googleRating == null ? null : Number(s.lead.googleRating) }, difetti);
+    const a = await analizzaSito({ ...s.lead, website: s.lead.website, googleRating: s.lead.googleRating == null ? null : Number(s.lead.googleRating), titolare: s.titolareNome }, difetti);
     esito.costCents = a.costCents;
     esito.pagineLette = a.pagine.map((p) => p.url);
     esito.controlli = controlliLeggibili(a);
 
     const oggi = new Date().toISOString();
-    for (const o of osservazioniDaControlli(a.controlli, difetti, a.pagine)) {
+    for (const o of osservazioniDaControlli(a.controlli, difetti, a.pagine, a.chi)) {
       await aggiornaScheda(schedaId, "osservazione", { voce: o.voce, esito: o.esito, dettaglio: o.dettaglio, fonte: o.fonteUrl, letto_il: oggi }, chi);
     }
 

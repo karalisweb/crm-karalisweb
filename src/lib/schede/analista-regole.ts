@@ -68,13 +68,19 @@ export function citazioneNelTesto(citazione: string, testo: string): boolean {
  * Verifica un controllo dell'AI sulle pagine lette davvero. Restituisce la pagina giusta (se la citazione sta in
  * un'altra pagina letta si corregge l'indirizzo) o il motivo per cui non vale.
  */
-export function verificaControllo(c: Controllo, pagine: PaginaLetta[]): { ok: true; pagina: string } | { ok: false; motivo: string } {
+export function verificaControllo(c: Controllo, pagine: PaginaLetta[], chi: ChiCercare = {}): { ok: true; pagina: string } | { ok: false; motivo: string } {
   if (c.presente !== "sì") return { ok: false, motivo: `presenza: ${c.presente}` };
   if (!c.frase.trim()) return { ok: false, motivo: "manca la frase" };
+  // v3.153: "nessun nome di persona" è falso se il nome del titolare si legge nel sito (Ceramiche Orbana: «Massimo e
+  // gli altri», «I fratelli Orbana»). Il cognome nel nome dell'azienda non conta.
+  if (PARLA_DI_NOMI.test(c.frase) && DICE_CHE_MANCA.test(c.frase)) {
+    const nome = nomeDelTitolareNelSito(chi, pagine);
+    if (nome) return { ok: false, motivo: `dice che mancano i nomi, ma nel sito c'è «${nome}»` };
+  }
   const letta = (u: string) => pagine.find((p) => p.url.replace(/\/+$/, "") === u.trim().replace(/\/+$/, ""));
   // Una frase che dice che qualcosa manca ("non compare", "nessun", "manca") è una mancanza anche se l'AI ha messo una
   // citazione: la citazione mostra cosa c'è, non che il resto manca. Si controlla come una mancanza.
-  if (c.citazione.trim() && !c.mancanza && DICE_CHE_MANCA.test(c.frase)) return verificaControllo({ ...c, citazione: "", mancanza: true }, pagine);
+  if (c.citazione.trim() && !c.mancanza && DICE_CHE_MANCA.test(c.frase)) return verificaControllo({ ...c, citazione: "", mancanza: true }, pagine, chi);
   if (c.citazione.trim()) {
     const indicata = letta(c.pagina);
     if (indicata && citazioneNelTesto(c.citazione, indicata.testo)) return { ok: true, pagina: indicata.url };
@@ -98,6 +104,29 @@ export function verificaControllo(c: Controllo, pagine: PaginaLetta[]): { ok: tr
   if (!tra.length) return { ok: false, motivo: "la mancanza non riporta tra «» cosa c'è scritto al suo posto" };
   if (!tra.every((q) => citazioneNelTesto(q, indicata.testo))) return { ok: false, motivo: "la frase tra «» non si trova nella pagina" };
   return { ok: true, pagina: indicata.url };
+}
+
+/** Chi è l'azienda: serve a capire se il sito nomina il titolare. */
+export interface ChiCercare {
+  titolare?: string | null;
+  azienda?: string | null;
+}
+
+const PARLA_DI_NOMI = /\bnom[ei]\b|\bpersone?\b|\btitolare\b|\bsquadra\b|\bstaff\b|\bteam\b/i;
+const FORMA_SOCIETA = /\b(s\.?r\.?l\.?s?|s\.?p\.?a\.?|s\.?a\.?s\.?|s\.?n\.?c\.?|srls?|spa|sas|snc)\b/gi;
+
+/** Il nome o il cognome del titolare, se si legge nel sito fuori dal nome dell'azienda. */
+export function nomeDelTitolareNelSito(chi: ChiCercare, pagine: PaginaLetta[]): string | null {
+  const parti = normalizza(chi.titolare ?? "").split(" ").filter((w) => w.length >= 3);
+  if (!parti.length) return null;
+  const azienda = normalizza((chi.azienda ?? "").replace(FORMA_SOCIETA, " "));
+  for (const p of pagine) {
+    let t = ` ${normalizza(p.testo)} `;
+    if (azienda.length >= 4) t = t.split(` ${azienda} `).join(" ");
+    const trovato = parti.find((w) => t.includes(` ${w} `));
+    if (trovato) return trovato.charAt(0).toUpperCase() + trovato.slice(1);
+  }
+  return null;
 }
 
 const DICE_CHE_MANCA = /\bnon (compare|c'è|ci sono|nomina|indica|mostra|dice|spiega|trova)|\bnessun[oa]?\b|\bmanca(no)?\b|\bsenza\b/i;
@@ -152,14 +181,14 @@ export function scegliAbbinamento(
   controlli: Controllo[],
   difetti: DifettoDaControllare[],
   pagine: PaginaLetta[],
-  azienda: { categoria: string | null; nome: string },
+  azienda: { categoria: string | null; nome: string; titolare?: string | null },
 ): Abbinamento | null {
   const validi: Abbinamento[] = [];
   difetti.forEach((d) => {
     if (!d.risultato.trim()) return;
     const c = controlli.find((x) => x.difettoRisoltoId === d.id);
     if (!c) return;
-    const v = verificaControllo(c, pagine);
+    const v = verificaControllo(c, pagine, { titolare: azienda.titolare, azienda: azienda.nome });
     if (!v.ok) return;
     validi.push({ difetto: d, controllo: c, pagina: v.pagina, vicinanza: vicinanzaSettore(azienda, d) });
   });
@@ -178,14 +207,14 @@ export interface OsservazioneAnalista {
  * Le osservazioni da scrivere sulla scheda, una per controllo che si regge su una prova: "difetto" se è presente e
  * verificato, "ok" se l'AI dice che il sito fa bene quella cosa e lo cita. I "non si può dire" non si scrivono.
  */
-export function osservazioniDaControlli(controlli: Controllo[], difetti: DifettoDaControllare[], pagine: PaginaLetta[]): OsservazioneAnalista[] {
+export function osservazioniDaControlli(controlli: Controllo[], difetti: DifettoDaControllare[], pagine: PaginaLetta[], chi: ChiCercare = {}): OsservazioneAnalista[] {
   const out: OsservazioneAnalista[] = [];
   for (const c of controlli) {
     const d = difetti.find((x) => x.id === c.difettoRisoltoId);
     if (!d) continue;
     const caso = d.azienda ? ` (come ${d.azienda})` : "";
     if (c.presente === "sì") {
-      const v = verificaControllo(c, pagine);
+      const v = verificaControllo(c, pagine, chi);
       if (!v.ok) continue;
       const prova = c.citazione.trim() ? ` Sul sito: «${c.citazione.trim()}».` : " Cercato nelle pagine lette: non c'è.";
       out.push({ voce: d.voce, esito: "difetto", dettaglio: `${c.frase.trim()}${caso}.${prova}`.replace(/\.\./g, "."), fonteUrl: v.pagina });

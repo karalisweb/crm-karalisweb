@@ -55,6 +55,14 @@ describe("citazioneNelTesto", () => {
 });
 
 describe("verificaControllo", () => {
+  it("«nessun nome» non vale se il sito nomina il titolare (fuori dal nome dell'azienda)", () => {
+    const orbana = [{ url: "https://orbana.it/", testo: "Ceramiche Orbana. Chiedi consiglio allo staff del negozio. Dal 2004 Massimo e gli altri portano avanti l'attività. I fratelli Orbana ti accolgono." }];
+    const c = { difettoRisoltoId: "d", presente: "sì" as const, frase: "In home si dice «chiedi consiglio allo staff» senza indicare i nomi delle persone.", citazione: "", pagina: "https://orbana.it/", mancanza: true };
+    expect(verificaControllo(c, orbana)).toEqual({ ok: true, pagina: "https://orbana.it/" });
+    expect(verificaControllo(c, orbana, { titolare: "Massimo Orbana", azienda: "Ceramiche Orbana Srl" })).toEqual({ ok: false, motivo: "dice che mancano i nomi, ma nel sito c'è «Massimo»" });
+    const soloAzienda = [{ url: "https://orbana.it/", testo: "Ceramiche Orbana. Chiedi consiglio allo staff del negozio, siamo qui per voi tutti i giorni." }];
+    expect(verificaControllo(c, soloAzienda, { titolare: "Massimo Orbana", azienda: "Ceramiche Orbana Srl" }).ok).toBe(true);
+  });
   it("vale se la citazione sta nella pagina indicata", () => {
     expect(verificaControllo(sì("d-zeta"), pagine)).toEqual({ ok: true, pagina: "https://esempio.it/chi-siamo/" });
   });

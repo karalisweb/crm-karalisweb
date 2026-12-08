@@ -14,6 +14,14 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.152.1] - 2026-12-08
+
+### Fixed
+- **«Sul sito non c'è il nome di nessuno» non vale più se il sito nomina il titolare.** Ceramiche Orbana era «Problema
+  trovato» con quel problema, ma il sito scrive «Massimo e gli altri» e «I fratelli Orbana». Ora il CRM cerca il nome e il
+  cognome del titolare nelle pagine lette (il cognome dentro il nome dell'azienda non conta) e, se ci sono, quel problema
+  non regge. Ceramiche Orbana è stata rianalizzata con la regola nuova.
+
 ## [3.152.0] - 2026-12-08
 
 ### Added
