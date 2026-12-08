@@ -2270,3 +2270,43 @@ Server MCP senza SDK: JSON-RPC in POST, una richiesta una risposta, niente sessi
   bozze/uscite/istruzioni) via `POST /api/agenti/browser/specchio` (AGENTI_BROWSER_KEY). Sul Mac:
   `scripts/specchio-prepara.py` trasforma le letture dell'artifact nel JSON, `crm-agenti.sh specchio FILE` lo manda.
   `soloPassiDelCrm` (coda.ts) toglie da Passi di oggi INVITO, COLLEGAMENTO, COMMENTO, SEGUI.
+
+
+## Catena di agenti sulla scheda azienda (v3.143.0)
+
+Specifica di Alessio del 2026-12-08; progetto e conflitti in `PROGETTO-CATENA-SCHEDE-AZIENDA.md`. **Fase 1** (oggetto,
+stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a mano dalla pagina o dal connettore.
+
+- **Tabelle** (migrazione `prisma/migrations/20261208100000_schede_azienda/migration.sql`, additiva e idempotente, a mano
+  con psql): `schede_azienda` (una per lead, `lead_id` unico; anagrafica su `leads`, nessuna colonna nuova lì),
+  `scheda_osservazioni` (`fonte_url` e `letto_il` NOT NULL: vincolo 3 nel DB), `scheda_passi` (registro dei fatti,
+  `chiave` unica `scheda:TIPO`), `difetti_risolti` (per caso studio: voce, difetto, risultato documentato).
+- **Regola degli stati** (`src/lib/schede/stato.ts`, pura, test in `__tests__/stato.test.ts`): `statoScheda(passi,
+  socialTitolare, interazioniTitolare, oggi)`. Prima dell'approvazione decidono i passi (TROVATA → ANALIZZATA →
+  TITOLARE_UNA_FONTE = DA_VERIFICARE / TITOLARE_DUE_FONTI o TITOLARE_CONFERMATO = TITOLARE_TROVATO; SCARTATA con motivo
+  vince). Dopo APPROVATA decidono le `interazioni` del titolare (persona): attivo (post negli ultimi 90 giorni) →
+  IN_RISCALDAMENTO, altrimenti VIA_BNI; primo segno (RISPOSTA_A_COMMENTO, COLLEGAMENTO_ACCETTATO, MI_PIACE_RICEVUTO,
+  RISPOSTA_INVITO, ISCRIZIONE) → PRONTA_CONTATTO; RICHIESTA_CALL → CONTATTATA; CALL_PRENOTATA → CALL_FISSATA;
+  RIFIUTO/USCITA o 28 giorni dalla prima mossa di Alessio senza segni → CHIUSA. "Approvata" non è uno stato in cui si resta.
+- **Regole dei passi** (`passoAmmesso`): ANALIZZATA vuole difetto + `difetti_risolti` con risultato + un'osservazione
+  "difetto" con fonte sulla stessa voce; TITOLARE_DUE_FONTI vuole 2 pagine diverse (`fontiDistinte`); APPROVATA solo da
+  TITOLARE_TROVATO; SCARTATA solo prima dell'approvazione e con motivo (FUORI_PROFILO, NESSUN_DIFETTO, DOPPIONE,
+  TITOLARE_SBAGLIATO, ALESSIO; ALESSIO vuole la nota).
+- **Server** (`src/lib/schede/server.ts`): `creaScheda` (doppioni: P.IVA tra le schede, poi `salvaAzienda` del cercatore
+  con `source: "scheda"`; lead NON_TARGET → scarto FUORI_PROFILO automatico), `aggiornaScheda(sezione)` (azienda,
+  dimensione, osservazione, analisi, titolare, contatto; fonte https e data obbligatorie; la bozza del messaggio con
+  "gratis/gratuita/regalo/omaggio/senza impegno" è rifiutata: vincolo 7), `aggiungiPasso`, `decidiScheda` (sì → il
+  titolare diventa `persone` con `fonte = "scheda"`, prima cercato per profilo LinkedIn), `schedePerStato`,
+  `listaDelMattinoSchede` (`lista.ts`, pura: messaggi → da scaldare → da approvare → da verificare, tetto 15 minuti).
+- **Separazione delle tattiche**: le persone `fonte = "scheda"` sono fuori da `WHERE_FLUSSO` (Passi di oggi, contatore);
+  i lead `source = "scheda"` sono fuori da `batch-gemini-analysis`; senza `ritrovamenti` non entrano nel giro veloce.
+- **Interazioni**: due tipi nuovi in `TIPI` (`MI_PIACE`, `MI_PIACE_RICEVUTO`); non cambiano `statoPersona`.
+- **API** (sessione): `GET|POST /api/schede`, `GET|PUT /api/schede/[id]`, `POST /api/schede/[id]/passo`
+  (`{decisione: si|no|conferma_titolare}` o `{tipo, motivo, nota}`), `POST /api/schede/difetti`. Le interazioni del
+  titolare passano da `POST /api/acquisizione/fatto`. Errori `{passo, error, dettaglio?, ora}`.
+- **Connettore**: 8 strumenti nuovi (22 in tutto): `crea_scheda`, `leggi_scheda`, `aggiorna_scheda`, `passo_scheda`
+  (solo ANALIZZATA, TITOLARE_*, SCARTATA), `schede_per_stato`, `decidi_scheda` (solo su parola di Alessio),
+  `lista_del_mattino`, `difetti_risolti`.
+- **UI**: `/schede` (lista del mattino, schede per stato chiudibili con i conteggi, motivi di scarto, nuova scheda a mano,
+  "Cosa hanno risolto i casi studio") e `/schede/[id]` (prossimo passo, sezioni con fonti, decisioni, riscaldamento,
+  primo contatto, passi). Menu FUORI BNI → Schede azienda.

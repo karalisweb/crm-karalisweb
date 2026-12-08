@@ -14,6 +14,25 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.143.0] - 2026-12-08
+
+### Added
+- **Schede azienda** (menu FUORI BNI), Fase 1 della catena di agenti della specifica dell'8/12. Una scheda per azienda,
+  con lo stato calcolato dal CRM: Trovata, Analizzata, Titolare da verificare, Titolare trovato, In riscaldamento,
+  Via BNI, Pronta per il contatto, Contattata, Call fissata; Scartata e Chiusa restano con il motivo e si contano.
+- **Ogni dato con fonte e data**: osservazioni, dimensione, concorrente, fonti e social del titolare. Senza l'indirizzo
+  della pagina il CRM non li accetta.
+- **Un difetto vale solo se un caso studio l'ha risolto**: nella pagina delle schede, "Cosa hanno risolto i casi studio",
+  per ogni caso i difetti risolti con il risultato documentato. Senza, la scheda non passa ad "Analizzata".
+- **Titolare con due fonti**: con una sola fonte la scheda è "da verificare" finché non confermi tu.
+- **Approvazione**: con il sì il titolare diventa una persona del CRM (conteggi separati, non entra in Passi di oggi).
+  Riscaldamento: segni "mi piace", commenti, risposte; basta il primo segno suo per il messaggio.
+- **Primo contatto**: la bozza con un'offerta gratuita viene rifiutata.
+- **Lista del mattino** delle schede, dentro 15 minuti; **8 strumenti nuovi nel connettore** per gli agenti.
+
+### Changed
+- Le aziende nate da una scheda non entrano più nell'analisi Gemini del vecchio giro.
+
 ## [3.142.1] - 2026-12-03
 
 ### Fixed

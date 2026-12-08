@@ -18,6 +18,21 @@ import {
   salvaIstruzioni,
 } from "@/lib/acquisizione/server";
 import { MOTIVI_USCITA, NOMI_MOTIVO, statoPersona, TIPI } from "@/lib/acquisizione/stato";
+import {
+  aggiornaScheda,
+  aggiungiPasso,
+  creaScheda,
+  decidiScheda,
+  elencoDifettiRisolti,
+  ErroreSchede,
+  fontiDi,
+  leggiScheda,
+  listaDelMattinoSchede,
+  schedePerStato,
+  SEZIONI,
+  socialDi,
+} from "@/lib/schede/server";
+import { ESITI, MOTIVI_SCARTO, NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib/schede/stato";
 
 /** Un errore di chi chiede: si dice così com'è (non è un guasto del CRM). */
 export class Detto extends Error {}
@@ -177,10 +192,96 @@ const STRUMENTI = [
     description: "Aggiunge una riga alle lezioni dell'agente (cosa si è imparato dalle correzioni di Alessio): la leggerà al prossimo inizio_giro.",
     inputSchema: proprieta({ agente: S("Il nome dell'agente, es. «commenti»"), lezione: S("La lezione, una riga") }, ["agente", "lezione"]),
   },
+  // ─── v3.143: la scheda azienda (catena di agenti, PROGETTO-CATENA-SCHEDE-AZIENDA.md) ───
+  {
+    name: "crea_scheda",
+    title: "Crea una scheda azienda",
+    description: "Crea la scheda di un'azienda (stato «Trovata»). Niente doppioni: se c'è già (P.IVA, scheda Maps, sito, nome + città) risponde con quella. Franchising e concorrenti del cliente nascono scartati «fuori profilo».",
+    inputSchema: proprieta(
+      {
+        nome: S("Ragione sociale"),
+        sito: S("Sito"),
+        partita_iva: S("Partita IVA (11 cifre)"),
+        indirizzo: S("Indirizzo, con la città"),
+        settore: S("Settore"),
+        telefono: S("Telefono"),
+        maps_url: S("Scheda Google Maps"),
+        place_id: S("Place ID di Google"),
+        voto: { type: "number", description: "Voto medio su Google" },
+        recensioni: { type: "number", description: "Numero di recensioni su Google" },
+        caso_studio_id: S("Il caso studio di riferimento (id)"),
+      },
+      ["nome"],
+    ),
+  },
+  {
+    name: "leggi_scheda",
+    title: "Leggi una scheda azienda",
+    description: "Tutta la scheda: azienda, dimensione, osservazioni con fonte e data, difetto e caso abbinato, titolare con le fonti, passi, interazioni del titolare e lo stato calcolato.",
+    inputSchema: proprieta({ scheda_id: S("L'id della scheda") }, ["scheda_id"]),
+  },
+  {
+    name: "aggiorna_scheda",
+    title: "Aggiorna una sezione della scheda",
+    description: `Aggiorna una sezione: ${SEZIONI.join(", ")}. Ogni dato vuole la fonte (indirizzo della pagina) e la data di lettura, sennò viene rifiutato; un dato che manca si lascia vuoto, mai dedotto. Campi in «dati»: azienda {partita_iva, caso_studio_id, profilo}; dimensione {fatturato, dipendenti, fonte, letto_il}; osservazione {voce: ${VOCI.join("|")}, esito: ${ESITI.join("|")}, dettaglio, fonte, letto_il}; analisi {difetto, difetto_risolto_id, concorrente {nome, voto, recensioni, fonte, letto_il}}; titolare {nome, ruolo, fonti [{url, cosa, letto_il}], social [{social, url, ultimo_post, letto_il}]} (il nome mai dall'email o dal nome dell'azienda); contatto {bozza_messaggio, social}. Lo stato non cambia: per quello c'è passo_scheda.`,
+    inputSchema: {
+      type: "object",
+      properties: { scheda_id: S("L'id della scheda"), sezione: { type: "string", description: "La sezione", enum: SEZIONI }, dati: { type: "object", description: "I campi della sezione (vedi descrizione)" } },
+      required: ["scheda_id", "sezione", "dati"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "passo_scheda",
+    title: "Fai avanzare una scheda",
+    description: "Aggiunge un passo, se le regole lo ammettono: ANALIZZATA (serve un difetto abbinato a un difetto risolto con risultato e un'osservazione con fonte sulla stessa voce), TITOLARE_UNA_FONTE, TITOLARE_DUE_FONTI (due pagine diverse e concordi), SCARTATA (con motivo). Approvare è di Alessio (decidi_scheda).",
+    inputSchema: proprieta(
+      {
+        scheda_id: S("L'id della scheda"),
+        passo: { type: "string", description: "Il passo", enum: ["ANALIZZATA", "TITOLARE_UNA_FONTE", "TITOLARE_DUE_FONTI", "SCARTATA"] },
+        motivo: { type: "string", description: "Per SCARTATA", enum: MOTIVI_SCARTO },
+        nota: S("Due parole sul perché"),
+        agente: S("Chi lo fa (nome dell'agente)"),
+      },
+      ["scheda_id", "passo"],
+    ),
+  },
+  {
+    name: "schede_per_stato",
+    title: "Schede per stato",
+    description: "Quante schede ci sono in ogni stato e quali (id, azienda), più i motivi di scarto contati. Con «stato» solo quello.",
+    inputSchema: proprieta({ stato: S("Un codice di stato, es. TROVATA, ANALIZZATA, DA_VERIFICARE, TITOLARE_TROVATO, IN_RISCALDAMENTO, VIA_BNI, PRONTA_CONTATTO") }),
+  },
+  {
+    name: "decidi_scheda",
+    title: "Approva o scarta una scheda (Alessio)",
+    description: "Solo quando lo dice Alessio. Sì: il titolare diventa una persona del CRM e la scheda va in riscaldamento (o via BNI se non è attivo sui social). Da verificare: «conferma_titolare» dopo che Alessio ha guardato il profilo. No: serve il motivo.",
+    inputSchema: proprieta(
+      {
+        scheda_id: S("L'id della scheda"),
+        decisione: { type: "string", description: "si, no o conferma_titolare", enum: ["si", "no", "conferma_titolare"] },
+        motivo: { type: "string", description: "Per «no»", enum: MOTIVI_SCARTO },
+        nota: S("Il perché, con le parole di Alessio"),
+      },
+      ["scheda_id", "decisione"],
+    ),
+  },
+  {
+    name: "lista_del_mattino",
+    title: "Lista del mattino (schede)",
+    description: "Il lavoro di Alessio di oggi sulle schede, in ordine (messaggi, titolari da scaldare, schede da approvare, titolari da verificare), dentro il tetto di minuti; dice quante voci sono rimandate.",
+    inputSchema: proprieta({}),
+  },
+  {
+    name: "difetti_risolti",
+    title: "Difetti risolti dai casi studio",
+    description: "Per ogni caso studio attivo: i difetti che ha risolto, con la voce della lista di controllo e il risultato documentato. Un difetto vale solo se è qui.",
+    inputSchema: proprieta({}),
+  },
 ] as const;
 
 export function elencoStrumenti() {
-  return STRUMENTI.map((s) => ({ ...s, annotations: { readOnlyHint: ["profili_da_controllare", "cerca", "leggi_persona", "coda_di_oggi", "conteggi_settimana"].includes(s.name) } }));
+  return STRUMENTI.map((s) => ({ ...s, annotations: { readOnlyHint: ["profili_da_controllare", "cerca", "leggi_persona", "coda_di_oggi", "conteggi_settimana", "leggi_scheda", "schede_per_stato", "lista_del_mattino", "difetti_risolti"].includes(s.name) } }));
 }
 
 const ggmm = (d: Date) => d.toISOString().slice(0, 10);
@@ -216,7 +317,7 @@ export async function esegui(ctx: { userId: string }, nome: string, arg: Record<
   try {
     return await eseguiDentro(ctx, nome, arg);
   } catch (e) {
-    if (e instanceof ErroreAcquisizione) throw new Detto(e.message);
+    if (e instanceof ErroreAcquisizione || e instanceof ErroreSchede) throw new Detto(e.message);
     throw e;
   }
 }
@@ -449,6 +550,94 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
       const riga = `- ${adesso.toLocaleDateString("it-IT", { day: "numeric", month: "numeric", timeZone: "Europe/Rome" })}: ${lezione}`;
       await salvaIstruzioni(agente, { lezioni: [attuali.lezioni?.trim(), riga].filter(Boolean).join("\n") });
       return { ok: true, riga };
+    }
+
+    case "crea_scheda": {
+      const num = (v: unknown) => (v == null || v === "" ? null : Number(v));
+      const r = await creaScheda({
+        nome: obbligatorio(arg, "nome"),
+        sito: testo(arg.sito),
+        partitaIva: testo(arg.partita_iva),
+        indirizzo: testo(arg.indirizzo),
+        settore: testo(arg.settore),
+        telefono: testo(arg.telefono),
+        mapsUrl: testo(arg.maps_url),
+        placeId: testo(arg.place_id),
+        voto: num(arg.voto),
+        recensioni: num(arg.recensioni),
+        casoStudioId: testo(arg.caso_studio_id),
+        chi: "agente",
+      });
+      return { scheda_id: r.id, nuova: r.nuova, stato: r.stato.nome, motivo: r.stato.motivo ? NOMI_MOTIVO_SCHEDA[r.stato.motivo] : null };
+    }
+
+    case "leggi_scheda": {
+      const s = await leggiScheda(obbligatorio(arg, "scheda_id"), adesso);
+      return {
+        scheda_id: s.id,
+        stato: { codice: s.stato.codice, nome: s.stato.nome, motivo: s.stato.motivo ? NOMI_MOTIVO_SCHEDA[s.stato.motivo] : null, nota: s.stato.nota, titolare_attivo: s.stato.titolareAttivo },
+        azienda: { nome: s.lead.name, sito: s.lead.website, indirizzo: s.lead.address, settore: s.lead.category, telefono: s.lead.phone, maps: s.lead.googleMapsUrl, voto: s.lead.googleRating, recensioni: s.lead.googleReviewsCount, partita_iva: s.partitaIva ?? "mancante" },
+        origine: { caso_studio: s.casoStudio?.titolo ?? null, profilo: s.profilo, creata: ggmm(s.createdAt) },
+        dimensione: s.fatturato != null || s.dipendenti != null
+          ? { fatturato: s.fatturato, dipendenti: s.dipendenti, fonte: s.dimensioneFonte, letto_il: s.dimensioneLettaIl ? ggmm(s.dimensioneLettaIl) : null }
+          : "mancante",
+        osservazioni: s.osservazioni.map((o) => ({ voce: NOMI_VOCE[o.voce as keyof typeof NOMI_VOCE] ?? o.voce, esito: o.esito, dettaglio: o.dettaglio, fonte: o.fonteUrl, letto_il: ggmm(o.lettoIl), da: o.agente })),
+        analisi: { difetto: s.difetto, caso_abbinato: s.difettoRisolto ? { caso: s.difettoRisolto.casoStudio.titolo, difetto: s.difettoRisolto.difetto, risultato: s.difettoRisolto.risultato } : null, concorrente: s.concorrente },
+        titolare: { nome: s.titolareNome ?? "mancante", ruolo: s.titolareRuolo, fonti: fontiDi(s.titolareFonti).map((f) => ({ url: f.url, cosa: f.cosa })), social: socialDi(s.titolareSocial).map((x) => ({ social: x.social, url: x.url, ultimo_post: x.ultimoPost ? ggmm(x.ultimoPost) : null })), persona_id: s.personaId },
+        contatto: { bozza: s.bozzaMessaggio, social: s.messaggioSocial },
+        passi: s.passi.map((p) => ({ passo: p.tipo, quando: ggmm(p.quando), chi: p.chi, motivo: p.motivo, nota: p.nota })),
+        interazioni_titolare: (s.persona?.interazioni ?? []).map((i) => ({ tipo: i.tipo, quando: ggmm(i.quando), post: i.postUrl, da: i.registrataDa })),
+      };
+    }
+
+    case "aggiorna_scheda": {
+      const dati = arg.dati && typeof arg.dati === "object" ? (arg.dati as Record<string, unknown>) : null;
+      if (!dati) throw new Detto("Manca «dati».");
+      const r = await aggiornaScheda(obbligatorio(arg, "scheda_id"), obbligatorio(arg, "sezione"), dati, "agente");
+      return { ok: true, stato: r.stato.nome };
+    }
+
+    case "passo_scheda": {
+      const passo = obbligatorio(arg, "passo").toUpperCase();
+      if (!["ANALIZZATA", "TITOLARE_UNA_FONTE", "TITOLARE_DUE_FONTI", "SCARTATA"].includes(passo)) throw new Detto("Questo passo non è di un agente.");
+      const st = await aggiungiPasso(obbligatorio(arg, "scheda_id"), passo, { motivo: testo(arg.motivo)?.toUpperCase() ?? null, nota: testo(arg.nota), chi: `agente:${testo(arg.agente) ?? "connettore"}` });
+      return { ok: true, stato: st.nome };
+    }
+
+    case "schede_per_stato": {
+      const r = await schedePerStato(adesso);
+      const solo = testo(arg.stato)?.toUpperCase();
+      return {
+        totale: r.totale,
+        per_stato: Object.fromEntries(r.gruppi.map((g) => [g.codice, g.schede.length])),
+        motivi_di_scarto: Object.fromEntries(Object.entries(r.motivi).map(([m, n]) => [NOMI_MOTIVO_SCHEDA[m as keyof typeof NOMI_MOTIVO_SCHEDA] ?? m, n])),
+        schede: r.gruppi
+          .filter((g) => !solo || g.codice === solo)
+          .flatMap((g) => g.schede.slice(0, 50).map(({ s }) => ({ scheda_id: s.id, azienda: s.lead.name, stato: g.nome, titolare: s.titolareNome }))),
+      };
+    }
+
+    case "decidi_scheda": {
+      const id = obbligatorio(arg, "scheda_id");
+      const decisione = obbligatorio(arg, "decisione").toLowerCase();
+      const st =
+        decisione === "conferma_titolare"
+          ? await aggiungiPasso(id, "TITOLARE_CONFERMATO", { nota: testo(arg.nota), chi: "alessio" })
+          : await decidiScheda(id, decisione === "si", { motivo: testo(arg.motivo)?.toUpperCase() ?? null, nota: testo(arg.nota), chi: "alessio" });
+      return { ok: true, stato: st.nome };
+    }
+
+    case "lista_del_mattino":
+      return listaDelMattinoSchede(adesso);
+
+    case "difetti_risolti": {
+      const casi = await elencoDifettiRisolti();
+      return casi.map((c) => ({
+        caso_studio_id: c.id,
+        caso: c.titolo,
+        settore: c.settore,
+        difetti: c.difettiRisolti.filter((d) => d.attivo).map((d) => ({ difetto_risolto_id: d.id, voce: d.voce, difetto: d.difetto, risultato: d.risultato, fonte: d.fonte })),
+      }));
     }
 
     default:

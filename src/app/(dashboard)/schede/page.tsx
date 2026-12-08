@@ -1,0 +1,247 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { Building2, ChevronRight, Plus } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Sezione } from "@/components/ui/sezione";
+import { chiama, coloreStato, ErroreBox, giorno, type Errore } from "@/components/schede/comuni";
+import { NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib/schede/stato";
+
+/**
+ * Schede azienda (v3.143, catena di agenti): le schede per stato, la lista del mattino, la scheda nuova a mano e cosa
+ * hanno risolto i casi studio. Lo stato lo calcola il CRM (src/lib/schede/stato.ts): qui non si scrive mai.
+ */
+
+interface SchedaRiga {
+  id: string;
+  azienda: string;
+  sito: string | null;
+  settore: string | null;
+  titolare: string | null;
+  difetto: string | null;
+  motivo: string | null;
+  nota: string | null;
+  aggiornata: string;
+}
+interface VoceLista {
+  tipo: string;
+  schedaId: string;
+  minuti: number;
+  nome: string;
+  azienda: string;
+  titolare: string | null;
+  difetto: string | null;
+  stato: string;
+}
+interface DifettoRisolto {
+  id: string;
+  voce: string;
+  difetto: string;
+  risultato: string;
+  fonte: string | null;
+  attivo: boolean;
+}
+interface Caso {
+  id: string;
+  titolo: string;
+  settore: string | null;
+  difettiRisolti: DifettoRisolto[];
+}
+interface Dati {
+  totale: number;
+  motivi: Record<string, number>;
+  gruppi: { codice: string; nome: string; schede: SchedaRiga[] }[];
+  lista: { voci: VoceLista[]; minuti: number; massimo: number; rimandate: number; senzaBozza: number };
+  casi: Caso[];
+}
+
+const nomeMotivo = (m: string | null) => (m ? NOMI_MOTIVO_SCHEDA[m as keyof typeof NOMI_MOTIVO_SCHEDA] ?? m : null);
+
+function NuovaScheda({ casi, fatto, errore }: { casi: Caso[]; fatto: (id: string, nuova: boolean) => void; errore: (e: Errore) => void }) {
+  const [f, setF] = useState({ nome: "", sito: "", partitaIva: "", indirizzo: "", settore: "", casoStudioId: "" });
+  const [occupato, setOccupato] = useState(false);
+  const campo = (k: keyof typeof f, etichetta: string, ph = "") => (
+    <label className="block space-y-1">
+      <span className="text-xs text-muted-foreground">{etichetta}</span>
+      <Input value={f[k]} placeholder={ph} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+    </label>
+  );
+  const salva = async () => {
+    setOccupato(true);
+    const r = await chiama<{ id: string; nuova: boolean }>("/api/schede", "POST", f);
+    setOccupato(false);
+    if (!r.ok) return errore(r.errore);
+    fatto(r.dati.id, r.dati.nuova);
+  };
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        {campo("nome", "Ragione sociale *")}
+        {campo("sito", "Sito", "https://…")}
+        {campo("partitaIva", "Partita IVA", "11 cifre (se la sai)")}
+        {campo("indirizzo", "Indirizzo e città")}
+        {campo("settore", "Settore")}
+        <label className="block space-y-1">
+          <span className="text-xs text-muted-foreground">Caso studio di riferimento</span>
+          <select className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={f.casoStudioId} onChange={(e) => setF({ ...f, casoStudioId: e.target.value })}>
+            <option value="">— nessuno —</option>
+            {casi.map((c) => <option key={c.id} value={c.id}>{c.titolo}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="text-xs text-muted-foreground">Prima di crearla il CRM cerca la stessa azienda per partita IVA, scheda Maps, sito e nome: se c&apos;è già, apre quella.</p>
+      <Button onClick={salva} disabled={occupato || !f.nome.trim()}><Plus className="h-4 w-4 mr-1" /> Crea la scheda</Button>
+    </div>
+  );
+}
+
+function DifettiDelCaso({ caso, salvato, errore }: { caso: Caso; salvato: () => void; errore: (e: Errore) => void }) {
+  const vuoto = { voce: "sito_telefono", difetto: "", risultato: "", fonte: "" };
+  const [f, setF] = useState(vuoto);
+  const [occupato, setOccupato] = useState(false);
+  const salva = async (extra: Record<string, unknown> = {}) => {
+    setOccupato(true);
+    const r = await chiama("/api/schede/difetti", "POST", { casoStudioId: caso.id, ...f, ...extra });
+    setOccupato(false);
+    if (!r.ok) return errore(r.errore);
+    setF(vuoto);
+    toast.success("Salvato");
+    salvato();
+  };
+  const disattiva = async (d: DifettoRisolto) => {
+    const r = await chiama("/api/schede/difetti", "POST", { ...d, casoStudioId: caso.id, attivo: !d.attivo });
+    if (!r.ok) return errore(r.errore);
+    salvato();
+  };
+  return (
+    <div className="space-y-2">
+      {caso.difettiRisolti.length === 0 && <p className="text-sm text-amber-600 dark:text-amber-400">Nessun difetto risolto: con questo caso l&apos;Analista non può abbinare niente.</p>}
+      {caso.difettiRisolti.map((d) => (
+        <div key={d.id} className={`rounded-md border p-2 text-sm space-y-1 ${d.attivo ? "" : "opacity-50"}`}>
+          <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">{NOMI_VOCE[d.voce as keyof typeof NOMI_VOCE] ?? d.voce}</Badge>{!d.attivo && <span className="text-xs">spento</span>}</div>
+          <div className="break-words">{d.difetto}</div>
+          <div className="text-xs text-muted-foreground break-words">Risultato: {d.risultato}{d.fonte && <> · <a className="underline" href={d.fonte} target="_blank" rel="noreferrer">fonte</a></>}</div>
+          <Button size="sm" variant="ghost" onClick={() => disattiva(d)}>{d.attivo ? "Spegni" : "Riaccendi"}</Button>
+        </div>
+      ))}
+      <div className="rounded-md border border-dashed p-2 space-y-2">
+        <div className="text-xs text-muted-foreground">Aggiungi un difetto che questo caso ha risolto</div>
+        <select className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={f.voce} onChange={(e) => setF({ ...f, voce: e.target.value })}>
+          {VOCI.map((v) => <option key={v} value={v}>{NOMI_VOCE[v]}</option>)}
+        </select>
+        <Textarea rows={2} placeholder="Il difetto, specifico (es. «da telefono il numero non si clicca»)" value={f.difetto} onChange={(e) => setF({ ...f, difetto: e.target.value })} />
+        <Textarea rows={2} placeholder="Il risultato documentato, con il numero (es. «da 2 a 9 preventivi al mese in 3 mesi»)" value={f.risultato} onChange={(e) => setF({ ...f, risultato: e.target.value })} />
+        <Input placeholder="Dove è documentato (link, facoltativo)" value={f.fonte} onChange={(e) => setF({ ...f, fonte: e.target.value })} />
+        <Button size="sm" onClick={() => salva()} disabled={occupato || !f.difetto.trim() || !f.risultato.trim()}>Salva</Button>
+      </div>
+    </div>
+  );
+}
+
+export default function SchedePage() {
+  const [dati, setDati] = useState<Dati | null>(null);
+  const [errore, setErrore] = useState<Errore | null>(null);
+
+  const carica = useCallback(async () => {
+    const r = await chiama<Dati>("/api/schede", "GET");
+    if (r.ok) setDati(r.dati);
+    else setErrore(r.errore);
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- primo caricamento
+    carica();
+  }, [carica]);
+
+  if (!dati && !errore) return <div className="space-y-3 p-4"><Skeleton className="h-8 w-48" /><Skeleton className="h-32 w-full" /><Skeleton className="h-32 w-full" /></div>;
+
+  const casiSenza = dati?.casi.filter((c) => !c.difettiRisolti.some((d) => d.attivo)).length ?? 0;
+
+  return (
+    <div className="min-w-0 space-y-4 p-4 max-w-4xl mx-auto">
+      <div className="flex items-center gap-2">
+        <Building2 className="h-6 w-6 text-primary" />
+        <h1 className="text-xl font-bold">Schede azienda</h1>
+        {dati && <Badge variant="outline">{dati.totale}</Badge>}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Aziende simili ai casi studio, con un difetto che hai già risolto per un cliente. Gli agenti riempiono la scheda; tu approvi, clicchi e mandi. Lo stato lo calcola il CRM.
+      </p>
+      {errore && <ErroreBox e={errore} chiudi={() => setErrore(null)} pagina="/schede" />}
+
+      {dati && (
+        <>
+          <Sezione id="schede-lista" titolo="Lista del mattino" conteggio={`${dati.lista.minuti}/${dati.lista.massimo} min`}>
+            {dati.lista.voci.length === 0 && <p className="text-sm text-muted-foreground">Niente da fare oggi sulle schede.</p>}
+            {dati.lista.rimandate > 0 && <p className="text-sm text-amber-600 dark:text-amber-400">{dati.lista.rimandate} voci rimandate a domani: non ci stanno nei {dati.lista.massimo} minuti.</p>}
+            {dati.lista.senzaBozza > 0 && <p className="text-xs text-muted-foreground">{dati.lista.senzaBozza} titolari pronti per il contatto aspettano la bozza del messaggio.</p>}
+            {dati.lista.voci.map((v) => (
+              <Link key={`${v.tipo}-${v.schedaId}`} href={`/schede/${v.schedaId}`} className="block">
+                <Card className="hover:bg-muted/40"><CardContent className="p-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs text-muted-foreground">{v.nome} · {v.minuti} min</div>
+                    <div className="font-medium break-words">{v.azienda}{v.titolare && <span className="font-normal text-muted-foreground"> · {v.titolare}</span>}</div>
+                    {v.difetto && <div className="text-xs text-muted-foreground line-clamp-2 break-words">{v.difetto}</div>}
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </CardContent></Card>
+              </Link>
+            ))}
+          </Sezione>
+
+          {dati.gruppi.map((g) => (
+            <Sezione key={g.codice} id={`schede-${g.codice}`} titolo={g.nome} conteggio={g.schede.length}>
+              {g.schede.length === 0 && <p className="text-sm text-muted-foreground">Nessuna.</p>}
+              {g.schede.map((s) => (
+                <Link key={s.id} href={`/schede/${s.id}`} className="block">
+                  <Card className="hover:bg-muted/40"><CardContent className="p-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium break-words">{s.azienda}</div>
+                      <div className="text-xs text-muted-foreground break-words">{[s.settore, s.titolare && `titolare: ${s.titolare}`, `agg. ${giorno(s.aggiornata)}`].filter(Boolean).join(" · ")}</div>
+                      {s.motivo && <Badge variant="outline" className={`mt-1 ${coloreStato(g.codice)}`}>{nomeMotivo(s.motivo)}{s.nota ? `: ${s.nota.slice(0, 80)}` : ""}</Badge>}
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </CardContent></Card>
+                </Link>
+              ))}
+            </Sezione>
+          ))}
+
+          {Object.keys(dati.motivi).length > 0 && (
+            <Sezione id="schede-motivi" titolo="Motivi di scarto e chiusura" conteggio={Object.values(dati.motivi).reduce((a, b) => a + b, 0)}>
+              {Object.entries(dati.motivi).sort((a, b) => b[1] - a[1]).map(([m, n]) => (
+                <div key={m} className="flex justify-between text-sm"><span>{nomeMotivo(m)}</span><span className="text-muted-foreground">{n}</span></div>
+              ))}
+            </Sezione>
+          )}
+
+          <Sezione id="schede-nuova" titolo="Nuova scheda a mano" forzaAperta={dati.totale === 0}>
+            <NuovaScheda
+              casi={dati.casi}
+              errore={setErrore}
+              fatto={(id, nuova) => {
+                toast.success(nuova ? "Scheda creata" : "C'era già: apro quella");
+                window.location.href = `/schede/${id}`;
+              }}
+            />
+          </Sezione>
+
+          <Sezione id="schede-casi" titolo="Cosa hanno risolto i casi studio" conteggio={casiSenza ? `${casiSenza} senza` : dati.casi.length}>
+            <p className="text-xs text-muted-foreground">Un difetto vale solo se un caso studio l&apos;ha risolto con un risultato documentato. Senza questo elenco l&apos;Analista non può lavorare.</p>
+            {dati.casi.map((c) => (
+              <Sezione key={c.id} id={`caso-${c.id}`} titolo={c.titolo} conteggio={c.difettiRisolti.filter((d) => d.attivo).length}>
+                <DifettiDelCaso caso={c} salvato={carica} errore={setErrore} />
+              </Sezione>
+            ))}
+          </Sezione>
+        </>
+      )}
+    </div>
+  );
+}

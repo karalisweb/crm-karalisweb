@@ -27,6 +27,9 @@ export const TIPI = [
   "RIFIUTO", // ha rifiutato la call
   "USCITA", // uscita segnata a mano, esito = motivo
   "CLIENTE", // ha firmato
+  // v3.143, schede azienda: il riscaldamento dei titolari usa anche il "mi piace" (non cambia statoPersona).
+  "MI_PIACE", // Alessio ha messo "mi piace" a un suo post
+  "MI_PIACE_RICEVUTO", // il titolare ha messo "mi piace" a un post o commento di Alessio (lo segna Alessio)
 ] as const;
 export type Tipo = (typeof TIPI)[number];
 

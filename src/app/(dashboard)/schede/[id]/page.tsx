@@ -1,0 +1,422 @@
+"use client";
+
+import { use, useCallback, useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { ArrowLeft, Check, Copy, ExternalLink, Plus, X } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Sezione } from "@/components/ui/sezione";
+import { chiama, coloreStato, ErroreBox, giorno, oggiIso, type Errore } from "@/components/schede/comuni";
+import { ESITI, MOTIVI_SCARTO, NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib/schede/stato";
+
+/**
+ * Una scheda azienda (v3.143): ogni sezione con le sue fonti, i passi possibili nello stato in cui è, il riscaldamento
+ * del titolare dopo l'approvazione. Se un passo non è ammesso il CRM dice perché (stato.ts → passoAmmesso).
+ */
+
+interface Fonte { url: string; cosa?: string | null; letto_il?: string | null }
+interface Social { social: string; url: string; ultimo_post?: string | null; letto_il?: string | null }
+interface Scheda {
+  id: string;
+  partitaIva: string | null;
+  casoStudioId: string | null;
+  fatturato: number | null;
+  dipendenti: number | null;
+  dimensioneFonte: string | null;
+  dimensioneLettaIl: string | null;
+  difetto: string | null;
+  difettoRisoltoId: string | null;
+  concorrente: { nome: string; voto?: number | null; recensioni?: number | null; fonte: string; letto_il: string } | null;
+  titolareNome: string | null;
+  titolareRuolo: string | null;
+  titolareFonti: Fonte[];
+  titolareSocial: Social[];
+  personaId: string | null;
+  bozzaMessaggio: string | null;
+  messaggioSocial: string | null;
+  createdAt: string;
+  lead: { name: string; website: string | null; address: string | null; category: string | null; phone: string | null; googleMapsUrl: string | null; googleRating: number | null; googleReviewsCount: number | null };
+  casoStudio: { id: string; titolo: string } | null;
+  difettoRisolto: { id: string; voce: string; difetto: string; risultato: string; casoStudio: { titolo: string } } | null;
+  persona: { id: string; nome: string; interazioni: { tipo: string; quando: string; esito: string | null; postUrl: string | null; testo: string | null; registrataDa: string }[] } | null;
+  osservazioni: { id: string; voce: string; esito: string; dettaglio: string | null; fonteUrl: string; lettoIl: string; agente: string }[];
+  passi: { id: string; tipo: string; motivo: string | null; nota: string | null; chi: string; quando: string }[];
+  stato: { codice: string; nome: string; motivo: string | null; nota: string | null; titolareAttivo: boolean; silenzioDal: string | null };
+}
+interface Caso { id: string; titolo: string; difettiRisolti: { id: string; voce: string; difetto: string; risultato: string; attivo: boolean }[] }
+
+const PRIMA = ["TROVATA", "ANALIZZATA", "DA_VERIFICARE", "TITOLARE_TROVATO"];
+const DOPO = ["IN_RISCALDAMENTO", "VIA_BNI", "PRONTA_CONTATTO", "CONTATTATA", "CALL_FISSATA"];
+const nomeMotivo = (m: string | null) => (m ? NOMI_MOTIVO_SCHEDA[m as keyof typeof NOMI_MOTIVO_SCHEDA] ?? m : "");
+const nomeVoce = (v: string) => NOMI_VOCE[v as keyof typeof NOMI_VOCE] ?? v;
+
+/** Cosa manca per il passo dopo: lo dice la scheda, non la memoria di Alessio. */
+function prossimo(s: Scheda): string {
+  switch (s.stato.codice) {
+    case "TROVATA":
+      return "Analisi: aggiungi le osservazioni (con fonte e data), scrivi il difetto e abbinalo a un difetto risolto da un caso studio. Poi «Segna analizzata». Nessun difetto valido → scarta.";
+    case "ANALIZZATA":
+      return "Titolare: nome, ruolo e le fonti (Registro Imprese, pagina «chi siamo», risultati di ricerca). Due pagine diverse e concordi → «Titolare trovato»; una sola → «Da verificare».";
+    case "DA_VERIFICARE":
+      return "Controlla il profilo del titolare e conferma (o scarta: titolare sbagliato).";
+    case "TITOLARE_TROVATO":
+      return "Tocca a te: sì o no. Con il sì il titolare diventa una persona del CRM.";
+    case "IN_RISCALDAMENTO":
+      return "3-4 interazioni in 2 settimane sui post del titolare (mi piace o commento in forma di domanda). Segna quello che fai e il primo segno suo.";
+    case "VIA_BNI":
+      return "Il titolare non pubblica da nessuna parte: porta la scheda nei 121 con la domanda «conosci qualcuno in questa azienda?».";
+    case "PRONTA_CONTATTO":
+      return "Il titolare ha dato un segno: scrivi (o approva) il messaggio con il difetto, il caso simile con il risultato e il link al calendario. Niente offerte gratuite.";
+    case "CONTATTATA":
+      return "Messaggio mandato: segna la risposta, la call fissata o il rifiuto.";
+    default:
+      return "";
+  }
+}
+
+function Riga({ etichetta, children }: { etichetta: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col sm:flex-row sm:gap-3 text-sm">
+      <span className="text-muted-foreground sm:w-40 shrink-0">{etichetta}</span>
+      <span className="min-w-0 break-words">{children}</span>
+    </div>
+  );
+}
+
+const Mancante = () => <span className="text-amber-600 dark:text-amber-400">mancante</span>;
+const Link2 = ({ url, testo }: { url: string; testo?: string }) => (
+  <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline break-all">{testo ?? url}<ExternalLink className="h-3 w-3 shrink-0" /></a>
+);
+
+function Campo({ etichetta, children }: { etichetta: string; children: ReactNode }) {
+  return <label className="block space-y-1"><span className="text-xs text-muted-foreground">{etichetta}</span>{children}</label>;
+}
+const Select = (p: React.SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className="w-full rounded-md border bg-background px-3 py-2 text-sm" />;
+
+export default function SchedaPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const [s, setS] = useState<Scheda | null>(null);
+  const [casi, setCasi] = useState<Caso[]>([]);
+  const [errore, setErrore] = useState<Errore | null>(null);
+  const [occupato, setOccupato] = useState(false);
+
+  const carica = useCallback(async () => {
+    const r = await chiama<{ scheda: Scheda; casi: Caso[] }>(`/api/schede/${id}`, "GET");
+    if (r.ok) {
+      setS(r.dati.scheda);
+      setCasi(r.dati.casi);
+    } else setErrore(r.errore);
+  }, [id]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- primo caricamento
+    carica();
+  }, [carica]);
+
+  /** Una chiamata che cambia la scheda: poi si ricarica (lo stato lo ricalcola il CRM). */
+  const fai = async (url: string, metodo: "POST" | "PUT", corpo: unknown, ok = "Fatto") => {
+    setOccupato(true);
+    const r = await chiama(url, metodo, corpo);
+    setOccupato(false);
+    if (!r.ok) {
+      setErrore(r.errore);
+      return false;
+    }
+    toast.success(ok);
+    setErrore(null);
+    await carica();
+    return true;
+  };
+  const sezione = (sez: string, dati: unknown, ok?: string) => fai(`/api/schede/${id}`, "PUT", { sezione: sez, dati }, ok);
+  const passo = (corpo: Record<string, unknown>, ok?: string) => fai(`/api/schede/${id}/passo`, "POST", corpo, ok);
+
+  if (!s) return <div className="space-y-3 p-4">{errore ? <ErroreBox e={errore} chiudi={() => setErrore(null)} pagina={`/schede/${id}`} /> : <><Skeleton className="h-8 w-60" /><Skeleton className="h-40 w-full" /></>}</div>;
+
+  const aperta = PRIMA.includes(s.stato.codice) || DOPO.includes(s.stato.codice);
+  const prima = PRIMA.includes(s.stato.codice);
+
+  return (
+    <div className="min-w-0 space-y-4 p-4 max-w-4xl mx-auto">
+      <Link href="/schede" className="inline-flex items-center gap-1 text-sm text-muted-foreground"><ArrowLeft className="h-4 w-4" /> Schede azienda</Link>
+      <div className="space-y-1">
+        <h1 className="text-xl font-bold break-words">{s.lead.name}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className={coloreStato(s.stato.codice)}>{s.stato.nome}</Badge>
+          {s.stato.motivo && <span className="text-sm text-muted-foreground">{nomeMotivo(s.stato.motivo)}{s.stato.nota ? `: ${s.stato.nota}` : ""}</span>}
+        </div>
+      </div>
+      {prossimo(s) && <Card className="border-primary/40"><CardContent className="p-3 text-sm"><span className="font-medium">Prossimo passo: </span>{prossimo(s)}</CardContent></Card>}
+      {errore && <ErroreBox e={errore} chiudi={() => setErrore(null)} pagina={`/schede/${id}`} />}
+
+      <Decisioni s={s} occupato={occupato} passo={passo} />
+      {DOPO.includes(s.stato.codice) && s.persona && <Riscaldamento s={s} occupato={occupato} fai={fai} />}
+      {(s.stato.codice === "PRONTA_CONTATTO" || s.bozzaMessaggio) && <Contatto s={s} aperta={aperta} occupato={occupato} sezione={sezione} />}
+
+      <Sezione id="scheda-azienda" titolo="Azienda" conteggio={s.partitaIva ? "P.IVA ok" : "P.IVA mancante"}>
+        <Riga etichetta="Sito">{s.lead.website ? <Link2 url={s.lead.website} /> : <Mancante />}</Riga>
+        <Riga etichetta="Indirizzo">{s.lead.address ?? <Mancante />}</Riga>
+        <Riga etichetta="Settore">{s.lead.category ?? <Mancante />}</Riga>
+        <Riga etichetta="Google Maps">{s.lead.googleMapsUrl ? <Link2 url={s.lead.googleMapsUrl} testo="scheda" /> : <Mancante />}{s.lead.googleRating != null && ` · ${s.lead.googleRating}★ (${s.lead.googleReviewsCount ?? 0} recensioni)`}</Riga>
+        <Riga etichetta="Partita IVA">{s.partitaIva ?? <Mancante />}</Riga>
+        <Riga etichetta="Caso studio">{s.casoStudio?.titolo ?? <Mancante />}</Riga>
+        <Riga etichetta="Creata">{giorno(s.createdAt)}</Riga>
+        {prima && <FormAzienda s={s} casi={casi} occupato={occupato} sezione={sezione} />}
+      </Sezione>
+
+      <Sezione id="scheda-dimensione" titolo="Dimensione" conteggio={s.fatturato != null || s.dipendenti != null ? "con fonte" : "mancante"}>
+        <Riga etichetta="Fatturato">{s.fatturato != null ? `${s.fatturato.toLocaleString("it-IT")} €` : <Mancante />}</Riga>
+        <Riga etichetta="Dipendenti">{s.dipendenti ?? <Mancante />}</Riga>
+        {s.dimensioneFonte && <Riga etichetta="Fonte">{<Link2 url={s.dimensioneFonte} />} · letto il {giorno(s.dimensioneLettaIl)}</Riga>}
+        {aperta && <FormDimensione occupato={occupato} sezione={sezione} />}
+      </Sezione>
+
+      <Sezione id="scheda-osservazioni" titolo="Osservazioni" conteggio={s.osservazioni.length}>
+        {s.osservazioni.length === 0 && <p className="text-sm text-muted-foreground">Nessuna osservazione ancora.</p>}
+        {s.osservazioni.map((o) => (
+          <div key={o.id} className="rounded-md border p-2 text-sm space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{nomeVoce(o.voce)}</span>
+              <Badge variant="outline" className={o.esito === "difetto" ? "border-red-500/40 text-red-600 dark:text-red-400" : o.esito === "mancante" ? "border-amber-500/40 text-amber-600 dark:text-amber-400" : ""}>{o.esito}</Badge>
+            </div>
+            {o.dettaglio && <div className="break-words">{o.dettaglio}</div>}
+            <div className="text-xs text-muted-foreground break-words"><Link2 url={o.fonteUrl} testo="fonte" /> · letto il {giorno(o.lettoIl)} · {o.agente}</div>
+          </div>
+        ))}
+        {aperta && <FormOsservazione occupato={occupato} sezione={sezione} />}
+      </Sezione>
+
+      <Sezione id="scheda-analisi" titolo="Analisi" conteggio={s.difettoRisolto ? "abbinata" : "da fare"}>
+        <Riga etichetta="Difetto principale">{s.difetto ?? <Mancante />}</Riga>
+        <Riga etichetta="Caso abbinato">{s.difettoRisolto ? <>{s.difettoRisolto.casoStudio.titolo} — {s.difettoRisolto.difetto} <span className="text-muted-foreground">(risultato: {s.difettoRisolto.risultato})</span></> : <Mancante />}</Riga>
+        <Riga etichetta="Concorrente">{s.concorrente ? <>{s.concorrente.nome}{s.concorrente.voto != null && ` · ${s.concorrente.voto}★`}{s.concorrente.recensioni != null && ` (${s.concorrente.recensioni})`} · <Link2 url={s.concorrente.fonte} testo="fonte" /></> : <Mancante />}</Riga>
+        {s.stato.codice === "TROVATA" && <FormAnalisi s={s} casi={casi} occupato={occupato} sezione={sezione} passo={passo} />}
+      </Sezione>
+
+      <Sezione id="scheda-titolare" titolo="Titolare" conteggio={s.titolareNome ? `${s.titolareFonti.length} font${s.titolareFonti.length === 1 ? "e" : "i"}` : "mancante"}>
+        <Riga etichetta="Nome">{s.titolareNome ?? <Mancante />}{s.titolareRuolo && ` · ${s.titolareRuolo}`}</Riga>
+        <Riga etichetta="Fonti">{s.titolareFonti.length ? <span className="space-y-1 block">{s.titolareFonti.map((f) => <span key={f.url} className="block"><Link2 url={f.url} testo={f.cosa || f.url} /> · {giorno(f.letto_il)}</span>)}</span> : <Mancante />}</Riga>
+        <Riga etichetta="Social">{s.titolareSocial.length ? <span className="space-y-1 block">{s.titolareSocial.map((x) => <span key={x.url} className="block"><Link2 url={x.url} testo={x.social} /> · ultimo post {x.ultimo_post ? giorno(x.ultimo_post) : "mai visto"}</span>)}</span> : <Mancante />}</Riga>
+        {s.persona && <Riga etichetta="Nel CRM">{s.persona.nome}</Riga>}
+        {["ANALIZZATA", "DA_VERIFICARE", "TITOLARE_TROVATO"].includes(s.stato.codice) && <FormTitolare s={s} occupato={occupato} sezione={sezione} passo={passo} />}
+      </Sezione>
+
+      <Sezione id="scheda-passi" titolo="Passi" conteggio={s.passi.length}>
+        {s.passi.map((p) => (
+          <div key={p.id} className="text-sm flex flex-wrap gap-x-2">
+            <span className="text-muted-foreground">{giorno(p.quando)}</span>
+            <span className="font-medium">{p.tipo}</span>
+            {p.motivo && <span>{nomeMotivo(p.motivo)}</span>}
+            {p.nota && <span className="text-muted-foreground break-words">«{p.nota}»</span>}
+            <span className="text-muted-foreground">· {p.chi}</span>
+          </div>
+        ))}
+      </Sezione>
+    </div>
+  );
+}
+
+type Sez = (sez: string, dati: unknown, ok?: string) => Promise<boolean>;
+type Pas = (corpo: Record<string, unknown>, ok?: string) => Promise<boolean>;
+
+function FormAzienda({ s, casi, occupato, sezione }: { s: Scheda; casi: Caso[]; occupato: boolean; sezione: Sez }) {
+  const [piva, setPiva] = useState(s.partitaIva ?? "");
+  const [caso, setCaso] = useState(s.casoStudioId ?? "");
+  return (
+    <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] items-end border-t pt-2">
+      <Campo etichetta="Partita IVA"><Input value={piva} onChange={(e) => setPiva(e.target.value)} placeholder="11 cifre" /></Campo>
+      <Campo etichetta="Caso studio"><Select value={caso} onChange={(e) => setCaso(e.target.value)}><option value="">—</option>{casi.map((c) => <option key={c.id} value={c.id}>{c.titolo}</option>)}</Select></Campo>
+      <Button variant="outline" disabled={occupato} onClick={() => sezione("azienda", { partita_iva: piva, caso_studio_id: caso || null }, "Salvato")}>Salva</Button>
+    </div>
+  );
+}
+
+function FormDimensione({ occupato, sezione }: { occupato: boolean; sezione: Sez }) {
+  const [f, setF] = useState({ fatturato: "", dipendenti: "", fonte: "", letto_il: oggiIso() });
+  return (
+    <div className="grid gap-2 sm:grid-cols-2 border-t pt-2">
+      <Campo etichetta="Fatturato (euro)"><Input inputMode="numeric" value={f.fatturato} onChange={(e) => setF({ ...f, fatturato: e.target.value })} /></Campo>
+      <Campo etichetta="Dipendenti"><Input inputMode="numeric" value={f.dipendenti} onChange={(e) => setF({ ...f, dipendenti: e.target.value })} /></Campo>
+      <Campo etichetta="Fonte (pagina) *"><Input value={f.fonte} onChange={(e) => setF({ ...f, fonte: e.target.value })} placeholder="https://…" /></Campo>
+      <Campo etichetta="Letto il *"><Input type="date" value={f.letto_il} onChange={(e) => setF({ ...f, letto_il: e.target.value })} /></Campo>
+      <Button variant="outline" disabled={occupato} onClick={() => sezione("dimensione", f, "Dimensione salvata")}>Salva la dimensione</Button>
+    </div>
+  );
+}
+
+function FormOsservazione({ occupato, sezione }: { occupato: boolean; sezione: Sez }) {
+  const vuoto = { voce: "sito_telefono", esito: "difetto", dettaglio: "", fonte: "", letto_il: oggiIso() };
+  const [f, setF] = useState(vuoto);
+  return (
+    <div className="grid gap-2 sm:grid-cols-2 border-t pt-2">
+      <Campo etichetta="Voce"><Select value={f.voce} onChange={(e) => setF({ ...f, voce: e.target.value })}>{VOCI.map((v) => <option key={v} value={v}>{NOMI_VOCE[v]}</option>)}</Select></Campo>
+      <Campo etichetta="Esito"><Select value={f.esito} onChange={(e) => setF({ ...f, esito: e.target.value })}>{ESITI.map((v) => <option key={v} value={v}>{v}</option>)}</Select></Campo>
+      <div className="sm:col-span-2"><Campo etichetta="Cosa si vede"><Textarea rows={2} value={f.dettaglio} onChange={(e) => setF({ ...f, dettaglio: e.target.value })} /></Campo></div>
+      <Campo etichetta="Fonte (pagina) *"><Input value={f.fonte} onChange={(e) => setF({ ...f, fonte: e.target.value })} placeholder="https://…" /></Campo>
+      <Campo etichetta="Letto il *"><Input type="date" value={f.letto_il} onChange={(e) => setF({ ...f, letto_il: e.target.value })} /></Campo>
+      <Button variant="outline" disabled={occupato} onClick={async () => (await sezione("osservazione", f, "Osservazione aggiunta")) && setF(vuoto)}><Plus className="h-4 w-4 mr-1" /> Aggiungi</Button>
+    </div>
+  );
+}
+
+function FormAnalisi({ s, casi, occupato, sezione, passo }: { s: Scheda; casi: Caso[]; occupato: boolean; sezione: Sez; passo: Pas }) {
+  const [difetto, setDifetto] = useState(s.difetto ?? "");
+  const [dr, setDr] = useState(s.difettoRisoltoId ?? "");
+  const [c, setC] = useState({ nome: "", voto: "", recensioni: "", fonte: "", letto_il: oggiIso() });
+  const opzioni = casi.flatMap((k) => k.difettiRisolti.filter((d) => d.attivo).map((d) => ({ ...d, caso: k.titolo })));
+  return (
+    <div className="space-y-2 border-t pt-2">
+      <Campo etichetta="Difetto principale (una frase, specifico)"><Textarea rows={2} value={difetto} onChange={(e) => setDifetto(e.target.value)} /></Campo>
+      <Campo etichetta="Già risolto da">
+        <Select value={dr} onChange={(e) => setDr(e.target.value)}>
+          <option value="">— scegli un difetto risolto —</option>
+          {opzioni.map((d) => <option key={d.id} value={d.id}>{d.caso} · {nomeVoce(d.voce)} · {d.difetto.slice(0, 60)}</option>)}
+        </Select>
+      </Campo>
+      {opzioni.length === 0 && <p className="text-xs text-amber-600 dark:text-amber-400">Nessun caso studio ha ancora difetti risolti: aggiungili nella pagina delle schede.</p>}
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Campo etichetta="Concorrente (facoltativo)"><Input value={c.nome} onChange={(e) => setC({ ...c, nome: e.target.value })} /></Campo>
+        <div className="grid grid-cols-2 gap-2">
+          <Campo etichetta="Voto"><Input inputMode="decimal" value={c.voto} onChange={(e) => setC({ ...c, voto: e.target.value })} /></Campo>
+          <Campo etichetta="Recensioni"><Input inputMode="numeric" value={c.recensioni} onChange={(e) => setC({ ...c, recensioni: e.target.value })} /></Campo>
+        </div>
+        <Campo etichetta="Fonte del concorrente"><Input value={c.fonte} onChange={(e) => setC({ ...c, fonte: e.target.value })} placeholder="https://…" /></Campo>
+        <Campo etichetta="Letto il"><Input type="date" value={c.letto_il} onChange={(e) => setC({ ...c, letto_il: e.target.value })} /></Campo>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={occupato} onClick={() => sezione("analisi", { difetto, difetto_risolto_id: dr || null, ...(c.nome.trim() ? { concorrente: { ...c, voto: c.voto ? Number(c.voto.replace(",", ".")) : null } } : {}) }, "Analisi salvata")}>Salva l&apos;analisi</Button>
+        <Button disabled={occupato} onClick={() => passo({ tipo: "ANALIZZATA" }, "Analizzata")}><Check className="h-4 w-4 mr-1" /> Segna analizzata</Button>
+      </div>
+      {s.difetto !== difetto && <p className="text-xs text-muted-foreground">Salva l&apos;analisi prima di segnarla analizzata.</p>}
+    </div>
+  );
+}
+
+function FormTitolare({ s, occupato, sezione, passo }: { s: Scheda; occupato: boolean; sezione: Sez; passo: Pas }) {
+  const [nome, setNome] = useState(s.titolareNome ?? "");
+  const [ruolo, setRuolo] = useState(s.titolareRuolo ?? "");
+  const [fonti, setFonti] = useState<Fonte[]>(s.titolareFonti.length ? s.titolareFonti.map((f) => ({ ...f, letto_il: f.letto_il?.slice(0, 10) ?? oggiIso() })) : [{ url: "", cosa: "", letto_il: oggiIso() }]);
+  const [social, setSocial] = useState<Social[]>(s.titolareSocial.map((x) => ({ ...x, ultimo_post: x.ultimo_post?.slice(0, 10) ?? "", letto_il: x.letto_il?.slice(0, 10) ?? oggiIso() })));
+  const salva = () =>
+    sezione("titolare", { nome, ruolo, fonti: fonti.filter((f) => f.url.trim()), social: social.filter((x) => x.url.trim()).map((x) => ({ ...x, ultimo_post: x.ultimo_post || null })) }, "Titolare salvato");
+  const ancoraPrima = ["ANALIZZATA", "DA_VERIFICARE"].includes(s.stato.codice);
+  return (
+    <div className="space-y-2 border-t pt-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Campo etichetta="Nome e cognome"><Input value={nome} onChange={(e) => setNome(e.target.value)} /></Campo>
+        <Campo etichetta="Ruolo"><Input value={ruolo} onChange={(e) => setRuolo(e.target.value)} placeholder="titolare, legale rappresentante…" /></Campo>
+      </div>
+      <div className="text-xs text-muted-foreground">Fonti che lo confermano (mai dedotto dall&apos;email o dal nome dell&apos;azienda)</div>
+      {fonti.map((f, i) => (
+        <div key={i} className="grid gap-2 sm:grid-cols-[2fr_1fr_auto_auto] items-end">
+          <Input value={f.url} placeholder="https://… (pagina)" onChange={(e) => setFonti(fonti.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))} />
+          <Input value={f.cosa ?? ""} placeholder="es. Registro Imprese" onChange={(e) => setFonti(fonti.map((x, j) => (j === i ? { ...x, cosa: e.target.value } : x)))} />
+          <Input type="date" value={f.letto_il ?? ""} onChange={(e) => setFonti(fonti.map((x, j) => (j === i ? { ...x, letto_il: e.target.value } : x)))} />
+          <Button variant="ghost" size="icon" aria-label="Togli" onClick={() => setFonti(fonti.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
+        </div>
+      ))}
+      <Button variant="ghost" size="sm" onClick={() => setFonti([...fonti, { url: "", cosa: "", letto_il: oggiIso() }])}><Plus className="h-3.5 w-3.5 mr-1" /> Fonte</Button>
+      <div className="text-xs text-muted-foreground">Social del titolare (profili personali) e data dell&apos;ultimo post</div>
+      {social.map((x, i) => (
+        <div key={i} className="grid gap-2 sm:grid-cols-[1fr_2fr_1fr_auto] items-end">
+          <Select value={x.social} onChange={(e) => setSocial(social.map((y, j) => (j === i ? { ...y, social: e.target.value } : y)))}>
+            <option value="linkedin">LinkedIn</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option>
+          </Select>
+          <Input value={x.url} placeholder="https://…" onChange={(e) => setSocial(social.map((y, j) => (j === i ? { ...y, url: e.target.value } : y)))} />
+          <Input type="date" title="Ultimo post" value={x.ultimo_post ?? ""} onChange={(e) => setSocial(social.map((y, j) => (j === i ? { ...y, ultimo_post: e.target.value } : y)))} />
+          <Button variant="ghost" size="icon" aria-label="Togli" onClick={() => setSocial(social.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
+        </div>
+      ))}
+      <Button variant="ghost" size="sm" onClick={() => setSocial([...social, { social: "linkedin", url: "", ultimo_post: "", letto_il: oggiIso() }])}><Plus className="h-3.5 w-3.5 mr-1" /> Social</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={occupato} onClick={salva}>Salva il titolare</Button>
+        {ancoraPrima && <Button disabled={occupato} onClick={() => passo({ tipo: "TITOLARE_DUE_FONTI" }, "Titolare trovato")}><Check className="h-4 w-4 mr-1" /> Due fonti: trovato</Button>}
+        {s.stato.codice === "ANALIZZATA" && <Button variant="outline" disabled={occupato} onClick={() => passo({ tipo: "TITOLARE_UNA_FONTE" }, "Da verificare")}>Una fonte: da verificare</Button>}
+      </div>
+    </div>
+  );
+}
+
+/** Sì / no / conferma del titolare / scarto: i passi che toccano ad Alessio. */
+function Decisioni({ s, occupato, passo }: { s: Scheda; occupato: boolean; passo: Pas }) {
+  const [scarto, setScarto] = useState(false);
+  const [motivo, setMotivo] = useState<string>(s.stato.codice === "TROVATA" ? "FUORI_PROFILO" : s.stato.codice === "DA_VERIFICARE" ? "TITOLARE_SBAGLIATO" : "ALESSIO");
+  const [nota, setNota] = useState("");
+  if (!PRIMA.includes(s.stato.codice)) return null;
+  return (
+    <Card><CardContent className="p-3 space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {s.stato.codice === "TITOLARE_TROVATO" && <Button disabled={occupato} onClick={() => passo({ decisione: "si" }, "Approvata")}><Check className="h-4 w-4 mr-1" /> Sì, approvo</Button>}
+        {s.stato.codice === "DA_VERIFICARE" && <Button disabled={occupato} onClick={() => passo({ decisione: "conferma_titolare" }, "Titolare confermato")}><Check className="h-4 w-4 mr-1" /> Ho visto il profilo: è lui</Button>}
+        <Button variant={s.stato.codice === "TITOLARE_TROVATO" ? "outline" : "ghost"} onClick={() => setScarto(!scarto)}><X className="h-4 w-4 mr-1" /> {s.stato.codice === "TITOLARE_TROVATO" ? "No" : "Scarta"}</Button>
+      </div>
+      {scarto && (
+        <div className="space-y-2 rounded-md border p-2">
+          <Campo etichetta="Perché"><Select value={motivo} onChange={(e) => setMotivo(e.target.value)}>{MOTIVI_SCARTO.map((m) => <option key={m} value={m}>{NOMI_MOTIVO_SCHEDA[m]}</option>)}</Select></Campo>
+          <Textarea rows={2} placeholder="Due parole (obbligatorie se la scarti tu)" value={nota} onChange={(e) => setNota(e.target.value)} />
+          <Button variant="destructive" disabled={occupato} onClick={() => passo(s.stato.codice === "TITOLARE_TROVATO" ? { decisione: "no", motivo, nota } : { tipo: "SCARTATA", motivo, nota }, "Scartata (resta con il motivo)")}>Scarta</Button>
+        </div>
+      )}
+    </CardContent></Card>
+  );
+}
+
+const MOSSE: { tipo: string; etichetta: string; esito?: string }[] = [
+  { tipo: "MI_PIACE", etichetta: "Ho messo mi piace" },
+  { tipo: "COMMENTO", etichetta: "Ho commentato" },
+  { tipo: "SEGUITO", etichetta: "Lo seguo" },
+  { tipo: "COLLEGAMENTO_CHIESTO", etichetta: "Ho chiesto il collegamento" },
+];
+const SEGNI: { tipo: string; etichetta: string; esito?: string }[] = [
+  { tipo: "RISPOSTA_A_COMMENTO", etichetta: "Mi ha risposto" },
+  { tipo: "MI_PIACE_RICEVUTO", etichetta: "Mi ha messo mi piace" },
+  { tipo: "COLLEGAMENTO_ACCETTATO", etichetta: "Ha accettato il collegamento" },
+];
+const ESITI_CONTATTO: { tipo: string; etichetta: string; esito?: string }[] = [
+  { tipo: "RICHIESTA_CALL", etichetta: "Messaggio mandato" },
+  { tipo: "CALL_PRENOTATA", etichetta: "Call fissata" },
+  { tipo: "RIFIUTO", etichetta: "Ha rifiutato" },
+];
+const NOMI_INTERAZIONE: Record<string, string> = Object.fromEntries([...MOSSE, ...SEGNI, ...ESITI_CONTATTO].map((m) => [m.tipo, m.etichetta]));
+
+function Riscaldamento({ s, occupato, fai }: { s: Scheda; occupato: boolean; fai: (url: string, metodo: "POST" | "PUT", corpo: unknown, ok?: string) => Promise<boolean> }) {
+  const [post, setPost] = useState("");
+  const segna = (tipo: string) => fai("/api/acquisizione/fatto", "POST", { personaId: s.persona!.id, tipo, postUrl: post.trim() || null }, "Segnato").then((ok) => ok && setPost(""));
+  const interazioni = s.persona!.interazioni;
+  const pulsanti = (lista: typeof MOSSE) => lista.map((m) => <Button key={m.tipo} size="sm" variant="outline" disabled={occupato} onClick={() => segna(m.tipo)}>{m.etichetta}</Button>);
+  return (
+    <Sezione id="scheda-riscaldamento" titolo="Riscaldamento del titolare" conteggio={interazioni.length}>
+      {s.stato.silenzioDal && <p className="text-xs text-muted-foreground">Senza un suo segno esce il {giorno(new Date(new Date(s.stato.silenzioDal).getTime() + 28 * 86_400_000))}.</p>}
+      {interazioni.map((i, k) => (
+        <div key={k} className="text-sm flex flex-wrap gap-x-2">
+          <span className="text-muted-foreground">{giorno(i.quando)}</span>
+          <span>{NOMI_INTERAZIONE[i.tipo] ?? i.tipo}</span>
+          {i.postUrl && <a href={i.postUrl} target="_blank" rel="noreferrer" className="underline">post</a>}
+        </div>
+      ))}
+      <Input value={post} onChange={(e) => setPost(e.target.value)} placeholder="Link del post (per mi piace, commenti e risposte)" />
+      <div className="text-xs text-muted-foreground">Cosa hai fatto</div>
+      <div className="flex flex-wrap gap-2">{pulsanti(MOSSE)}</div>
+      <div className="text-xs text-muted-foreground">Un suo segno (basta il primo)</div>
+      <div className="flex flex-wrap gap-2">{pulsanti(SEGNI)}</div>
+      {["PRONTA_CONTATTO", "CONTATTATA"].includes(s.stato.codice) && (<><div className="text-xs text-muted-foreground">Il contatto</div><div className="flex flex-wrap gap-2">{pulsanti(ESITI_CONTATTO)}</div></>)}
+    </Sezione>
+  );
+}
+
+function Contatto({ s, aperta, occupato, sezione }: { s: Scheda; aperta: boolean; occupato: boolean; sezione: Sez }) {
+  const [testo, setTesto] = useState(s.bozzaMessaggio ?? "");
+  return (
+    <Sezione id="scheda-contatto" titolo="Primo contatto" conteggio={s.bozzaMessaggio ? "bozza pronta" : "senza bozza"} forzaAperta={s.stato.codice === "PRONTA_CONTATTO"}>
+      <p className="text-xs text-muted-foreground">Il difetto osservato, il caso simile con il suo risultato, la proposta di call con il link al calendario. Poche righe, niente offerte gratuite.</p>
+      <Textarea rows={6} value={testo} onChange={(e) => setTesto(e.target.value)} disabled={!aperta} />
+      <div className="flex flex-wrap gap-2">
+        {aperta && <Button variant="outline" disabled={occupato} onClick={() => sezione("contatto", { bozza_messaggio: testo }, "Bozza salvata")}>Salva la bozza</Button>}
+        <Button variant="outline" onClick={() => navigator.clipboard.writeText(testo).then(() => toast.success("Copiato"))}><Copy className="h-4 w-4 mr-1" /> Copia</Button>
+      </div>
+    </Sezione>
+  );
+}

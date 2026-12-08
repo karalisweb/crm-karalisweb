@@ -105,6 +105,19 @@ export default function GuidaPage() {
           <Tip>Su LinkedIn il collegamento si chiede solo a chi ha risposto almeno a un tuo commento: finché non risponde, continui a commentare. L&apos;agente di claude.ai lavora nel CRM con il <strong>connettore</strong> (Collegamento con Claude, in fondo a Passi di oggi): legge, scrive bozze e risposte, ma non clicca mai al posto tuo.</Tip>
         </Section>
 
+        {/* v3.143: schede azienda */}
+        <Section title="Fuori BNI: Schede azienda" icon={ListChecks}>
+          <p>
+            Una scheda per ogni azienda simile ai tuoi casi studio. Gli agenti la riempiono (dalla Fase 2), tu approvi, clicchi
+            e mandi. Lo stato lo calcola il CRM: non si scrive mai a mano. La pagina è <strong>Schede azienda</strong>, nel menu FUORI BNI.
+          </p>
+          <Step n={1}><strong>Prima di tutto</strong>: in fondo alla pagina, «Cosa hanno risolto i casi studio». Per ogni caso scrivi i difetti che hai risolto e il risultato con il numero. Un difetto vale solo se è lì.</Step>
+          <Step n={2}><strong>Trovata → Analizzata</strong>: osservazioni con la pagina da cui vengono e la data, il difetto in una frase, abbinato a un difetto risolto. Nessun difetto valido: si scarta con il motivo.</Step>
+          <Step n={3}><strong>Il titolare</strong>: nome e fonti. Due pagine diverse che dicono lo stesso nome → trovato; una sola → «da verificare», guardi tu il profilo e confermi.</Step>
+          <Step n={4}><strong>Sì o no</strong>: con il sì il titolare entra nel CRM. Se pubblica da qualche parte si scalda (mi piace, commenti come domande), se no va «via BNI». Al primo suo segno: il messaggio con il difetto, il caso simile e il link al calendario. Niente offerte gratuite.</Step>
+          <Tip>Le schede scartate non si cancellano: restano con il motivo, così non tornano e i motivi si contano.</Tip>
+        </Section>
+
         {/* SEZIONE 0: Squadra di agenti (v3.44) */}
         <Section title="Il motore 121 (come si lavora da ottobre 2026)" icon={Handshake}>
           <p>

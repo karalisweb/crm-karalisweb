@@ -48,7 +48,8 @@ export async function salvaConfig(input: { testi?: unknown; limiti?: unknown }) 
 
 const WHERE_FLUSSO: Prisma.PersonaWhereInput = {
   bniMembroId: null,
-  fonte: { not: "bni" },
+  // v3.143: i titolari delle schede azienda hanno la loro tattica (conteggi separati), non entrano in "Passi di oggi".
+  fonte: { notIn: ["bni", "scheda"] },
   OR: [{ fonte: { in: [...FONTI_DEL_FLUSSO] } }, { interazioni: { some: {} } }],
 };
 

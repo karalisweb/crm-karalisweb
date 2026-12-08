@@ -13,6 +13,7 @@ import {
   FileText,
   Footprints,
   ListChecks,
+  Building2,
 } from "lucide-react";
 
 // Badge types per colore
@@ -59,6 +60,7 @@ export const navSections: NavSection[] = [
     title: "FUORI BNI",
     items: [
       { href: "/passi", label: "Passi di oggi", icon: ListChecks },
+      { href: "/schede", label: "Schede azienda", icon: Building2 },
     ],
   },
   {

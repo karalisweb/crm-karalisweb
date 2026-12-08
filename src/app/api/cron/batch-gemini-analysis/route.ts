@@ -68,6 +68,8 @@ export async function POST(request: NextRequest) {
   const leads = await db.lead.findMany({
     where: {
       website: { not: null },
+      // v3.143: le aziende nate da una scheda azienda le analizza la catena di agenti, non questo giro.
+      source: { not: "scheda" },
       // Solo lead in stage iniziali (non quelli già in pipeline avanzata)
       pipelineStage: {
         in: [

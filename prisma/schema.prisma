@@ -287,6 +287,7 @@ model Lead {
   // Fase 1 Ricerca (v3.47): persone collegate (titolari) e chi l'ha trovata.
   persone       Persona[]
   ritrovamenti  Ritrovamento[]
+  scheda        SchedaAzienda? // v3.143: la scheda della catena di agenti (una per azienda)
   membriBni     BniMembro[]    @relation("MembroAzienda")
   lavorazione   Lavorazione?
 
@@ -1536,7 +1537,9 @@ model CasoStudio {
   updatedAt       DateTime  @updatedAt @map("updated_at")
   confermatoAt    DateTime? @map("confermato_at")
 
-  chiavi ChiaveRicerca[]
+  chiavi         ChiaveRicerca[]
+  schede         SchedaAzienda[]
+  difettiRisolti DifettoRisolto[]
 
   @@map("casi_studio")
 }
@@ -1597,6 +1600,7 @@ model Persona {
   ritrovamenti  Ritrovamento[]
   interazioni   Interazione[]
   bozze         BozzaCommento[]
+  schede        SchedaAzienda[]
 
   @@index([leadId])
   @@index([bniMembroId])
@@ -1799,4 +1803,101 @@ model ConnettorePermesso {
 
   @@index([userId])
   @@map("connettore_permessi")
+}
+
+// ─── v3.143 — Catena di agenti sulla scheda azienda (PROGETTO-CATENA-SCHEDE-AZIENDA.md) ───────────────────────
+// L'anagrafica resta su `leads` (nessuna colonna nuova lì). Lo stato NON è una colonna: si calcola dai passi e dalle
+// interazioni del titolare (src/lib/schede/stato.ts).
+
+/// La scheda azienda: l'unico oggetto che passa da un agente all'altro.
+model SchedaAzienda {
+  id                String          @id @default(uuid())
+  leadId            String          @unique @map("lead_id")
+  lead              Lead            @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  // Origine
+  casoStudioId      String?         @map("caso_studio_id")
+  casoStudio        CasoStudio?     @relation(fields: [casoStudioId], references: [id], onDelete: SetNull)
+  profilo           Json            @default("{}") // settore, zona, fatturato/dipendenti min-max, parole chiave
+  // Dimensione: vuota = mancante
+  partitaIva        String?         @map("partita_iva")
+  fatturato         Int? // euro
+  dipendenti        Int?
+  dimensioneFonte   String?         @map("dimensione_fonte")
+  dimensioneLettaIl DateTime?       @map("dimensione_letta_il")
+  // Analisi
+  difetto           String?         @db.Text
+  difettoRisoltoId  String?         @map("difetto_risolto_id")
+  difettoRisolto    DifettoRisolto? @relation(fields: [difettoRisoltoId], references: [id], onDelete: SetNull)
+  concorrente       Json? // { nome, voto, recensioni, fonte, letto_il }
+  // Titolare
+  titolareNome      String?         @map("titolare_nome")
+  titolareRuolo     String?         @map("titolare_ruolo")
+  titolareFonti     Json            @default("[]") @map("titolare_fonti") // [{ url, cosa, letto_il }]
+  titolareSocial    Json            @default("[]") @map("titolare_social") // [{ social, url, ultimo_post, letto_il }]
+  personaId         String?         @map("persona_id")
+  persona           Persona?        @relation(fields: [personaId], references: [id], onDelete: SetNull)
+  // Primo contatto
+  bozzaMessaggio    String?         @db.Text @map("bozza_messaggio")
+  messaggioSocial   String?         @map("messaggio_social")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  osservazioni SchedaOsservazione[]
+  passi        SchedaPasso[]
+
+  @@index([partitaIva])
+  @@index([personaId])
+  @@map("schede_azienda")
+}
+
+/// Una voce della lista di controllo: senza fonte e data non entra (NOT NULL nel DB).
+model SchedaOsservazione {
+  id        String        @id @default(uuid())
+  schedaId  String        @map("scheda_id")
+  scheda    SchedaAzienda @relation(fields: [schedaId], references: [id], onDelete: Cascade)
+  voce      String // vedi VOCI in src/lib/schede/stato.ts
+  esito     String // ok | difetto | mancante
+  dettaglio String?       @db.Text
+  fonteUrl  String        @map("fonte_url")
+  lettoIl   DateTime      @map("letto_il")
+  agente    String        @default("alessio")
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  @@index([schedaId])
+  @@map("scheda_osservazioni")
+}
+
+/// Il registro dei fatti della scheda: da qui si calcola lo stato. Le schede scartate restano col motivo.
+model SchedaPasso {
+  id       String        @id @default(uuid())
+  schedaId String        @map("scheda_id")
+  scheda   SchedaAzienda @relation(fields: [schedaId], references: [id], onDelete: Cascade)
+  tipo     String // vedi PASSI in src/lib/schede/stato.ts
+  motivo   String? // per SCARTATA
+  nota     String?       @db.Text
+  chi      String        @default("alessio") // alessio | agente:<nome> | regola
+  quando   DateTime      @default(now())
+  chiave   String        @unique
+
+  @@index([schedaId, quando])
+  @@index([tipo, quando])
+  @@map("scheda_passi")
+}
+
+/// Cosa un caso studio ha già risolto, con il risultato documentato: senza, l'Analista non può abbinare un difetto.
+model DifettoRisolto {
+  id           String          @id @default(uuid())
+  casoStudioId String          @map("caso_studio_id")
+  casoStudio   CasoStudio      @relation(fields: [casoStudioId], references: [id], onDelete: Cascade)
+  voce         String
+  difetto      String          @db.Text
+  risultato    String          @db.Text
+  fonte        String?
+  attivo       Boolean         @default(true)
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  schede       SchedaAzienda[]
+
+  @@index([casoStudioId])
+  @@map("difetti_risolti")
 }
