@@ -26,7 +26,7 @@ import { scaricaPagina, scaricaTesto } from "@/lib/agents/pagina";
 import { eAutomatica, filtroMittente, stessoMittente, testoRisposta } from "@/lib/agents/risposte-regole";
 import { caricaConfig } from "@/lib/acquisizione/server";
 import { chiaveInterazione } from "@/lib/acquisizione/stato";
-import { analizzaScheda } from "./analista";
+import { analizzaScheda, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
 import { emailNelleFonti, LIMITI_CATENA, messaggiRimasti, messaggioValido, nomeDiBattesimo, oraDiRoma, orarioDiInvio, sceltaEmail, titolareDaFonti } from "./catena-regole";
 import { aggiornaScheda, aggiungiPasso, decidiScheda, ErroreSchede, leggiScheda } from "./server";
 
@@ -428,7 +428,20 @@ export async function giroSchede(oggi = new Date(), opz: { prova?: boolean; senz
   const giaAnalizzate = await tentateDiRecente("analista_scheda", oggi);
   for (const id of await schedeIn("TROVATA", oggi, giaAnalizzate, LIMITI_CATENA.analisiPerGiro)) {
     const r = await passo("analista", id, () => analizzaScheda(id, "analista"));
-    if (r) g.analizzate.push({ scheda: id, azienda: r.azienda, esito: r.esito === "analizzata" ? `problema: ${r.difetto}` : "scartata: nessun problema risolvibile" });
+    if (r) {
+      g.analizzate.push({ scheda: id, azienda: r.azienda, esito: r.esito === "analizzata" ? `problema: ${r.difetto}` : "scartata: nessun problema risolvibile" });
+      continue;
+    }
+    // Sito morto o senza testo: per questa tattica l'azienda non serve, si scarta con il motivo (non torna).
+    const ultimo = g.errori.at(-1);
+    if (ultimo?.scheda === id && (SITO_MORTO.test(ultimo.errore) || SITO_ILLEGGIBILE.test(ultimo.errore))) {
+      const nota = SITO_MORTO.test(ultimo.errore) ? `Il sito non risponde: ${ultimo.errore}` : `Il sito non ha testo leggibile, neanche col browser.`;
+      const ok = await passo("scarto sito", id, () => aggiungiPasso(id, "SCARTATA", { motivo: "FUORI_PROFILO", nota: nota.slice(0, 300), chi: "analista" }));
+      if (ok) {
+        g.errori.pop();
+        g.analizzate.push({ scheda: id, azienda: (await leggiScheda(id, oggi)).lead.name, esito: `scartata: ${nota.slice(0, 120)}` });
+      }
+    }
   }
 
   // 3. Investigatore

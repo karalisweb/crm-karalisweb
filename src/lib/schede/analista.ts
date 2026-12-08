@@ -38,8 +38,20 @@ function testoDi(html: string): string {
 export async function leggiSito(website: string): Promise<PaginaLetta[]> {
   const home = await scaricaPagina(website);
   const taglia = (url: string, t: string): PaginaLetta => ({ url, testo: t.slice(0, MAX_TESTO_PAGINA), troncata: t.length > MAX_TESTO_PAGINA });
-  const pagine: PaginaLetta[] = [taglia(home.url, testoDi(home.html))];
-  const $ = cheerio.load(home.html);
+  let htmlHome = home.html;
+  let testoHome = testoDi(htmlHome);
+  // v3.146: un sito fatto col JavaScript (Wix, React…) dà quasi niente all'HTML: si apre col browser del server.
+  const conBrowser = testoHome.length < 300;
+  if (conBrowser) {
+    const { leggiPaginaPubblica } = await import("@/lib/agents/fotografo");
+    const r = await leggiPaginaPubblica(home.url, 3000).catch(() => null);
+    if (r && r.testo.length > testoHome.length) {
+      htmlHome = r.html;
+      testoHome = r.testo.replace(/\s+/g, " ").trim();
+    }
+  }
+  const pagine: PaginaLetta[] = [taglia(home.url, testoHome)];
+  const $ = cheerio.load(htmlHome);
   const link = new Map<string, string>();
   $("a[href]").each((_, a) => {
     const h = $(a).attr("href") ?? "";
@@ -52,14 +64,25 @@ export async function leggiSito(website: string): Promise<PaginaLetta[]> {
       /* link non valido */
     }
   });
+  let aperteColBrowser = 0;
   for (const url of [...link.values()].slice(0, MAX_PAGINE)) {
     const h = await scaricaTesto(url);
-    if (!h) continue;
-    const testo = testoDi(h);
+    let testo = h ? testoDi(h) : "";
+    if (testo.length <= 150 && conBrowser && aperteColBrowser < 3) {
+      aperteColBrowser++;
+      const { leggiPaginaPubblica } = await import("@/lib/agents/fotografo");
+      const r = await leggiPaginaPubblica(url, 2500).catch(() => null);
+      if (r) testo = r.testo.replace(/\s+/g, " ").trim();
+    }
     if (testo.length > 150) pagine.push(taglia(url, testo));
   }
   return pagine;
 }
+
+/** Il sito non c'è più o non risponde: l'azienda per questa tattica non serve. */
+export const SITO_MORTO = /non risolvibile|ENOTFOUND|ECONNREFUSED|risponde (4|5)\d\d|fetch failed|certificate|timeout|aborted/i;
+/** Il sito non ha testo leggibile neanche col browser. */
+export const SITO_ILLEGGIBILE = /troppo poco testo leggibile/i;
 
 /** I difetti risolti dei casi studio attivi, il più recente prima. */
 export async function difettiDaControllare(): Promise<DifettoDaControllare[]> {

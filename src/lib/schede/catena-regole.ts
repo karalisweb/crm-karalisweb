@@ -7,9 +7,9 @@ import { nelNomeAzienda, norma, parlaDi, type Fonte } from "@/lib/agents/chi-dec
 
 /** Quante schede nuove a settimana, quante analisi/indagini a giro, quanti primi messaggi al giorno. */
 export const LIMITI_CATENA = {
-  schedeASettimana: 20,
-  analisiPerGiro: 4,
-  indaginiPerGiro: 4,
+  schedeASettimana: 60,
+  analisiPerGiro: 6,
+  indaginiPerGiro: 6,
   messaggiAlGiorno: 5,
   /** Ore (Roma) in cui partono i messaggi, nei giorni feriali. */
   oraInizio: 9,

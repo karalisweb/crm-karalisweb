@@ -14,13 +14,20 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.146.1] - 2026-12-08
+
+### Fixed
+- Primo giro vero: 3 siti su 4 non si leggevano. Ora un sito fatto col JavaScript si apre con il browser del server;
+  un sito che non esiste più o resta illeggibile viene scartato con il motivo (non torna). Più schede per giro (6
+  analisi e 6 ricerche del titolare) e fino a 60 schede nuove a settimana.
+
 ## [3.146.0] - 2026-12-08
 
 ### Added
 - **La catena delle schede gira da sola** (Alessio: "non coinvolgermi nelle decisioni, devi contattarla in autonomia").
   Ogni ora nei feriali, dalle 8 alle 18, il CRM:
   1. prende le aziende che la ricerca quotidiana ha trovato con le chiavi dei casi studio (con sito, non clienti, non
-     scartate, non già seguite da un'altra tattica), fino a 20 schede nuove a settimana;
+     scartate, non già seguite da un'altra tattica), fino a 60 schede nuove a settimana;
   2. legge il sito e trova un problema già risolto da un caso studio, con la soluzione su misura;
   3. trova il titolare: due pagine diverse che lo nominano, o il sito dell'azienda che lo dice con il ruolo;
   4. approva la scheda da solo (il titolare diventa una persona del CRM, fuori da Passi di oggi);

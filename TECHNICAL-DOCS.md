@@ -2336,8 +2336,8 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - `src/lib/schede/catena.ts` (DB, rete, posta) + `catena-regole.ts` (pure, testate). Cron: `POST /api/cron/schede`
   (CRON_SECRET; `?prova=1` = tutto tranne l'invio), crontab VPS `20 8-18 * * 1-5`.
 - **Ricercatore**: `ritrovamenti` delle chiavi dei casi studio ATTIVI → lead con sito, non `NON_TARGET/CLIENTE/PERSO/ARCHIVIATO`,
-  non disiscritti, senza scheda, senza persone e senza lavorazione (= non già in un'altra tattica). 20 schede a settimana.
-- **Analista**: `analizzaScheda` sulle TROVATA (4 a giro). **Investigatore**: home + 4 pagine (chi siamo, contatti…, con i
+  non disiscritti, senza scheda, senza persone e senza lavorazione (= non già in un'altra tattica). 60 schede a settimana.
+- **Analista**: `analizzaScheda` sulle TROVATA (6 a giro; sito fatto col JavaScript → browser del server; sito morto o illeggibile → SCARTATA FUORI_PROFILO con la nota). **Investigatore**: home + 4 pagine (chi siamo, contatti…, con i
   mailto) + 2 ricerche Google DataForSEO (`cercaSuGoogle`) → AI elenca i candidati → `titolareDaFonti`: due URL distinti
   → TITOLARE_DUE_FONTI; una sola dal sito con il ruolo (o nome nel nome dell'azienda) → TITOLARE_UNA_FONTE +
   TITOLARE_CONFERMATO (chi = regola); una sola altrove → resta DA_VERIFICARE. Salva `leads.email` (`sceltaEmail`: titolare
