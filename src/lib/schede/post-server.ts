@@ -154,6 +154,8 @@ Regole che valgono sempre:
 - Commenta quello di cui parla il post. Niente marketing a ogni costo, niente consigli non richiesti.
 - Niente link, niente "contattami", mai Karalisweb né Metodo SD, niente vendita, niente complimenti vuoti.
 - Non citare difetti del loro sito o della loro comunicazione.
+- Alessio non fa il loro mestiere: mai "il nostro mestiere", "noi del settore", "anche noi in cantiere". Parla da
+  imprenditore che osserva, o dalla sua esperienza con i clienti.
 - Non inventare fatti che non sono nel post o nella foto. Se un post è solo una foto, commenta quello che si vede
   davvero (un lavoro, un cantiere, un prodotto, un evento), con una domanda concreta; se dalla foto non si capisce niente
   di preciso, lascia il commento vuoto.
