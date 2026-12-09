@@ -2212,10 +2212,11 @@ RISPOSTA_A_COMMENTO, COLLEGAMENTO_ACCETTATO, ISCRIZIONE, RISPOSTA_INVITO, CALL_P
 risposta all'invito (l'iscrizione conta) → riscaldamento (2 commenti; LinkedIn: collegamento se grado ≠ 1; poi invito;
 poi ATTESA_RISPOSTA). `daCommentare` è vero finché non risponde.
 **Dal v3.154 (schema di Alessio del 9/12), su LinkedIn**: dopo «call richiesta» → iscrizione o risposta all'invito = PRONTO_CALL;
-poi: invito mandato = ATTESA_RISPOSTA; collegato con accettazione da meno di `GIORNI_PRIMA_DELL_INVITO` (4) giorni = `COLLEGATO`
+poi: invito mandato = ATTESA_RISPOSTA; collegato con accettazione da meno di `GIORNI_PRIMA_DELL_INVITO` (5) giorni = `COLLEGATO`
 (con `invitoDal`), altrimenti PRONTO_INVITO (già collegato di 1° grado: serve prima `RISPOSTE_PER_IL_COLLEGAMENTO` = 2 risposte);
 richiesta mandata = COLLEGAMENTO_IN_ATTESA; 2 risposte ai commenti = PRONTO_COLLEGAMENTO; altrimenti DA_COMMENTARE. Facebook e
 Instagram restano con la regola sopra. `COLLEGATO` sta tra quelli in attesa nella coda.
+**v3.157 — pagina Sviluppo LinkedIn**: `GET /api/acquisizione/linkedin` → `linkedinDiOggi()` (server.ts) → `tracciaLinkedin()` (`src/lib/acquisizione/traccia.ts`, puro, test in `__tests__/traccia.test.ts`): per persona risposte, commenti e le date di collegamento/newsletter/call; `FASI` in ordine collegamento → newsletter → call. Esclusi i titolari delle schede (`fonte = scheda`). I fatti arrivano dalla copia della sera dall'artifact (`specchio.ts`, task `copia-artifact-crm`).
 
 ### Fase 2: coda "Passi di oggi" e contatore (v3.139)
 

@@ -1,30 +1,49 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sezione } from "@/components/ui/sezione";
-import { Check, Copy, ExternalLink, ListChecks, LogOut, MessageCircle, X } from "lucide-react";
-import { NOMI_PASSO, TIPI_PASSO, type Coda, type ContatoreSettimana, type LimitiAcquisizione, type Passo, type PersonaInAttesa, type TestiAcquisizione } from "@/lib/acquisizione/coda";
+import { Check, ChevronRight, Copy, ExternalLink, ListChecks, LogOut, X } from "lucide-react";
+import type { ContatoreSettimana, LimitiAcquisizione, TestiAcquisizione } from "@/lib/acquisizione/coda";
 import { MOTIVI_USCITA, NOMI_MOTIVO } from "@/lib/acquisizione/stato";
+import { FASI } from "@/lib/acquisizione/traccia";
 
 /**
- * Sviluppo LinkedIn (prima «Passi di oggi», poi «Relazioni»; v3.139, acquisizione fuori BNI): la coda di Alessio, prima chi è più vicino alla call.
- * Ogni voce: chi è, dove cliccare, il testo da copiare, "Fatto". Le regole stanno in src/lib/acquisizione/coda.ts.
+ * Sviluppo LinkedIn (v3.157, schermate approvate da Alessio il 9/12; prima «Passi di oggi»): ogni persona con le sue
+ * risposte ai commenti e le tre tappe con la data — collegamento, newsletter, call — e il pulsante del passo dopo.
+ * I commenti si fanno nell'artifact Commenti LinkedIn; ogni sera il CRM ne copia i fatti. Regole: src/lib/acquisizione.
  */
 
+type D = string | null;
+interface PersonaT {
+  id: string;
+  nome: string;
+  ruolo: string | null;
+  azienda: string | null;
+  profilo: string | null;
+  stato: { codice: string; nome: string; invitoDal: D };
+  commenti: number;
+  risposte: number;
+  collegamento: { gia: boolean; chiesto: D; accettato: D };
+  newsletter: { invitato: D; iscritto: D; risposta: D };
+  call: { proposta: D; fissata: D; fatta: D; esito: string | null };
+  testo: string | null;
+  testoMancante: boolean;
+  bozzaId: string | null;
+}
 interface Dati {
-  coda: Coda;
+  traccia: { persone: PersonaT[]; conteggi: Record<string, number>; usciti: number };
   settimana: ContatoreSettimana;
   testi: TestiAcquisizione;
   limiti: LimitiAcquisizione;
-  persone: number;
+  copiaDel: D;
+  /** La copia è di meno di 36 ore fa (calcolato al caricamento). */
+  fresca?: boolean;
 }
 
 interface Errore {
@@ -34,8 +53,6 @@ interface Errore {
   ora?: string;
   stato?: number;
 }
-
-const SOCIAL: Record<string, string> = { linkedin: "LinkedIn", facebook: "Facebook", instagram: "Instagram" };
 
 async function chiama(url: string, metodo: "POST" | "PUT", corpo: unknown): Promise<{ ok: true; dati: Record<string, unknown> } | { ok: false; errore: Errore }> {
   try {
@@ -65,30 +82,6 @@ function ErroreBox({ e, chiudi }: { e: Errore; chiudi: () => void }) {
   );
 }
 
-function Numero({ valore, di, etichetta }: { valore: number; di?: number; etichetta: string }) {
-  const pieno = di != null && valore >= di;
-  return (
-    <Card className="h-full"><CardContent className="p-3">
-      <div className={`text-2xl font-bold ${pieno ? "text-green-600 dark:text-green-400" : ""}`}>{valore}{di != null && <span className="text-base text-muted-foreground">/{di}</span>}</div>
-      <div className="text-xs text-muted-foreground mt-0.5">{etichetta}</div>
-      {di != null && <div className="mt-2 h-1.5 rounded bg-muted overflow-hidden"><div className="h-full bg-primary" style={{ width: `${Math.min(100, (valore / di) * 100)}%` }} /></div>}
-    </CardContent></Card>
-  );
-}
-
-function Chi({ nome, azienda, ruolo, piattaforma, stato }: { nome: string; azienda: string | null; ruolo?: string | null; piattaforma: string | null; stato: string }) {
-  return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium break-words">{nome}</span>
-        {piattaforma && <Badge variant="outline" className="text-[10px]">{SOCIAL[piattaforma] ?? piattaforma}</Badge>}
-      </div>
-      <div className="text-xs text-muted-foreground break-words">{[ruolo, azienda && !ruolo?.toLowerCase().includes(azienda.toLowerCase()) ? azienda : null].filter(Boolean).join(" · ")}</div>
-      <div className="text-xs text-muted-foreground">{stato}</div>
-    </div>
-  );
-}
-
 /** Il tasto "Esci" con il motivo. */
 function Esci({ onEsci }: { onEsci: (motivo: string) => void }) {
   const [aperto, setAperto] = useState(false);
@@ -101,93 +94,6 @@ function Esci({ onEsci }: { onEsci: (motivo: string) => void }) {
         <Button size="sm" variant="ghost" onClick={() => setAperto(false)}>Annulla</Button>
       </div>
     </div>
-  );
-}
-
-function VocePasso({ p, fai, scarta }: { p: Passo; fai: (personaId: string, tipo: string, extra?: Record<string, unknown>) => Promise<boolean>; scarta: (bozzaId: string) => void }) {
-  const [occupato, setOccupato] = useState(false);
-  const [altro, setAltro] = useState(false);
-  const esegui = async (tipo: string, extra?: Record<string, unknown>) => {
-    setOccupato(true);
-    await fai(p.personaId, tipo, extra);
-    setOccupato(false);
-  };
-  const fatto = { CALL: "RICHIESTA_CALL", INVITO: "INVITO_MANDATO", COLLEGAMENTO: "COLLEGAMENTO_CHIESTO", COMMENTO: "COMMENTO", SEGUI: "SEGUITO" }[p.tipo];
-  const dove = p.tipo === "COMMENTO" && p.postUrl ? "Apri il post" : p.tipo === "COLLEGAMENTO" ? "Apri il profilo LinkedIn" : "Apri il profilo";
-  return (
-    <Card><CardContent className="p-3 space-y-2">
-      <Chi nome={p.nome} azienda={p.azienda} ruolo={p.ruolo} piattaforma={p.piattaforma} stato={`${p.stato.nome} · ${p.stato.commenti} comment${p.stato.commenti === 1 ? "o" : "i"}, ${p.stato.risposte} rispost${p.stato.risposte === 1 ? "a" : "e"}`} />
-      {p.estratto && <div className="text-xs italic text-muted-foreground border-l-2 pl-2 break-words line-clamp-3">{p.estratto}</div>}
-      {p.testo && (
-        <div className="rounded-md bg-muted/60 p-2 text-sm whitespace-pre-wrap break-words">{p.testo}</div>
-      )}
-      {p.testoMancante && <div className="text-xs text-amber-600 dark:text-amber-400">Manca il testo fisso: scrivilo in «Testi e limiti», in fondo alla pagina.</div>}
-      <div className="flex flex-wrap gap-2">
-        {p.link ? (
-          <a href={p.link} target="_blank" rel="noopener noreferrer"><Button size="sm" variant="outline"><ExternalLink className="h-3.5 w-3.5 mr-1" /> {dove}</Button></a>
-        ) : (
-          <span className="text-xs text-muted-foreground self-center">Nessun profilo su {p.piattaforma ? SOCIAL[p.piattaforma] : "questo social"}</span>
-        )}
-        {p.testo && <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(p.testo!).then(() => toast.success("Testo copiato"))}><Copy className="h-3.5 w-3.5 mr-1" /> Copia</Button>}
-        <Button size="sm" disabled={occupato} onClick={() => esegui(fatto, p.bozzaId ? { bozzaId: p.bozzaId } : undefined)}><Check className="h-3.5 w-3.5 mr-1" /> Fatto</Button>
-        {p.bozzaId && <Button size="sm" variant="ghost" onClick={() => scarta(p.bozzaId!)}>Scarta bozza</Button>}
-        <Button size="sm" variant="ghost" onClick={() => setAltro((x) => !x)}>Altro…</Button>
-      </div>
-      {altro && (
-        <div className="flex flex-wrap gap-2 border-t pt-2">
-          <Button size="sm" variant="outline" disabled={occupato} onClick={() => esegui("RISPOSTA_A_COMMENTO")}><MessageCircle className="h-3.5 w-3.5 mr-1" /> Ha risposto a un commento</Button>
-          {p.tipo === "COLLEGAMENTO" && <Button size="sm" variant="outline" disabled={occupato} onClick={() => esegui("COLLEGAMENTO_ACCETTATO")}>È già collegato</Button>}
-          <Esci onEsci={(m) => esegui("USCITA", { esito: m })} />
-        </div>
-      )}
-    </CardContent></Card>
-  );
-}
-
-/** Cosa si può segnare per chi aspetta: dipende dallo stato. */
-const AZIONI_ATTESA: Record<string, { tipo: string; label: string; esito?: string }[]> = {
-  COLLEGAMENTO_IN_ATTESA: [
-    { tipo: "COLLEGAMENTO_ACCETTATO", label: "Ha accettato il collegamento" },
-    { tipo: "RISPOSTA_A_COMMENTO", label: "Ha risposto a un commento" },
-  ],
-  COLLEGATO: [{ tipo: "RISPOSTA_A_COMMENTO", label: "Ha risposto a un commento" }],
-  ATTESA_RISPOSTA: [
-    { tipo: "ISCRIZIONE", label: "Si è iscritto" },
-    { tipo: "RISPOSTA_INVITO", label: "Ha risposto all'invito" },
-    { tipo: "RISPOSTA_A_COMMENTO", label: "Ha risposto a un commento" },
-  ],
-  CALL_RICHIESTA: [
-    { tipo: "CALL_PRENOTATA", label: "Ha prenotato la call" },
-    { tipo: "RIFIUTO", label: "Ha rifiutato la call" },
-  ],
-  CALL_FISSATA: [
-    { tipo: "CALL_FATTA", esito: "BISOGNO", label: "Call fatta: ha un bisogno" },
-    { tipo: "CALL_FATTA", esito: "NESSUN_BISOGNO", label: "Call fatta: nessun bisogno" },
-  ],
-};
-
-function VoceAttesa({ a, fai }: { a: PersonaInAttesa; fai: (personaId: string, tipo: string, extra?: Record<string, unknown>) => Promise<boolean> }) {
-  const [occupato, setOccupato] = useState(false);
-  const esegui = async (tipo: string, extra?: Record<string, unknown>) => {
-    setOccupato(true);
-    await fai(a.personaId, tipo, extra);
-    setOccupato(false);
-  };
-  return (
-    <Card><CardContent className="p-3 space-y-2">
-      <Chi nome={a.nome} azienda={a.azienda} piattaforma={a.piattaforma} stato={a.stato.codice === "COLLEGATO" && a.stato.invitoDal ? `Collegato: l'invito alla newsletter dal ${new Date(a.stato.invitoDal).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}` : a.stato.nome} />
-      <div className="flex flex-wrap gap-2">
-        {a.link && <a href={a.link} target="_blank" rel="noopener noreferrer"><Button size="sm" variant="outline"><ExternalLink className="h-3.5 w-3.5 mr-1" /> Profilo</Button></a>}
-        {a.stato.codice === "PRONTO_VENDITA" ? (
-          <Link href="/trattative"><Button size="sm" variant="outline">Vai alle trattative</Button></Link>
-        ) : (
-          (AZIONI_ATTESA[a.stato.codice] ?? []).map((x) => (
-            <Button key={x.label} size="sm" variant="outline" disabled={occupato} onClick={() => esegui(x.tipo, x.esito ? { esito: x.esito } : undefined)}>{x.label}</Button>
-          ))
-        )}
-        <Esci onEsci={(m) => esegui("USCITA", { esito: m })} />
-      </div>
-    </CardContent></Card>
   );
 }
 
@@ -333,18 +239,141 @@ function CollegamentoClaude({ errore }: { errore: (e: Errore) => void }) {
   );
 }
 
-export default function PassiPage() {
+const ARTIFACT_COMMENTI = "https://claude.ai/artifact/Y84DvRTnR8aLLmysc3kn4V";
+const giorno = (d: D) => (d ? new Date(d).toLocaleDateString("it-IT", { day: "numeric", month: "short" }) : "");
+type Fai = (personaId: string, tipo: string, extra?: Record<string, unknown>) => Promise<boolean>;
+
+/** Una tappa della pista: fatta (verde), di oggi (oro), a metà (chiesta/invitata, in attesa), da fare (grigia). */
+function Tappa({ nome, riga, come }: { nome: string; riga: string; come: "fatta" | "oggi" | "meta" | "vuota" }) {
+  const pallino = { fatta: "bg-emerald-500", oggi: "bg-amber-400 ring-4 ring-amber-400/25", meta: "bg-emerald-500", vuota: "bg-muted-foreground/30" }[come];
+  const linea = { fatta: "bg-emerald-500", oggi: "bg-muted-foreground/25", meta: "bg-gradient-to-r from-emerald-500 from-50% to-muted-foreground/25 to-50%", vuota: "bg-muted-foreground/25" }[come];
+  return (
+    <div className="relative min-w-0 pt-4 text-xs leading-snug">
+      <span className={`absolute left-0 right-0 top-[5px] h-0.5 ${linea}`} />
+      <span className={`absolute left-0 top-0.5 h-2.5 w-2.5 rounded-full ${pallino}`} />
+      <div className={`font-semibold ${come === "oggi" ? "text-amber-500" : ""}`}>{nome}</div>
+      <div className="text-muted-foreground break-words">{riga}</div>
+    </div>
+  );
+}
+
+function Pista({ p }: { p: PersonaT }) {
+  const c = p.stato.codice;
+  const col = p.collegamento.gia || p.collegamento.accettato
+    ? { riga: p.collegamento.accettato ? `accettato il ${giorno(p.collegamento.accettato)}` : "già collegati", come: "fatta" as const }
+    : p.collegamento.chiesto
+      ? { riga: `chiesto il ${giorno(p.collegamento.chiesto)}, non ancora accettato`, come: "meta" as const }
+      : c === "PRONTO_COLLEGAMENTO" ? { riga: "da chiedere, senza nota", come: "oggi" as const } : { riga: "—", come: "vuota" as const };
+  const nl = p.newsletter.iscritto
+    ? { riga: `iscritto il ${giorno(p.newsletter.iscritto)}`, come: "fatta" as const }
+    : p.newsletter.risposta
+      ? { riga: `ha risposto il ${giorno(p.newsletter.risposta)}`, come: "fatta" as const }
+      : p.newsletter.invitato
+        ? { riga: `invitato il ${giorno(p.newsletter.invitato)}, non ancora iscritto`, come: "meta" as const }
+        : c === "PRONTO_INVITO" ? { riga: "da invitare", come: "oggi" as const } : c === "COLLEGATO" && p.stato.invitoDal ? { riga: `da invitare dal ${giorno(p.stato.invitoDal)}`, come: "vuota" as const } : { riga: "—", come: "vuota" as const };
+  const call = p.call.fatta
+    ? { riga: `fatta il ${giorno(p.call.fatta)}`, come: "fatta" as const }
+    : p.call.fissata
+      ? { riga: `fissata per il ${giorno(p.call.fissata)}`, come: "fatta" as const }
+      : p.call.proposta
+        ? { riga: `proposta il ${giorno(p.call.proposta)}, non ancora fissata`, come: "meta" as const }
+        : c === "PRONTO_CALL" ? { riga: "da proporre", come: "oggi" as const } : { riga: "—", come: "vuota" as const };
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      <Tappa nome="Collegamento" {...col} />
+      <Tappa nome="Newsletter" {...nl} />
+      <Tappa nome="Call" {...call} />
+    </div>
+  );
+}
+
+/** Il passo dopo, secondo la fase: il pulsante principale e, se serve, il testo da copiare. */
+const PASSO: Record<string, { tipo: string; label: string; copia?: string }> = {
+  PRONTO_COLLEGAMENTO: { tipo: "COLLEGAMENTO_CHIESTO", label: "Collegamento chiesto" },
+  PRONTO_INVITO: { tipo: "INVITO_MANDATO", label: "Invito mandato", copia: "Copia l'invito" },
+  PRONTO_CALL: { tipo: "RICHIESTA_CALL", label: "Proposta mandata", copia: "Copia il messaggio" },
+};
+/** Cosa si segna a mano se il giro della sera non l'ha ancora visto. */
+const SEGNA: Record<string, { tipo: string; label: string; esito?: string }[]> = {
+  DA_COMMENTARE: [{ tipo: "RISPOSTA_A_COMMENTO", label: "Ha risposto a un commento" }],
+  COLLEGAMENTO_IN_ATTESA: [{ tipo: "COLLEGAMENTO_ACCETTATO", label: "Ha accettato" }],
+  COLLEGATO: [{ tipo: "RISPOSTA_A_COMMENTO", label: "Ha risposto a un commento" }],
+  ATTESA_RISPOSTA: [{ tipo: "ISCRIZIONE", label: "Si è iscritto" }, { tipo: "RISPOSTA_INVITO", label: "Ha risposto" }],
+  CALL_RICHIESTA: [{ tipo: "CALL_PRENOTATA", label: "Ha fissato la call" }, { tipo: "RIFIUTO", label: "Ha rifiutato" }],
+  CALL_FISSATA: [{ tipo: "CALL_FATTA", esito: "BISOGNO", label: "Call fatta: ha un bisogno" }, { tipo: "CALL_FATTA", esito: "NESSUN_BISOGNO", label: "Call fatta: nessun bisogno" }],
+};
+
+function RigaPersona({ p, fai }: { p: PersonaT; fai: Fai }) {
+  const [occupato, setOccupato] = useState(false);
+  const [testo, setTesto] = useState(false);
+  const esegui = async (tipo: string, extra?: Record<string, unknown>) => {
+    setOccupato(true);
+    await fai(p.id, tipo, extra);
+    setOccupato(false);
+  };
+  const passo = PASSO[p.stato.codice];
+  const segna = SEGNA[p.stato.codice] ?? [];
+  return (
+    <Card className="py-0"><CardContent className="p-3 grid gap-3 grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_96px_minmax(300px,1.6fr)_auto] xl:items-center">
+      <div className="min-w-0">
+        <div className="font-medium break-words">{p.nome}</div>
+        <div className="text-xs text-muted-foreground break-words">{[p.ruolo, p.azienda && !p.ruolo?.toLowerCase().includes(p.azienda.toLowerCase()) ? p.azienda : null].filter(Boolean).join(" · ")}</div>
+      </div>
+      <div className="text-xs text-muted-foreground">
+        <span className="text-base font-semibold text-foreground">{p.risposte}</span> {p.risposte === 1 ? "risposta" : "risposte"}
+        <div className="mt-1 flex gap-0.5">{Array.from({ length: Math.min(6, Math.max(p.risposte, 2)) }, (_, k) => <span key={k} className={`h-2 w-2 rounded-full ${k < p.risposte ? "bg-emerald-500" : "bg-muted-foreground/30"}`} />)}</div>
+        <div className="mt-0.5">{p.commenti} commenti</div>
+      </div>
+      <div className="col-span-2 xl:col-span-1"><Pista p={p} /></div>
+      <div className="col-span-2 flex flex-wrap gap-1.5 xl:col-span-1 xl:justify-end">
+        {p.profilo && <a href={p.profilo} target="_blank" rel="noopener noreferrer"><Button size="sm" variant="outline"><ExternalLink className="h-3.5 w-3.5 mr-1" /> Profilo</Button></a>}
+        {passo?.copia && p.testo && <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(p.testo!).then(() => toast.success("Testo copiato"))}><Copy className="h-3.5 w-3.5 mr-1" /> {passo.copia}</Button>}
+        {passo && <Button size="sm" disabled={occupato} onClick={() => esegui(passo.tipo, p.bozzaId ? { bozzaId: p.bozzaId, testo: p.testo } : p.testo ? { testo: p.testo } : undefined)}><Check className="h-3.5 w-3.5 mr-1" /> {passo.label}</Button>}
+        {segna.map((x) => <Button key={x.label} size="sm" variant="outline" disabled={occupato} onClick={() => esegui(x.tipo, x.esito ? { esito: x.esito } : undefined)}>{x.label}</Button>)}
+        <Esci onEsci={(m) => esegui("USCITA", { esito: m })} />
+      </div>
+      {passo?.copia && (
+        <div className="col-span-2 xl:col-span-4 text-xs">
+          {p.testoMancante ? (
+            <span className="text-amber-600 dark:text-amber-400">Manca il testo fisso: scrivilo in «Tutto il resto → Testi e limiti».</span>
+          ) : (
+            <button className="text-muted-foreground underline" onClick={() => setTesto(!testo)}>{testo ? "Nascondi il testo" : "Leggi il testo"}</button>
+          )}
+          {testo && p.testo && <p className="mt-1 whitespace-pre-wrap break-words rounded-md border p-2">{p.testo}</p>}
+        </div>
+      )}
+    </CardContent></Card>
+  );
+}
+
+const QUANTI_PER_GRUPPO = 10;
+
+function Gruppo({ titolo, persone, fai }: { titolo: string; persone: PersonaT[]; fai: Fai }) {
+  const [tutte, setTutte] = useState(false);
+  if (!persone.length) return null;
+  const viste = tutte ? persone : persone.slice(0, QUANTI_PER_GRUPPO);
+  return (
+    <div className="space-y-2">
+      <div className="text-sm font-semibold text-primary">{titolo} <span className="font-normal text-muted-foreground">· {persone.length}</span></div>
+      {viste.map((p) => <RigaPersona key={p.id} p={p} fai={fai} />)}
+      {persone.length > viste.length && <button className="text-xs text-muted-foreground underline" onClick={() => setTutte(true)}>Mostra le altre {persone.length - viste.length}</button>}
+    </div>
+  );
+}
+
+export default function SviluppoLinkedinPage() {
   const [d, setD] = useState<Dati | null>(null);
   const [errore, setErrore] = useState<Errore | null>(null);
+  const [fase, setFase] = useState<string>("TU");
 
   const carica = useCallback(async () => {
     try {
-      const r = await fetch("/api/acquisizione/oggi");
+      const r = await fetch("/api/acquisizione/linkedin");
       const j = await r.json().catch(() => ({}));
       if (!r.ok) return setErrore({ ...j, error: j.error ?? `Errore ${r.status}`, stato: r.status });
-      setD(j);
+      setD({ ...j, fresca: !!j.copiaDel && Date.now() - new Date(j.copiaDel).getTime() < 36 * 3_600_000 });
     } catch (e) {
-      setErrore({ passo: "coda di oggi", error: "Connessione non riuscita", dettaglio: e instanceof Error ? e.message : String(e) });
+      setErrore({ passo: "Sviluppo LinkedIn", error: "Connessione non riuscita", dettaglio: e instanceof Error ? e.message : String(e) });
     }
   }, []);
   useEffect(() => {
@@ -352,33 +381,39 @@ export default function PassiPage() {
     carica();
   }, [carica]);
 
-  const fai = useCallback(
-    async (personaId: string, tipo: string, extra?: Record<string, unknown>) => {
+  const fai = useCallback<Fai>(
+    async (personaId, tipo, extra) => {
       const r = await chiama("/api/acquisizione/fatto", "POST", { personaId, tipo, ...extra });
       if (!r.ok) {
         setErrore(r.errore);
         return false;
       }
-      toast.success(r.dati.trattativaId ? "Fatto: aperta la trattativa" : r.dati.nuova ? "Fatto" : "Era già segnato");
+      toast.success(r.dati.trattativaId ? "Fatto: aperta la trattativa" : r.dati.nuova ? "Segnato" : "Era già segnato");
       await carica();
       return true;
     },
     [carica],
   );
-  const scarta = useCallback(
-    async (bozzaId: string) => {
-      const r = await chiama("/api/acquisizione/bozza", "POST", { bozzaId });
-      if (!r.ok) return setErrore(r.errore);
-      await carica();
-    },
-    [carica],
-  );
+
+  const persone = d?.traccia.persone ?? [];
+  const tuoi = FASI.filter((f) => f.tuoTurno);
+  const nTu = tuoi.reduce((n, f) => n + (d?.traccia.conteggi[f.codice] ?? 0), 0);
 
   return (
-    <div className="space-y-4 min-w-0">
-      <div>
+    <div className="space-y-4 min-w-0 max-w-6xl mx-auto">
+      <div className="space-y-1">
         <h1 className="text-2xl font-bold flex items-center gap-2"><ListChecks className="h-6 w-6 text-primary" /> Sviluppo LinkedIn</h1>
-        <p className="text-sm text-muted-foreground">Fuori BNI: le persone da scaldare sui social fino alla call. Prima chi è più vicino alla call. Clicchi solo tu; il CRM conta e ricorda.</p>
+        {d && (
+          <p className="text-sm text-muted-foreground">
+            Richieste di call questa settimana: <b className="text-foreground">{d.settimana.richiesteCall} su {d.settimana.obiettivo}</b> · i commenti li fai in{" "}
+            <a href={ARTIFACT_COMMENTI} target="_blank" rel="noopener noreferrer" className="underline">Commenti LinkedIn →</a>
+          </p>
+        )}
+        {d && (
+          <p className={`text-xs ${d.fresca ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+            {d.copiaDel ? `Risposte, collegamenti, iscritti e call copiati dalla pagina Commenti LinkedIn il ${new Date(d.copiaDel).toLocaleString("it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}` : "La copia della sera dalla pagina Commenti LinkedIn non è ancora arrivata."}
+          </p>
+        )}
       </div>
 
       {errore && <ErroreBox e={errore} chiudi={() => setErrore(null)} />}
@@ -387,55 +422,51 @@ export default function PassiPage() {
         <div className="space-y-2">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}</div>
       ) : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <Numero valore={d.settimana.richiesteCall} di={d.settimana.obiettivo} etichetta="Richieste di call (settimana)" />
-            <Numero valore={d.settimana.risposte} etichetta="Risposte" />
-            <Numero valore={d.settimana.callFissate} etichetta="Call fissate" />
-            <Numero valore={d.settimana.callFatte} etichetta="Call fatte" />
-          </div>
-          <div className="text-xs text-muted-foreground">
-            Oggi: circa {d.coda.minutiOggi} minuti su {d.limiti.minutiAlGiorno} · {d.persone} persone nel percorso
-            {d.settimana.uscitiPerSilenzio > 0 && ` · ${d.settimana.uscitiPerSilenzio} uscite questa settimana per 4 settimane di silenzio`}
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            <BottoneFase attiva={fase === "TU"} tuo onClick={() => setFase("TU")} nome="Tocca a te" n={nTu} />
+            <span className="self-center px-1 text-muted-foreground/40">|</span>
+            {FASI.map((f) => <BottoneFase key={f.codice} attiva={fase === f.codice} tuo={!!f.tuoTurno} onClick={() => setFase(f.codice)} nome={f.nome} n={d.traccia.conteggi[f.codice] ?? 0} />)}
           </div>
 
-          {d.persone === 0 && (
-            <Card><CardContent className="p-4 text-sm text-muted-foreground">Nessuna persona ancora. Arriveranno dall&apos;agente Ricerca e dall&apos;archivio «Commenti LinkedIn»; intanto puoi aggiungerle a mano qui sotto.</CardContent></Card>
+          {fase === "TU" ? (
+            nTu === 0 ? (
+              <Card><CardContent className="p-4 text-sm text-muted-foreground">Oggi qui non c&apos;è niente da fare: i commenti li trovi in Commenti LinkedIn.</CardContent></Card>
+            ) : (
+              tuoi.map((f) => <Gruppo key={f.codice} titolo={f.tuoTurno!} persone={persone.filter((p) => p.stato.codice === f.codice)} fai={fai} />)
+            )
+          ) : (
+            <Gruppo titolo={FASI.find((f) => f.codice === fase)?.nome ?? fase} persone={persone.filter((p) => p.stato.codice === fase)} fai={fai} />
           )}
-          {d.persone > 0 && d.coda.passi.length === 0 && (
-            <Card><CardContent className="p-4 text-sm text-muted-foreground">Per oggi hai finito.</CardContent></Card>
-          )}
+          {fase !== "TU" && !persone.some((p) => p.stato.codice === fase) && <p className="text-sm text-muted-foreground">Nessuno in questa fase.</p>}
 
-          {TIPI_PASSO.map((tipo) => {
-            const c = d.coda.conteggi[tipo];
-            if (c.totale === 0) return null;
-            const voci = d.coda.passi.filter((p) => p.tipo === tipo);
-            return (
-              <Sezione key={tipo} id={`passi:${tipo}`} titolo={NOMI_PASSO[tipo].titolo} conteggio={c.rimandati ? `${c.oggi} + ${c.rimandati} domani` : c.oggi}>
-                <p className="text-xs text-muted-foreground">{NOMI_PASSO[tipo].spiega}</p>
-                {voci.map((p) => <VocePasso key={p.chiave} p={p} fai={fai} scarta={scarta} />)}
-                {c.rimandati > 0 && <p className="text-xs text-muted-foreground">Altri {c.rimandati} domani: oggi il tempo è finito.</p>}
+          <details className="group rounded-lg border">
+            <summary className="flex cursor-pointer select-none list-none items-center gap-2 p-3 text-sm text-muted-foreground [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" /> Tutto il resto (aggiungi una persona, testi e limiti, collegamento con Claude)
+            </summary>
+            <div className="space-y-4 p-3 pt-0">
+              <p className="text-xs text-muted-foreground">Usciti dal percorso: {d.traccia.usciti} (4 settimane senza un segno, rifiuto, nessun bisogno).</p>
+              <Sezione id="passi:aggiungi" titolo="Aggiungi una persona">
+                <AggiungiPersona fatto={carica} errore={setErrore} />
               </Sezione>
-            );
-          })}
-
-          {d.coda.inAttesa.length > 0 && (
-            <Sezione id="passi:attesa" titolo="Aspettano una sua risposta" conteggio={d.coda.inAttesa.length}>
-              <p className="text-xs text-muted-foreground">Quando risponde, accetta, si iscrive o prenota, segnalo qui (poi lo farà l&apos;agente che legge i social).</p>
-              {d.coda.inAttesa.map((a) => <VoceAttesa key={a.personaId} a={a} fai={fai} />)}
-            </Sezione>
-          )}
-
-          <Sezione id="passi:aggiungi" titolo="Aggiungi una persona">
-            <AggiungiPersona fatto={carica} errore={setErrore} />
-          </Sezione>
-          <Sezione id="passi:testi" titolo="Testi e limiti">
-            <TestiELimiti testi={d.testi} limiti={d.limiti} salvato={carica} errore={setErrore} />
-          </Sezione>
-          <Sezione id="passi:claude" titolo="Collegamento con Claude">
-            <CollegamentoClaude errore={setErrore} />
-          </Sezione>
+              <Sezione id="passi:testi" titolo="Testi e limiti">
+                <TestiELimiti testi={d.testi} limiti={d.limiti} salvato={carica} errore={setErrore} />
+              </Sezione>
+              <Sezione id="passi:claude" titolo="Collegamento con Claude">
+                <CollegamentoClaude errore={setErrore} />
+              </Sezione>
+            </div>
+          </details>
         </>
       )}
     </div>
+  );
+}
+
+function BottoneFase({ nome, n, attiva, tuo, onClick }: { nome: string; n: number; attiva: boolean; tuo: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-left text-xs leading-tight ${attiva ? "border-primary bg-primary text-primary-foreground" : tuo ? "border-primary/60 text-primary" : "text-muted-foreground"}`}>
+      {nome}
+      <span className={`block text-base font-semibold ${attiva ? "" : tuo ? "text-primary" : "text-foreground"}`}>{n}</span>
+    </button>
   );
 }

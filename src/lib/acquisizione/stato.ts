@@ -5,7 +5,7 @@
  * "Passi di oggi", il contatore, il connettore degli agenti. Funzione pura (niente DB): si prova con i test.
  *
  * Percorso LinkedIn (schema di Alessio del 9/12): si commenta finché risponde 2 volte → collegamento senza nota →
- *                      accettato → invito alla newsletter "Mad Chef" 4 giorni dopo → si iscrive o risponde all'invito → call.
+ *                      accettato → invito alla newsletter "Mad Chef" 5 giorni dopo (v3.157; prima 4) → si iscrive o risponde all'invito → call.
  *                      Chi è già collegato (1° grado) salta il collegamento: dopo le 2 risposte, subito l'invito.
  * Percorso FB / IG:    2 commenti di Alessio → invito al blog o a Substack
  * Poi, su FB / IG:     2 risposte ai commenti, oppure risposta all'invito (l'iscrizione conta) → richiesta di call
@@ -54,7 +54,7 @@ export const STATI = [
   { codice: "DA_COMMENTARE", numero: 1, nome: "Da commentare" },
   { codice: "PRONTO_COLLEGAMENTO", numero: 2, nome: "Pronto per il collegamento" },
   { codice: "COLLEGAMENTO_IN_ATTESA", numero: 3, nome: "Collegamento in attesa" },
-  // v3.154: su LinkedIn l'invito alla newsletter parte 4 giorni dopo che ha accettato il collegamento.
+  // v3.154: su LinkedIn l'invito alla newsletter parte 5 giorni dopo (v3.157) che ha accettato il collegamento.
   { codice: "COLLEGATO", numero: 3, nome: "Collegato: l'invito fra qualche giorno" },
   { codice: "PRONTO_INVITO", numero: 4, nome: "Pronto per l'invito" },
   { codice: "ATTESA_RISPOSTA", numero: 4, nome: "Invito mandato: si aspetta una risposta" },
@@ -71,8 +71,8 @@ export const GIORNI_SILENZIO = 28;
 export const COMMENTI_PRIMA_DEL_PASSO = 2;
 /** Su LinkedIn il collegamento si chiede dopo 2 sue risposte ai commenti (schema di Alessio, 9/12; prima era 1). */
 export const RISPOSTE_PER_IL_COLLEGAMENTO = 2;
-/** Su LinkedIn l'invito alla newsletter si manda 4 giorni dopo il collegamento accettato ("dopo 4 o 5 giorni"). */
-export const GIORNI_PRIMA_DELL_INVITO = 4;
+/** Su LinkedIn l'invito alla newsletter si manda 5 giorni dopo il collegamento accettato. */
+export const GIORNI_PRIMA_DELL_INVITO = 5; // Alessio, 9/12: "dopo 5 giorni che ha accettato" (prima 4)
 /** Facebook e Instagram: 2 risposte ai commenti bastano per la call. */
 export const RISPOSTE_PER_LA_CALL = 2;
 

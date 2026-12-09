@@ -4,6 +4,7 @@
  */
 
 import type { Prisma } from "@prisma/client";
+import { tracciaLinkedin, type Traccia } from "./traccia";
 import { db } from "@/lib/db";
 import { settimanaDi } from "@/lib/agents/bni-regole";
 import { creaTrattativa } from "@/lib/vendita/trattative";
@@ -96,6 +97,34 @@ export async function oggiAcquisizione(adesso = new Date()): Promise<OggiAcquisi
     .map((s) => s.silenzioDal);
   const settimana = contaSettimana(persone.flatMap((p) => p.interazioni), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
   return { coda, settimana, testi: config.testi, limiti: config.limiti, persone: persone.length };
+}
+
+export interface LinkedinDiOggi {
+  traccia: Traccia;
+  settimana: ContatoreSettimana;
+  testi: TestiAcquisizione;
+  limiti: LimitiAcquisizione;
+  /** L'ultima copia della sera dalla pagina Commenti LinkedIn (o null se non è mai arrivata). */
+  copiaDel: Date | null;
+}
+
+/** v3.157: la pagina Sviluppo LinkedIn. I titolari delle schede azienda stanno in «Aziende», non qui. */
+export async function linkedinDiOggi(adesso = new Date()): Promise<LinkedinDiOggi> {
+  const [tutte, config] = await Promise.all([caricaFlusso(), caricaConfig()]);
+  const persone = tutte.filter((p) => p.fonte !== "scheda");
+  const [bozze, copia] = await Promise.all([
+    db.bozzaCommento.findMany({
+      where: { stato: "DA_PUBBLICARE", tipo: { in: ["CALL", "INVITO"] }, personaId: { in: persone.map((p) => p.id) } },
+      select: { id: true, personaId: true, tipo: true, postUrl: true, estratto: true, testo: true, createdAt: true },
+    }),
+    db.interazione.findFirst({ where: { registrataDa: "artifact" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+  ]);
+  const silenzi = persone
+    .map((p) => statoPersona(p, p.interazioni, adesso))
+    .filter((s) => s.codice === "USCITO" && s.motivo === "SILENZIO")
+    .map((s) => s.silenzioDal);
+  const settimana = contaSettimana(persone.flatMap((p) => p.interazioni), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
+  return { traccia: tracciaLinkedin(persone, bozze, config, adesso), settimana, testi: config.testi, limiti: config.limiti, copiaDel: copia?.createdAt ?? null };
 }
 
 /** Solo il contatore (per il rapporto del mattino). */

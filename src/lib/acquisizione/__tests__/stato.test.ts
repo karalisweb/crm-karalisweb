@@ -53,15 +53,16 @@ describe("Stato della persona — percorso LinkedIn", () => {
     expect(s.daCommentare).toBe(true);
   });
 
-  it("collegamento accettato da poco: si aspettano 4 giorni prima dell'invito alla newsletter", () => {
+  it("collegamento accettato da poco: si aspettano 5 giorni prima dell'invito alla newsletter", () => {
     const s = statoPersona(LINKEDIN, [i("COMMENTO", 5), i("COMMENTO", 3), i("COLLEGAMENTO_CHIESTO", 2), i("COLLEGAMENTO_ACCETTATO", 1)], OGGI);
     expect(s.codice).toBe("COLLEGATO");
-    expect(s.invitoDal?.getTime()).toBe(giorniFa(1).getTime() + 4 * 86_400_000);
+    expect(s.invitoDal?.getTime()).toBe(giorniFa(1).getTime() + 5 * 86_400_000);
     expect(s.daCommentare).toBe(true);
   });
 
-  it("4 giorni dopo il collegamento: pronto per l'invito alla newsletter", () => {
-    const s = statoPersona(LINKEDIN, [i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_CHIESTO", 6), i("COLLEGAMENTO_ACCETTATO", 4)], OGGI);
+  it("5 giorni dopo il collegamento: pronto per l'invito alla newsletter (4 non bastano)", () => {
+    expect(statoPersona(LINKEDIN, [i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_CHIESTO", 6), i("COLLEGAMENTO_ACCETTATO", 4)], OGGI).codice).toBe("COLLEGATO");
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_CHIESTO", 6), i("COLLEGAMENTO_ACCETTATO", 5)], OGGI);
     expect(s.codice).toBe("PRONTO_INVITO");
     expect(s.numero).toBe(4);
   });

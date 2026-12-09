@@ -53,7 +53,7 @@ Alessio non segna a mano i post commentati su LinkedIn: lo fa il giro.
 4. Nel riassunto: "Risposte nuove: N (nomi)". Mai rispondere su LinkedIn.
 
 ## REGOLA DI ALESSIO SUL COLLEGAMENTO (27/11)
-- La richiesta di collegamento si fa SOLO a chi ha risposto a 2 commenti (schema di Alessio del 9/12). Poi: accettato → invito alla newsletter 4 giorni dopo → si iscrive o risponde → call.
+- La richiesta di collegamento si fa SOLO a chi ha risposto a 2 commenti (schema di Alessio del 9/12). Poi: accettato → invito alla newsletter 5 giorni dopo → si iscrive o risponde → call.
 - Per chi ha 2 o più commenti e nessuna risposta si può proporre un altro commento: un post nuovo valido, almeno 7 giorni dopo l'ultimo commento, su un tema diverso, con una domanda vera che inviti a rispondere; l'estratto inizia con "Commento in attesa di risposta.".
 - Prima di contare un collegamento controllare il grado sul profilo: "1°" = COLLEGAMENTO_ACCETTATO; "In attesa"/"In sospeso" = COLLEGAMENTO_CHIESTO.
 

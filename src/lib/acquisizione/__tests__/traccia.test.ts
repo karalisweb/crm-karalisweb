@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { LIMITI_DEFAULT, type PersonaDelFlusso } from "../coda";
+import { FASI, tracciaLinkedin } from "../traccia";
+
+const OGGI = new Date("2026-12-09T09:00:00Z");
+const giorniFa = (n: number) => new Date(OGGI.getTime() - n * 86_400_000);
+const i = (tipo: string, giorni: number, esito: string | null = null) => ({ tipo, quando: giorniFa(giorni), esito });
+let n = 0;
+const persona = (interazioni: ReturnType<typeof i>[], extra: Partial<PersonaDelFlusso> = {}): PersonaDelFlusso => ({
+  id: `p${++n}`, nome: `Mario Rossi ${n}`, ruolo: null, aziendaNome: "Rossi srl", leadId: null,
+  linkedinUrl: `https://www.linkedin.com/in/mario-${n}`, facebookUrl: null, instagramUrl: null, socialPrincipale: "linkedin", gradoLinkedin: 2,
+  interazioni, ...extra,
+});
+const CONFIG = { testi: { invitoNewsletter: "Ti va Mad Chef?", invitoBlog: "", richiestaCall: "Ci sentiamo {nome}? {link}", linkCalendario: "https://cal.example" }, limiti: LIMITI_DEFAULT };
+
+describe("Sviluppo LinkedIn: le tre tappe con la data (v3.157)", () => {
+  it("le fasi sono in fila: collegamento, newsletter, call", () => {
+    const k = FASI.map((f) => f.codice);
+    expect(k.indexOf("PRONTO_COLLEGAMENTO")).toBeLessThan(k.indexOf("PRONTO_INVITO"));
+    expect(k.indexOf("PRONTO_INVITO")).toBeLessThan(k.indexOf("PRONTO_CALL"));
+    expect(FASI.filter((f) => f.tuoTurno).map((f) => f.codice)).toEqual(["PRONTO_COLLEGAMENTO", "PRONTO_INVITO", "PRONTO_CALL"]);
+  });
+
+  it("date di collegamento, newsletter e call; risposte contate", () => {
+    const p = persona([i("COMMENTO", 30), i("RISPOSTA_A_COMMENTO", 29), i("COMMENTO", 25), i("RISPOSTA_A_COMMENTO", 24), i("COLLEGAMENTO_CHIESTO", 20), i("COLLEGAMENTO_ACCETTATO", 18), i("INVITO_MANDATO", 12), i("ISCRIZIONE", 3)]);
+    const t = tracciaLinkedin([p], [], CONFIG, OGGI).persone[0];
+    expect(t.stato.codice).toBe("PRONTO_CALL");
+    expect(t.risposte).toBe(2);
+    expect(t.collegamento).toEqual({ gia: false, chiesto: giorniFa(20), accettato: giorniFa(18) });
+    expect(t.newsletter.invitato).toEqual(giorniFa(12));
+    expect(t.newsletter.iscritto).toEqual(giorniFa(3));
+    expect(t.testo).toBe("Ci sentiamo Mario? https://cal.example");
+  });
+
+  it("collegato da 2 giorni: invito fra 3 giorni, niente testo ancora", () => {
+    const p = persona([i("COMMENTO", 30), i("RISPOSTA_A_COMMENTO", 29), i("COMMENTO", 25), i("RISPOSTA_A_COMMENTO", 24), i("COLLEGAMENTO_CHIESTO", 6), i("COLLEGAMENTO_ACCETTATO", 2)]);
+    const t = tracciaLinkedin([p], [], CONFIG, OGGI).persone[0];
+    expect(t.stato.codice).toBe("COLLEGATO");
+    expect(t.stato.invitoDal).toEqual(new Date(giorniFa(2).getTime() + 5 * 86_400_000));
+    expect(t.testo).toBeNull();
+  });
+
+  it("chi è uscito non c'è ma si conta; prima chi ha risposto di più", () => {
+    const uscito = persona([i("COMMENTO", 60)]);
+    const una = persona([i("COMMENTO", 3), i("RISPOSTA_A_COMMENTO", 2)]);
+    const tre = persona([i("COMMENTO", 9), i("RISPOSTA_A_COMMENTO", 8), i("COMMENTO", 6), i("RISPOSTA_A_COMMENTO", 5), i("COMMENTO", 3), i("RISPOSTA_A_COMMENTO", 2)]);
+    const t = tracciaLinkedin([uscito, una, tre], [], CONFIG, OGGI);
+    expect(t.usciti).toBe(1);
+    expect(t.persone.map((x) => x.risposte)).toEqual([3, 1]);
+    expect(t.conteggi.PRONTO_COLLEGAMENTO).toBe(1);
+    expect(t.conteggi.DA_COMMENTARE).toBe(1);
+  });
+});

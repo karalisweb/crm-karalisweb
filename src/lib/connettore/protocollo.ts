@@ -27,7 +27,7 @@ export const ISTRUZIONI = `È il CRM di Karalisweb (Alessio Loi): l'archivio del
 
 Regole che non si toccano:
 - Solo Alessio clicca sui social (commenti, collegamenti, messaggi, segui). Gli agenti leggono e scrivono bozze: mai un'azione su LinkedIn, Instagram o Facebook a suo nome.
-- Lo stato di una persona non si scrive: lo calcola il CRM dalle interazioni (es. su LinkedIn: 2 risposte ai commenti = pronto per il collegamento, invito alla newsletter 4 giorni dopo il collegamento, iscrizione o risposta all'invito = pronto per la richiesta di call; 4 settimane senza un suo segno = esce).
+- Lo stato di una persona non si scrive: lo calcola il CRM dalle interazioni (es. su LinkedIn: 2 risposte ai commenti = pronto per il collegamento, invito alla newsletter 5 giorni dopo il collegamento, iscrizione o risposta all'invito = pronto per la richiesta di call; 4 settimane senza un suo segno = esce).
 - Prima di aggiungere una persona si usa «cerca»: i doppioni si riconoscono dal profilo LinkedIn.
 
 Come si lavora:

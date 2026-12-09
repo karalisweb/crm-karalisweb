@@ -84,7 +84,7 @@ describe("La coda di oggi — un passo giusto per ogni stato", () => {
     expect(c.passi.map((p) => p.tipo).sort()).toEqual(["COLLEGAMENTO", "COMMENTO"]);
   });
 
-  it("collegato da 4 giorni: invito alla newsletter con il testo fisso", () => {
+  it("collegato da 5 giorni: invito alla newsletter con il testo fisso", () => {
     const c = calcolaCoda([persona([i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_ACCETTATO", 5)])], [], CONFIG, OGGI);
     const invito = c.passi.find((p) => p.tipo === "INVITO")!;
     expect(invito.testo).toBe(TESTI.invitoNewsletter);

@@ -151,6 +151,8 @@ export const NOMI_PASSO: Record<TipoPasso, { titolo: string; spiega: string }> =
 export interface PersonaDelFlusso {
   id: string;
   nome: string;
+  /** "scheda" = titolare di una scheda azienda (segue la regola della scheda). */
+  fonte?: string | null;
   ruolo: string | null;
   aziendaNome: string | null;
   leadId: string | null;

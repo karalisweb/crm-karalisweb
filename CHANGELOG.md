@@ -14,6 +14,20 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.157.0] - 2026-12-09
+
+### Changed
+- **Sviluppo LinkedIn rifatto** (schermate approvate da Alessio il 9/12, sul concetto della scheda «Persone» della
+  pagina Commenti LinkedIn). In alto le fasi in fila con i numeri: da commentare, chiedi il collegamento, collegamento
+  chiesto, collegati, invita alla newsletter, invitati, proponi la call, call proposte, call fissate, call fatte; in oro
+  quelle dove tocca a te. La vista che si apre è «Tocca a te», nell'ordine: **1. collegamento, 2. newsletter, 3. call**.
+  Ogni persona: quante volte ha risposto (e quanti commenti), e tre tappe con la data — collegamento (chiesto,
+  accettato), newsletter (invitato, iscritto), call (proposta, fissata, fatta) — più il pulsante del passo dopo
+  («Collegamento chiesto», «Copia l'invito» + «Invito mandato», «Copia il messaggio» + «Proposta mandata»). Nelle altre
+  fasi i pulsanti per segnare a mano quello che il giro della sera non ha ancora visto. Aggiungi una persona, testi e
+  limiti, collegamento con Claude in «Tutto il resto». I titolari delle schede azienda stanno in «Aziende».
+- **L'invito alla newsletter 5 giorni dopo il collegamento accettato** (prima 4).
+
 ## [3.156.0] - 2026-12-09
 
 ### Changed
