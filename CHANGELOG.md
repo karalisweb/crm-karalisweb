@@ -14,6 +14,19 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.154.0] - 2026-12-09
+
+### Changed
+- **Sviluppo LinkedIn segue lo schema di Alessio** (diagramma del 9/12): commenti finché la persona risponde **2 volte**
+  (prima ne bastava 1) → richiesta di collegamento → quando accetta, **l'invito alla newsletter 4 giorni dopo** (prima
+  subito) → se si iscrive o risponde al messaggio → richiesta di call. Su LinkedIn le 2 risposte ai commenti non portano
+  più direttamente alla call. Nuovo stato «Collegato: l'invito fra qualche giorno», tra quelli in attesa, con la data.
+  Chi era già più avanti con la regola di prima non torna indietro. Facebook e Instagram restano come prima.
+  Effetto sui dati di oggi: dei 41 «pronti per la richiesta di call», 25 restano (si sono iscritti o hanno risposto
+  all'invito); 12 aspettano la risposta all'invito già mandato, 2 vanno invitati alla newsletter, 2 aspettano che
+  accettino il collegamento; 2 persone già collegate con 2 risposte passano all'invito.
+- **«Percorso» tolto dal menu**: era il vecchio sistema automatico, non serve più (la pagina c'è ancora a `/percorso`).
+
 ## [3.153.0] - 2026-12-09
 
 ### Changed

@@ -150,6 +150,7 @@ const AZIONI_ATTESA: Record<string, { tipo: string; label: string; esito?: strin
     { tipo: "COLLEGAMENTO_ACCETTATO", label: "Ha accettato il collegamento" },
     { tipo: "RISPOSTA_A_COMMENTO", label: "Ha risposto a un commento" },
   ],
+  COLLEGATO: [{ tipo: "RISPOSTA_A_COMMENTO", label: "Ha risposto a un commento" }],
   ATTESA_RISPOSTA: [
     { tipo: "ISCRIZIONE", label: "Si è iscritto" },
     { tipo: "RISPOSTA_INVITO", label: "Ha risposto all'invito" },
@@ -174,7 +175,7 @@ function VoceAttesa({ a, fai }: { a: PersonaInAttesa; fai: (personaId: string, t
   };
   return (
     <Card><CardContent className="p-3 space-y-2">
-      <Chi nome={a.nome} azienda={a.azienda} piattaforma={a.piattaforma} stato={a.stato.nome} />
+      <Chi nome={a.nome} azienda={a.azienda} piattaforma={a.piattaforma} stato={a.stato.codice === "COLLEGATO" && a.stato.invitoDal ? `Collegato: l'invito alla newsletter dal ${new Date(a.stato.invitoDal).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}` : a.stato.nome} />
       <div className="flex flex-wrap gap-2">
         {a.link && <a href={a.link} target="_blank" rel="noopener noreferrer"><Button size="sm" variant="outline"><ExternalLink className="h-3.5 w-3.5 mr-1" /> Profilo</Button></a>}
         {a.stato.codice === "PRONTO_VENDITA" ? (

@@ -79,13 +79,13 @@ describe("La coda di oggi — un passo giusto per ogni stato", () => {
     expect(c.passi.map((p) => p.tipo)).toEqual(["COMMENTO"]);
   });
 
-  it("2 commenti e una risposta, LinkedIn, non collegato: collegamento (e il commento)", () => {
-    const c = calcolaCoda([persona([i("SEGUITO", 9), i("COMMENTO", 6), i("RISPOSTA_A_COMMENTO", 5), i("COMMENTO", 3)])], [], CONFIG, OGGI);
+  it("2 risposte ai commenti, LinkedIn, non collegato: collegamento (e il commento)", () => {
+    const c = calcolaCoda([persona([i("SEGUITO", 12), i("COMMENTO", 10), i("RISPOSTA_A_COMMENTO", 9), i("COMMENTO", 6), i("RISPOSTA_A_COMMENTO", 5)])], [], CONFIG, OGGI);
     expect(c.passi.map((p) => p.tipo).sort()).toEqual(["COLLEGAMENTO", "COMMENTO"]);
   });
 
-  it("collegato: invito alla newsletter con il testo fisso", () => {
-    const c = calcolaCoda([persona([i("COMMENTO", 6), i("COMMENTO", 3), i("COLLEGAMENTO_ACCETTATO", 1)])], [], CONFIG, OGGI);
+  it("collegato da 4 giorni: invito alla newsletter con il testo fisso", () => {
+    const c = calcolaCoda([persona([i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_ACCETTATO", 5)])], [], CONFIG, OGGI);
     const invito = c.passi.find((p) => p.tipo === "INVITO")!;
     expect(invito.testo).toBe(TESTI.invitoNewsletter);
     expect(invito.testoMancante).toBe(false);
@@ -98,8 +98,14 @@ describe("La coda di oggi — un passo giusto per ogni stato", () => {
     expect(invito.link).toBe("https://instagram.com/x");
   });
 
-  it("2 risposte: richiesta di call con il link al calendario, e smette di proporre commenti", () => {
-    const c = calcolaCoda([persona([i("COMMENTO", 9), i("RISPOSTA_A_COMMENTO", 8), i("COMMENTO", 5), i("RISPOSTA_A_COMMENTO", 4)])], [], CONFIG, OGGI);
+  it("collegato da 1 giorno: niente invito, aspetta (tra quelli in attesa)", () => {
+    const c = calcolaCoda([persona([i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_ACCETTATO", 1)])], [], CONFIG, OGGI);
+    expect(c.passi.some((p) => p.tipo === "INVITO")).toBe(false);
+    expect(c.inAttesa.map((x) => x.stato.codice)).toEqual(["COLLEGATO"]);
+  });
+
+  it("risponde all'invito: richiesta di call con il link al calendario, e smette di proporre commenti", () => {
+    const c = calcolaCoda([persona([i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_ACCETTATO", 6), i("INVITO_MANDATO", 3), i("RISPOSTA_INVITO", 2)])], [], CONFIG, OGGI);
     expect(c.passi.map((p) => p.tipo)).toEqual(["CALL"]);
     expect(c.passi[0].testo).toBe("Ci sentiamo? https://cal.example/alessio");
   });
@@ -127,8 +133,8 @@ describe("La coda di oggi — ordine e tempo", () => {
       [
         persona(),
         persona([i("SEGUITO", 5)]),
-        persona([i("COMMENTO", 6), i("RISPOSTA_A_COMMENTO", 5), i("COMMENTO", 3)]),
-        persona([i("COMMENTO", 6), i("COMMENTO", 3)], { gradoLinkedin: 1 }),
+        persona([i("COMMENTO", 10), i("RISPOSTA_A_COMMENTO", 9), i("COMMENTO", 6), i("RISPOSTA_A_COMMENTO", 5)]),
+        persona([i("COMMENTO", 10), i("RISPOSTA_A_COMMENTO", 9), i("COMMENTO", 6), i("RISPOSTA_A_COMMENTO", 5)], { gradoLinkedin: 1 }),
         persona([i("ISCRIZIONE", 1)]),
       ],
       [],
@@ -224,7 +230,7 @@ describe("Configurazione", () => {
 });
 
 describe("Messaggi scritti dall'agente (v3.141)", () => {
-  const pronto = () => persona([i("COMMENTO", 9), i("RISPOSTA_A_COMMENTO", 8), i("COMMENTO", 5), i("RISPOSTA_A_COMMENTO", 4)], { nome: "Mario Rossi", aziendaNome: "Rossi srl" });
+  const pronto = () => persona([i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_ACCETTATO", 6), i("INVITO_MANDATO", 4), i("ISCRIZIONE", 2)], { nome: "Mario Rossi", aziendaNome: "Rossi srl" });
   it("senza messaggio la richiesta di call usa il testo fisso, personalizzato", () => {
     const p = pronto();
     const c = calcolaCoda([p], [], { ...CONFIG, testi: { ...TESTI, richiestaCall: "Ciao {nome}! {link}" } }, OGGI);

@@ -2211,6 +2211,11 @@ nessun bisogno) → call prenotata → silenzio (28 giorni dall'ultimo segno suo
 RISPOSTA_A_COMMENTO, COLLEGAMENTO_ACCETTATO, ISCRIZIONE, RISPOSTA_INVITO, CALL_PRENOTATA) → call richiesta → 2 risposte o
 risposta all'invito (l'iscrizione conta) → riscaldamento (2 commenti; LinkedIn: collegamento se grado ≠ 1; poi invito;
 poi ATTESA_RISPOSTA). `daCommentare` è vero finché non risponde.
+**Dal v3.154 (schema di Alessio del 9/12), su LinkedIn**: dopo «call richiesta» → iscrizione o risposta all'invito = PRONTO_CALL;
+poi: invito mandato = ATTESA_RISPOSTA; collegato con accettazione da meno di `GIORNI_PRIMA_DELL_INVITO` (4) giorni = `COLLEGATO`
+(con `invitoDal`), altrimenti PRONTO_INVITO (già collegato di 1° grado: serve prima `RISPOSTE_PER_IL_COLLEGAMENTO` = 2 risposte);
+richiesta mandata = COLLEGAMENTO_IN_ATTESA; 2 risposte ai commenti = PRONTO_COLLEGAMENTO; altrimenti DA_COMMENTARE. Facebook e
+Instagram restano con la regola sopra. `COLLEGATO` sta tra quelli in attesa nella coda.
 
 ### Fase 2: coda "Passi di oggi" e contatore (v3.139)
 

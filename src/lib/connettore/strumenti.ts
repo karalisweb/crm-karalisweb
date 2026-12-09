@@ -393,6 +393,7 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
         DA_COMMENTARE: "post nuovi da commentare; eventuali risposte ai commenti di Alessio",
         PRONTO_COLLEGAMENTO: "post nuovi; risposte ai commenti",
         COLLEGAMENTO_IN_ATTESA: "se ha accettato il collegamento; risposte ai commenti",
+        COLLEGATO: "post nuovi; risposte ai commenti (l'invito parte 4 giorni dopo il collegamento)",
         PRONTO_INVITO: "post nuovi; risposte ai commenti",
         ATTESA_RISPOSTA: "se si è iscritto alla newsletter o ha risposto all'invito; risposte ai commenti",
         CALL_RICHIESTA: "se ha risposto alla richiesta di call",

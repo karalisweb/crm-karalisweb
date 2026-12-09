@@ -11,7 +11,6 @@ import {
   Bot,
   Users,
   FileText,
-  Footprints,
   ListChecks,
   Building2,
   Settings,
@@ -52,8 +51,7 @@ export const navSections: NavSection[] = [
     items: [
       { href: "/bni", label: "Incontri BNI", icon: Handshake },
       { href: "/bni/membri", label: "Rubrica BNI", icon: Users },
-      // Il percorso (v3.62): le aziende nei 4 passi del vecchio sistema automatico.
-      { href: "/percorso", label: "Percorso", icon: Footprints },
+      // v3.154: «Percorso» (v3.62, il vecchio sistema automatico) tolto dal menu: Alessio, 9/12, "non serve più a niente".
     ],
   },
   {

@@ -27,14 +27,22 @@ describe("Stato della persona — percorso LinkedIn", () => {
     expect(s.daCommentare).toBe(true);
   });
 
-  it("2 commenti e una risposta, non collegato: pronto per il collegamento", () => {
+  it("schema del 9/12: una risposta sola non basta, si continua a commentare", () => {
     const s = statoPersona(LINKEDIN, [i("COMMENTO", 5), i("RISPOSTA_A_COMMENTO", 4), i("COMMENTO", 2)], OGGI);
+    expect(s.codice).toBe("DA_COMMENTARE");
+    expect(s.daCommentare).toBe(true);
+  });
+
+  it("schema del 9/12: 2 risposte ai commenti, non collegato: pronto per il collegamento", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 9), i("RISPOSTA_A_COMMENTO", 8), i("COMMENTO", 5), i("RISPOSTA_A_COMMENTO", 4)], OGGI);
     expect(s.codice).toBe("PRONTO_COLLEGAMENTO");
     expect(s.numero).toBe(2);
   });
 
-  it("chi è già collegato (grado 1) non compare MAI tra i pronti per il collegamento", () => {
-    const s = statoPersona({ ...LINKEDIN, gradoLinkedin: 1 }, [i("COMMENTO", 5), i("COMMENTO", 2)], OGGI);
+  it("chi è già collegato (grado 1) non compare MAI tra i pronti per il collegamento: dopo 2 risposte, subito l'invito", () => {
+    const gia = { ...LINKEDIN, gradoLinkedin: 1 };
+    expect(statoPersona(gia, [i("COMMENTO", 5), i("COMMENTO", 2)], OGGI).codice).toBe("DA_COMMENTARE");
+    const s = statoPersona(gia, [i("COMMENTO", 9), i("RISPOSTA_A_COMMENTO", 8), i("COMMENTO", 5), i("RISPOSTA_A_COMMENTO", 4)], OGGI);
     expect(s.codice).toBe("PRONTO_INVITO");
     expect(s.collegato).toBe(true);
   });
@@ -45,8 +53,15 @@ describe("Stato della persona — percorso LinkedIn", () => {
     expect(s.daCommentare).toBe(true);
   });
 
-  it("collegamento accettato: pronto per l'invito alla newsletter", () => {
+  it("collegamento accettato da poco: si aspettano 4 giorni prima dell'invito alla newsletter", () => {
     const s = statoPersona(LINKEDIN, [i("COMMENTO", 5), i("COMMENTO", 3), i("COLLEGAMENTO_CHIESTO", 2), i("COLLEGAMENTO_ACCETTATO", 1)], OGGI);
+    expect(s.codice).toBe("COLLEGATO");
+    expect(s.invitoDal?.getTime()).toBe(giorniFa(1).getTime() + 4 * 86_400_000);
+    expect(s.daCommentare).toBe(true);
+  });
+
+  it("4 giorni dopo il collegamento: pronto per l'invito alla newsletter", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_CHIESTO", 6), i("COLLEGAMENTO_ACCETTATO", 4)], OGGI);
     expect(s.codice).toBe("PRONTO_INVITO");
     expect(s.numero).toBe(4);
   });
@@ -57,15 +72,22 @@ describe("Stato della persona — percorso LinkedIn", () => {
     expect(s.daCommentare).toBe(true);
   });
 
-  it("2 risposte ai commenti: pronto per la richiesta di call (anche senza collegamento)", () => {
+  it("schema del 9/12: 2 risposte ai commenti su LinkedIn non portano alla call, portano al collegamento", () => {
     const s = statoPersona(LINKEDIN, [i("COMMENTO", 9), i("RISPOSTA_A_COMMENTO", 8), i("COMMENTO", 5), i("RISPOSTA_A_COMMENTO", 4)], OGGI);
+    expect(s.codice).toBe("PRONTO_COLLEGAMENTO");
+  });
+
+  it("risponde al messaggio d'invito: pronto per la richiesta di call", () => {
+    const s = statoPersona(LINKEDIN, [i("COMMENTO", 9), i("COMMENTO", 7), i("COLLEGAMENTO_ACCETTATO", 6), i("INVITO_MANDATO", 2), i("RISPOSTA_INVITO", 1)], OGGI);
     expect(s.codice).toBe("PRONTO_CALL");
     expect(s.numero).toBe(5);
     expect(s.daCommentare).toBe(false);
   });
 
-  it("una risposta sola ai commenti non basta", () => {
-    expect(statoPersona(LINKEDIN, [i("COMMENTO", 9), i("COMMENTO", 5), i("RISPOSTA_A_COMMENTO", 4)], OGGI).codice).toBe("PRONTO_COLLEGAMENTO");
+  it("chi era già avanti con la regola di prima non torna indietro", () => {
+    // collegamento chiesto o accettato con una risposta sola: resta dov'era
+    expect(statoPersona(LINKEDIN, [i("COMMENTO", 9), i("RISPOSTA_A_COMMENTO", 8), i("COMMENTO", 5), i("COLLEGAMENTO_CHIESTO", 3)], OGGI).codice).toBe("COLLEGAMENTO_IN_ATTESA");
+    expect(statoPersona(LINKEDIN, [i("COMMENTO", 20), i("RISPOSTA_A_COMMENTO", 19), i("COMMENTO", 15), i("COLLEGAMENTO_ACCETTATO", 10)], OGGI).codice).toBe("PRONTO_INVITO");
   });
 
   it("si iscrive alla newsletter: conta come risposta all'invito", () => {
@@ -74,7 +96,7 @@ describe("Stato della persona — percorso LinkedIn", () => {
   });
 
   it("dalla richiesta di call alla call di vendita", () => {
-    const pronto = [i("COMMENTO", 20), i("RISPOSTA_A_COMMENTO", 19), i("COMMENTO", 15), i("RISPOSTA_A_COMMENTO", 14)];
+    const pronto = [i("COMMENTO", 20), i("RISPOSTA_A_COMMENTO", 19), i("COMMENTO", 15), i("RISPOSTA_A_COMMENTO", 14), i("COLLEGAMENTO_ACCETTATO", 13), i("INVITO_MANDATO", 12), i("ISCRIZIONE", 11)];
     expect(statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 10)], OGGI).codice).toBe("CALL_RICHIESTA");
     expect(statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 10), i("CALL_PRENOTATA", 8)], OGGI).codice).toBe("CALL_FISSATA");
     const s = statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 10), i("CALL_PRENOTATA", 8), i("CALL_FATTA", 2, "BISOGNO")], OGGI);

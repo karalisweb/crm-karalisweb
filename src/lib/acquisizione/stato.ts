@@ -4,10 +4,11 @@
  * Lo stato NON si scrive mai a mano: si calcola dalle interazioni. Questa è l'unica copia della regola: la usano la coda
  * "Passi di oggi", il contatore, il connettore degli agenti. Funzione pura (niente DB): si prova con i test.
  *
- * Percorso LinkedIn:   2 commenti di Alessio e almeno 1 sua risposta → collegamento senza nota → invito alla newsletter
- *                      "Mad Chef" (regola di Alessio del 27/11: senza una risposta non si chiede il collegamento, si commenta)
+ * Percorso LinkedIn (schema di Alessio del 9/12): si commenta finché risponde 2 volte → collegamento senza nota →
+ *                      accettato → invito alla newsletter "Mad Chef" 4 giorni dopo → si iscrive o risponde all'invito → call.
+ *                      Chi è già collegato (1° grado) salta il collegamento: dopo le 2 risposte, subito l'invito.
  * Percorso FB / IG:    2 commenti di Alessio → invito al blog o a Substack
- * Poi, per tutti:      2 risposte ai commenti, oppure risposta all'invito (l'iscrizione conta) → richiesta di call
+ * Poi, su FB / IG:     2 risposte ai commenti, oppure risposta all'invito (l'iscrizione conta) → richiesta di call
  * Finché non risponde si continua a commentare (lavagna: "Non risponde: continui a commentare").
  * 4 settimane senza nessun segno suo → esce (silenzio). Vedi PROGETTO-ACQUISIZIONE-FUORI-BNI.md, cap. 4.
  */
@@ -53,6 +54,8 @@ export const STATI = [
   { codice: "DA_COMMENTARE", numero: 1, nome: "Da commentare" },
   { codice: "PRONTO_COLLEGAMENTO", numero: 2, nome: "Pronto per il collegamento" },
   { codice: "COLLEGAMENTO_IN_ATTESA", numero: 3, nome: "Collegamento in attesa" },
+  // v3.154: su LinkedIn l'invito alla newsletter parte 4 giorni dopo che ha accettato il collegamento.
+  { codice: "COLLEGATO", numero: 3, nome: "Collegato: l'invito fra qualche giorno" },
   { codice: "PRONTO_INVITO", numero: 4, nome: "Pronto per l'invito" },
   { codice: "ATTESA_RISPOSTA", numero: 4, nome: "Invito mandato: si aspetta una risposta" },
   { codice: "PRONTO_CALL", numero: 5, nome: "Pronto per la richiesta di call" },
@@ -66,8 +69,11 @@ export type Codice = (typeof STATI)[number]["codice"];
 
 export const GIORNI_SILENZIO = 28;
 export const COMMENTI_PRIMA_DEL_PASSO = 2;
-/** Su LinkedIn il collegamento si chiede solo dopo almeno una sua risposta a un commento (regola di Alessio, 27/11). */
-export const RISPOSTE_PER_IL_COLLEGAMENTO = 1;
+/** Su LinkedIn il collegamento si chiede dopo 2 sue risposte ai commenti (schema di Alessio, 9/12; prima era 1). */
+export const RISPOSTE_PER_IL_COLLEGAMENTO = 2;
+/** Su LinkedIn l'invito alla newsletter si manda 4 giorni dopo il collegamento accettato ("dopo 4 o 5 giorni"). */
+export const GIORNI_PRIMA_DELL_INVITO = 4;
+/** Facebook e Instagram: 2 risposte ai commenti bastano per la call. */
 export const RISPOSTE_PER_LA_CALL = 2;
 
 /** I segni di vita suoi: fanno ripartire le 4 settimane. */
@@ -103,6 +109,8 @@ export interface StatoCalcolato {
   daCommentare: boolean;
   /** Ultimo segno suo, o il primo commento di Alessio se non ha mai risposto: da qui contano le 4 settimane. */
   silenzioDal: Date | null;
+  /** Solo per COLLEGATO: il giorno da cui si può mandare l'invito alla newsletter. */
+  invitoDal?: Date | null;
 }
 
 const PIATTAFORME: Piattaforma[] = ["linkedin", "facebook", "instagram"];
@@ -138,9 +146,9 @@ export function statoPersona(persona: PersonaPerStato, interazioni: InterazioneP
   const silenzioDal = segni.length ? segni[segni.length - 1].quando : primoCommento?.quando ?? null;
 
   const base = { percorso, commenti, risposte, collegato, silenzioDal };
-  const fai = (codice: Codice, extra: { motivo?: MotivoUscita | null; daCommentare?: boolean } = {}): StatoCalcolato => {
+  const fai = (codice: Codice, extra: { motivo?: MotivoUscita | null; daCommentare?: boolean; invitoDal?: Date | null } = {}): StatoCalcolato => {
     const s = STATI.find((x) => x.codice === codice)!;
-    return { ...base, codice, numero: s.numero, nome: s.nome, motivo: extra.motivo ?? null, daCommentare: extra.daCommentare ?? false };
+    return { ...base, codice, numero: s.numero, nome: s.nome, motivo: extra.motivo ?? null, daCommentare: extra.daCommentare ?? false, invitoDal: extra.invitoDal ?? null };
   };
 
   // 1. Le fini, in ordine di peso: cliente, uscita a mano, rifiuto, call senza bisogno.
@@ -164,16 +172,30 @@ export function statoPersona(persona: PersonaPerStato, interazioni: InterazioneP
     return unSegno ? fai("PRONTO_CALL") : fai("DA_COMMENTARE", { daCommentare: true });
   }
 
-  if (risposte >= RISPOSTE_PER_LA_CALL || rispostoAllInvito) return fai("PRONTO_CALL");
+  if (rispostoAllInvito) return fai("PRONTO_CALL");
 
-  // 3. Il riscaldamento: si commenta sempre, finché non risponde.
+  // 3. Il riscaldamento: si commenta sempre, finché non arriva la call.
   const commenta = { daCommentare: true };
-  if (commenti < COMMENTI_PRIMA_DEL_PASSO) return fai("DA_COMMENTARE", commenta);
-  if (percorso === "linkedin" && !collegato) {
+
+  // v3.154, LinkedIn con lo schema di Alessio (9/12): commenti finché risponde 2 volte → collegamento → 4 giorni →
+  // invito alla newsletter → si iscrive o risponde → call. Chi è già avanti (collegamento chiesto o accettato con le
+  // regole di prima) non torna indietro.
+  if (percorso === "linkedin") {
+    if (ha("INVITO_MANDATO")) return fai("ATTESA_RISPOSTA", commenta);
+    if (collegato) {
+      const accettato = ultima("COLLEGAMENTO_ACCETTATO");
+      if (!accettato && risposte < RISPOSTE_PER_IL_COLLEGAMENTO) return fai("DA_COMMENTARE", commenta); // già collegato di suo
+      const invitoDal = accettato ? new Date(accettato.quando.getTime() + GIORNI_PRIMA_DELL_INVITO * 86_400_000) : null;
+      if (invitoDal && oggi.getTime() < invitoDal.getTime()) return fai("COLLEGATO", { ...commenta, invitoDal });
+      return fai("PRONTO_INVITO", commenta);
+    }
     if (ha("COLLEGAMENTO_CHIESTO")) return fai("COLLEGAMENTO_IN_ATTESA", commenta);
-    // Regola di Alessio (27/11): il collegamento si chiede solo a chi ha risposto almeno a un commento.
     return fai(risposte >= RISPOSTE_PER_IL_COLLEGAMENTO ? "PRONTO_COLLEGAMENTO" : "DA_COMMENTARE", commenta);
   }
+
+  // Facebook e Instagram: come prima.
+  if (risposte >= RISPOSTE_PER_LA_CALL) return fai("PRONTO_CALL");
+  if (commenti < COMMENTI_PRIMA_DEL_PASSO) return fai("DA_COMMENTARE", commenta);
   if (!ha("INVITO_MANDATO")) return fai("PRONTO_INVITO", commenta);
   return fai("ATTESA_RISPOSTA", commenta);
 }

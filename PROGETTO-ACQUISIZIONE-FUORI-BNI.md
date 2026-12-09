@@ -89,6 +89,8 @@ calendario. In Impostazioni, una pagina "Testi".
 
 ## 4. La regola degli stati (un posto solo)
 
+> **Dal 2026-12-09 (v3.154) su LinkedIn vale lo schema di Alessio**: commenti finché risponde 2 volte → collegamento → invito alla newsletter 4 giorni dopo l'accettazione (stato `COLLEGATO` nel frattempo) → iscrizione o risposta all'invito → call. Le 2 risposte ai commenti non portano più alla call su LinkedIn. Diagramma: https://claude.ai/artifact/BH1QZ5Ca6bC3R5FbgpeeXb. Facebook e Instagram come sotto.
+
 Una funzione pura `statoPersona(persona, interazioni, oggi)` con i suoi test. Nessuno scrive lo stato a mano.
 
 | # | Stato | Quando |

@@ -229,7 +229,7 @@ function piuVicino(a: Passo, b: Passo): number {
 }
 
 const GIORNO = 86_400_000;
-const STATI_IN_ATTESA = ["COLLEGAMENTO_IN_ATTESA", "ATTESA_RISPOSTA", "CALL_RICHIESTA", "CALL_FISSATA", "PRONTO_VENDITA"];
+const STATI_IN_ATTESA = ["COLLEGAMENTO_IN_ATTESA", "COLLEGATO", "ATTESA_RISPOSTA", "CALL_RICHIESTA", "CALL_FISSATA", "PRONTO_VENDITA"];
 
 export function calcolaCoda(
   persone: PersonaDelFlusso[],
