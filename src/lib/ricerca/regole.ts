@@ -15,9 +15,9 @@ export const ETICHETTE_CHIAVE: Record<TipoChiave, string> = {
 };
 
 /** Obiettivo del flusso clienti: aziende nuove al giorno (v3.83: da 5 a 20, per arrivare a 5 contatti al giorno). */
-export const AZIENDE_AL_GIORNO = 20;
-/** Ricerche al massimo in un turno (due turni al giorno). */
-export const RICERCHE_PER_TURNO = 6;
+export const AZIENDE_AL_GIORNO = 80; // v3.156: per avere 10 aziende al giorno da decidere in «Aziende» (prima 20)
+/** Ricerche al massimo in un turno (cinque turni al giorno, dal v3.156). */
+export const RICERCHE_PER_TURNO = 12;
 /** Lavori LinkedIn al giorno (circa 10 profili ciascuno): il profilo di Alessio non va stressato. */
 export const LAVORI_LINKEDIN_AL_GIORNO = 2;
 /** Un caso studio resta valido per la ricerca almeno 6 mesi. */

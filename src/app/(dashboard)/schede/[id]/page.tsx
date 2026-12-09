@@ -198,7 +198,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
               {s.titolareFonti.map((f) => <div key={f.url}><Link2 url={f.url} testo={`${f.cosa || "fonte"} →`} /></div>)}
             </CardContent></Card>
           )}
-          {s.stato.codice === "IN_RISCALDAMENTO" && s.titolareSocial.length > 0 && (
+          {s.stato.codice === "IN_RISCALDAMENTO" && (
             <Card className="py-0"><CardContent className="p-3 space-y-2 text-sm">
               <div className="font-medium">Prima guarda se pubblica (ultimi 3 mesi)</div>
               <ProfiliSocial s={s} occupato={occupato} sezione={sezione} />
@@ -267,7 +267,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
       <Sezione id="scheda-titolare" titolo="Titolare" conteggio={s.titolareNome ? `${s.titolareFonti.length} font${s.titolareFonti.length === 1 ? "e" : "i"}` : s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? "pagina dell'azienda" : "mancante"}>
         <Riga etichetta="Nome">{s.titolareNome ?? (s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? "Non trovato: si scalda la pagina dell'azienda" : <Mancante />)}{s.titolareRuolo && ` · ${s.titolareRuolo}`}</Riga>
         <Riga etichetta="Fonti">{s.titolareFonti.length ? <span className="space-y-1 block">{s.titolareFonti.map((f) => <span key={f.url} className="block"><Link2 url={f.url} testo={f.cosa || f.url} /> · {giorno(f.letto_il)}</span>)}</span> : <Mancante />}</Riga>
-        <Riga etichetta="Social">{s.titolareSocial.length ? <ProfiliSocial s={s} occupato={occupato} sezione={sezione} /> : <Mancante />}</Riga>
+        <Riga etichetta="Social"><ProfiliSocial s={s} occupato={occupato} sezione={sezione} /></Riga>
         {s.persona && <Riga etichetta="Nel CRM">{s.persona.nome}</Riga>}
         {["TROVATA", "DA_VERIFICARE"].includes(s.stato.codice) && <FormTitolare s={s} occupato={occupato} sezione={sezione} passo={passo} />}
       </Sezione>
@@ -295,23 +295,62 @@ type Sez = (sez: string, dati: unknown, ok?: string) => Promise<boolean>;
  * I profili social del titolare e della sua azienda, con l'ultimo post. Chi li guarda (tu, mentre commenti) segna se
  * pubblicano: se nessuno ha post negli ultimi 3 mesi la scheda va da sola «via BNI» (v3.152).
  */
+const TRE_SOCIAL = [
+  { social: "facebook", nome: "Facebook", sito: "facebook.com" },
+  { social: "instagram", nome: "Instagram", sito: "instagram.com" },
+  { social: "linkedin", nome: "LinkedIn", sito: "linkedin.com" },
+] as const;
+
+/**
+ * v3.156 (Alessio, 9/12: "mi servono i 3 social principali"): sempre Facebook, Instagram e LinkedIn, del titolare e
+ * dell'azienda. Per ognuno: «Pubblica» o «Nessun post da 3 mesi»; se il CRM non l'ha trovato, il link per cercarlo e
+ * un campo per incollarlo.
+ */
 function ProfiliSocial({ s, occupato, sezione }: { s: Scheda; occupato: boolean; sezione: Sez }) {
   const aperta = !["SCARTATA", "CHIUSA"].includes(s.stato.codice);
+  const [incolla, setIncolla] = useState<Record<string, string>>({});
   const segna = (x: Social, recente: boolean) =>
     sezione("social", { social: [{ social: x.social, url: x.url, di: x.di ?? "titolare", ultimo_post: recente ? oggiIso() : "", controllato: true, letto_il: oggiIso() }] }, recente ? "Segnato: pubblica" : "Segnato: nessun post");
+  const aggiungi = (social: string) => {
+    const url = (incolla[social] ?? "").trim();
+    if (!url) return;
+    sezione("social", { social: [{ social, url, di: "azienda", letto_il: oggiIso() }] }, "Profilo aggiunto").then((ok) => ok && setIncolla({ ...incolla, [social]: "" }));
+  };
+  const nomeCerca = s.lead.name.replace(/\s+(s\.?r\.?l\.?s?|s\.?p\.?a\.?|s\.?n\.?c\.?|s\.?a\.?s\.?)\s*$/i, "").trim();
   return (
-    <span className="space-y-2 block">
-      {s.titolareSocial.map((x) => (
-        <span key={x.url} className="block">
-          <Link2 url={x.url} testo={`${x.social}${x.di === "azienda" ? " (azienda)" : ""}`} /> · {x.ultimo_post ? `post recente (segnato il ${giorno(x.ultimo_post)})` : x.controllato ? "nessun post negli ultimi 3 mesi" : "post da guardare"}
-          {aperta && (
-            <span className="mt-1 flex flex-wrap gap-1">
-              <Button size="sm" variant="outline" disabled={occupato} onClick={() => segna(x, true)}>Pubblica</Button>
-              <Button size="sm" variant="outline" disabled={occupato} onClick={() => segna(x, false)}>Nessun post da 3 mesi</Button>
-            </span>
-          )}
-        </span>
-      ))}
+    <span className="space-y-3 block">
+      {TRE_SOCIAL.map((t) => {
+        const profili = s.titolareSocial.filter((x) => x.social === t.social);
+        return (
+          <span key={t.social} className="block space-y-1">
+            <span className="block font-medium">{t.nome}</span>
+            {profili.map((x) => (
+              <span key={x.url} className="block">
+                <Link2 url={x.url} testo={x.di === "azienda" ? "pagina dell'azienda" : "profilo del titolare"} /> · {x.ultimo_post ? `pubblica (segnato il ${giorno(x.ultimo_post)})` : x.controllato ? "nessun post negli ultimi 3 mesi" : "da guardare"}
+                {aperta && (
+                  <span className="mt-1 flex flex-wrap gap-1">
+                    <Button size="sm" variant="outline" disabled={occupato} onClick={() => segna(x, true)}>Pubblica</Button>
+                    <Button size="sm" variant="outline" disabled={occupato} onClick={() => segna(x, false)}>Nessun post da 3 mesi</Button>
+                  </span>
+                )}
+              </span>
+            ))}
+            {!profili.length && (
+              <span className="block space-y-1">
+                <span className="block text-muted-foreground">
+                  Non trovato · <a className="underline" href={`https://www.google.com/search?q=${encodeURIComponent(`site:${t.sito} "${nomeCerca}"`)}`} target="_blank" rel="noreferrer">cercalo su Google</a>
+                </span>
+                {aperta && (
+                  <span className="flex gap-1">
+                    <Input className="h-8" placeholder={`Incolla il link di ${t.nome}`} value={incolla[t.social] ?? ""} onChange={(e) => setIncolla({ ...incolla, [t.social]: e.target.value })} />
+                    <Button size="sm" variant="outline" disabled={occupato || !(incolla[t.social] ?? "").trim()} onClick={() => aggiungi(t.social)}>Aggiungi</Button>
+                  </span>
+                )}
+              </span>
+            )}
+          </span>
+        );
+      })}
     </span>
   );
 }

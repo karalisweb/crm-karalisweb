@@ -23,11 +23,12 @@ import { nomePulito, type Fonte } from "@/lib/agents/chi-decide-regole";
 import { scaricaPagina, scaricaTesto } from "@/lib/agents/pagina";
 import { eAutomatica, filtroMittente, stessoMittente, testoRisposta } from "@/lib/agents/risposte-regole";
 import { caricaConfig, proponiBozza } from "@/lib/acquisizione/server";
+import { mezzanotteRoma } from "@/lib/agents/bni-regole";
 import { analizzaScheda, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
-import { emailNelleFonti, LIMITI_CATENA, messaggioValido, nomeDiBattesimo, sceltaEmail, socialAziendaDaLink, titolareDaFonti } from "./catena-regole";
+import { FILTRO_LIBERE } from "./serbatoio";
+import { emailNelleFonti, LIMITI_CATENA, messaggioValido, nomeDiBattesimo, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type Social } from "./catena-regole";
 import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda } from "./server";
 
-const STADI_FUORI = ["NON_TARGET", "CLIENTE", "PERSO", "ARCHIVIATO"] as const;
 const AGENTE_INDAGINE = "investigatore_scheda";
 const AGENTE_MESSAGGIO = "bozza_messaggio_scheda";
 const giorni = (n: number) => n * 86_400_000;
@@ -46,22 +47,11 @@ export interface EsitoGiro {
 
 /** Le aziende trovate con le chiavi dei casi studio attivi, libere, senza scheda: le più recenti prima. */
 export async function ricercatore(oggi = new Date(), massimo?: number): Promise<number> {
-  const settimana = new Date(oggi.getTime() - giorni(7));
-  const fatte = await db.schedaAzienda.count({ where: { createdAt: { gte: settimana } } });
-  const quante = Math.min(massimo ?? Infinity, LIMITI_CATENA.schedeASettimana - fatte);
+  const fatte = await db.schedaAzienda.count({ where: { createdAt: { gte: mezzanotteRoma(oggi) } } });
+  const quante = Math.min(massimo ?? Infinity, LIMITI_CATENA.schedeAlGiorno - fatte);
   if (quante <= 0) return 0;
   const trovati = await db.ritrovamento.findMany({
-    where: {
-      chiave: { casoStudio: { stato: "ATTIVO" } },
-      lead: {
-        website: { not: null },
-        pipelineStage: { notIn: [...STADI_FUORI] },
-        unsubscribed: false,
-        scheda: null,
-        persone: { none: {} },
-        lavorazione: null,
-      },
-    },
+    where: FILTRO_LIBERE,
     orderBy: { createdAt: "desc" },
     select: { leadId: true, chiave: { select: { casoStudioId: true } } },
     take: quante * 3,
@@ -152,6 +142,42 @@ async function pagineTitolare(website: string): Promise<{ fonti: Fonte[]; social
   return { fonti, social: socialAziendaDaLink(esterni) };
 }
 
+/**
+ * v3.156: i profili dell'azienda che il sito non linka si cercano su Google, uno per social (Facebook, Instagram,
+ * pagina LinkedIn). Alessio vuole vedere sempre tutti e tre per dire se l'azienda pubblica.
+ */
+async function cercaSocialMancanti(nomeAzienda: string, gia: { social: string }[]): Promise<{ trovati: { social: Social; url: string }[]; costo: number }> {
+  if (!dataForSeoConfigurato()) return { trovati: [], costo: 0 };
+  const nome = nomePulito(nomeAzienda);
+  const mancanti = TRE_SOCIAL.filter((x) => !gia.some((g) => g.social === x));
+  const DOVE: Record<Social, string> = { facebook: "site:facebook.com", instagram: "site:instagram.com", linkedin: "site:linkedin.com/company" };
+  const esiti = await Promise.all(
+    mancanti.map(async (social) => {
+      try {
+        const r = await cercaSuGoogle(`${DOVE[social]} "${nome}"`);
+        const url = profiloDaRisultati(social, await indirizziVeri(r.fonti), nome);
+        return { social, url, costo: r.costo };
+      } catch {
+        return { social, url: null, costo: 0 };
+      }
+    }),
+  );
+  return { trovati: esiti.filter((e) => e.url).map((e) => ({ social: e.social, url: e.url! })), costo: esiti.reduce((n, e) => n + e.costo, 0) };
+}
+
+/** Completa i social dell'azienda su una scheda già fatta (per le schede nate prima del v3.156). */
+export async function completaSocial(schedaId: string): Promise<string[]> {
+  const s = await leggiScheda(schedaId);
+  const social = (Array.isArray(s.titolareSocial) ? s.titolareSocial : []) as { social?: string; di?: string }[];
+  const gia = social.filter((x) => x.di === "azienda" && x.social).map((x) => ({ social: x.social! }));
+  const { trovati } = await cercaSocialMancanti(s.lead.name, gia);
+  if (trovati.length) {
+    const letto = new Date().toISOString();
+    await aggiornaScheda(schedaId, "social", { social: trovati.map((x) => ({ social: x.social, url: x.url, di: "azienda", letto_il: letto })) }, "investigatore");
+  }
+  return trovati.map((x) => `${x.social}: ${x.url}`);
+}
+
 /** I link di Google ("google.com/goto?…") si seguono fino alla pagina vera: due link allo stesso profilo sono una fonte. */
 async function indirizziVeri(fonti: Fonte[]): Promise<Fonte[]> {
   const out = await Promise.all(fonti.map(async (f) => (linkDiGoogle(f.url) ? { ...f, url: (await linkVero(f.url)) ?? "" } : f)));
@@ -177,7 +203,10 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
   try {
     const nome = nomePulito(s.lead.name);
     const zona = (s.lead.address ?? "").split(",").slice(-2).join(" ").replace(/\d{5}/g, " ").replace(/\s+/g, " ").trim();
-    const { fonti: sito, social: socialAzienda } = await pagineTitolare(s.lead.website);
+    const { fonti: sito, social: socialDalSito } = await pagineTitolare(s.lead.website);
+    const extra = await cercaSocialMancanti(s.lead.name, socialDalSito);
+    costo += extra.costo;
+    const socialAzienda = [...socialDalSito, ...extra.trovati];
     let google: Fonte[] = [];
     if (dataForSeoConfigurato()) {
       // v3.150: più fonti. Oltre a Google e LinkedIn, i siti che riportano i dati della Camera di Commercio

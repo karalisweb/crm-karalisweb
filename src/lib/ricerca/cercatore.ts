@@ -20,7 +20,8 @@ import { chiamaDataForSeo, dataForSeoConfigurato, dominio, LOCATION_ITALIA } fro
 import { eNonAzienda, esplora, nomeDaTitolo } from "@/lib/agents/esploratore";
 import { mezzanotteRoma, norm } from "@/lib/agents/bni-regole";
 import { collegamentoDa, forzaPonte, puntiDa, type PuntoContatto } from "@/lib/agents/motore-121";
-import { linkedinPermette, serbatoioPieno } from "@/lib/agents/motore";
+import { linkedinPermette } from "@/lib/agents/motore";
+import { aziendeLibere, AZIENDE_LIBERE_MAX } from "@/lib/schede/serbatoio";
 import { scadenzeCasi } from "./casi-studio";
 import { filtraSimili } from "./filtro";
 import {
@@ -346,8 +347,11 @@ export async function eseguiTurnoRicerca(oggi = new Date(), opzioni: { manuale?:
   // 1) Server: Google Maps, e Google se Maps porta poco. Il serbatoio resta piccolo (Motore 121): se
   //    troppe aziende aspettano il giro veloce o il controllo del collegamento, la ricerca si ferma.
   if (!dataForSeoConfigurato()) r.motivo = "DataForSEO non configurato";
-  const serbatoio = await serbatoioPieno();
-  if (!r.motivo && serbatoio.pieno && !opzioni.manuale) r.motivo = `Serbatoio pieno: ${serbatoio.inAttesa} aziende aspettano il controllo`;
+  // v3.156: il serbatoio sono le aziende libere che aspettano di diventare una scheda (prima: il fascicolo del Motore 121).
+  const libere = await aziendeLibere();
+  const serbatoio = { pieno: libere >= AZIENDE_LIBERE_MAX, inAttesa: libere };
+  if (!r.motivo && serbatoio.pieno && !opzioni.manuale) r.motivo = `Serbatoio pieno: ${serbatoio.inAttesa} aziende aspettano di diventare una scheda`;
+  let errori = 0;
   for (let i = 0; i < RICERCHE_PER_TURNO && !r.motivo && r.nuoveOggiPrima + r.nuove < AZIENDE_AL_GIORNO; i++) {
     if (!(await budgetDisponibile(oggi)).ok) {
       r.motivo = "Tetto di spesa del mese raggiunto";
@@ -405,7 +409,12 @@ export async function eseguiTurnoRicerca(oggi = new Date(), opzioni: { manuale?:
       if (avanza) k.zonaIndice++;
     } catch (err) {
       await db.agentRun.update({ where: { id: run.id }, data: { status: "FALLITO", finishedAt: new Date(), error: (err instanceof Error ? err.message : String(err)).slice(0, 500) } });
-      r.motivo = `Ricerca fallita: ${err instanceof Error ? err.message : String(err)}`;
+      // v3.156: una ricerca che fallisce non ferma il turno. Si salta quella zona (la volta dopo si riparte dalla
+      // successiva: prima la stessa ricerca falliva a ogni giro e bloccava tutto) e si passa alla chiave dopo.
+      await db.chiaveRicerca.update({ where: { id: k.id }, data: { zonaIndice: { increment: 1 }, ultimoUsoAt: oggi } }).catch(() => null);
+      k.zonaIndice++;
+      errori++;
+      if (errori >= 3) r.motivo = `Ricerca fallita 3 volte: ${err instanceof Error ? err.message : String(err)}`;
     }
   }
 

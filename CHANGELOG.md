@@ -14,6 +14,27 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.156.0] - 2026-12-09
+
+### Changed
+- **Aziende: da 2-3 a circa 10 aziende al giorno su cui dire sì o no** (Alessio: «almeno 10»).
+  - Il CRM crea fino a **70 schede al giorno** (prima 60 a settimana, finite il primo giorno) e lavora fino a 10
+    titolari e 10 siti a giro (prima 6).
+  - La ricerca di aziende nuove cerca fino a **80 aziende al giorno** in 5 turni (6, 9, 12, 15, 18; prima 20 in 2 turni).
+    Si ferma da sola quando ci sono già 150 aziende in attesa di diventare una scheda.
+  - Spesa stimata: circa 2 centesimi per azienda, sotto 1,50 € al giorno.
+
+### Fixed
+- **La ricerca di aziende nuove si bloccava**: quando una ricerca falliva (errore di Google), il turno si fermava e il
+  turno dopo ripartiva dalla stessa ricerca, che falliva di nuovo (dal 3/12 quasi tutti i turni del mattino a zero).
+  Ora la zona che fallisce si salta e si passa alla ricerca dopo; il turno si ferma solo dopo 3 errori.
+
+### Added
+- **I tre social sempre: Facebook, Instagram e LinkedIn.** Il CRM non si ferma più ai link del sito: i profili
+  dell'azienda che mancano li cerca su Google (vale solo un profilo con il nome dell'azienda). Nella scheda, in «Prima
+  guarda se pubblica», ci sono sempre le tre righe: per ognuna «Pubblica» / «Nessun post da 3 mesi», oppure «Non
+  trovato» con il link per cercarlo e un campo per incollarlo. Le schede già fatte sono state completate.
+
 ## [3.155.0] - 2026-12-09
 
 ### Changed

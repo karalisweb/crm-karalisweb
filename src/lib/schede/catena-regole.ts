@@ -6,9 +6,11 @@ import { nelNomeAzienda, norma, parlaDi, type Fonte } from "@/lib/agents/chi-dec
 
 /** Quante schede nuove a settimana, quante analisi e ricerche del titolare a giro. */
 export const LIMITI_CATENA = {
-  schedeASettimana: 60,
-  analisiPerGiro: 6,
-  indaginiPerGiro: 6,
+  // v3.156 (Alessio, 9/12: "2 aziende al giorno sono troppo poche, almeno 10"): dal tetto di 60 a settimana a 70 al
+  // giorno. Con la resa di oggi (circa 1 su 6 arriva a «Problema trovato») fanno circa 10 aziende al giorno da decidere.
+  schedeAlGiorno: 70,
+  analisiPerGiro: 10,
+  indaginiPerGiro: 10,
   /** Dopo un tentativo fallito (sito illeggibile, titolare non trovato) la scheda si riprova dopo questi giorni. */
   giorniPrimaDiRiprovare: 30,
 } as const;
@@ -120,6 +122,30 @@ export const nomeDiBattesimo = (nome: string) => nome.trim().split(/\s+/)[0];
  * Le pagine social dell'AZIENDA dai link del suo sito (v3.149): pagina Facebook, profilo Instagram, pagina LinkedIn
  * aziendale. Una per social, senza link di condivisione, post singoli o profili di persone.
  */
+export type Social = "facebook" | "instagram" | "linkedin";
+export const TRE_SOCIAL: Social[] = ["facebook", "instagram", "linkedin"];
+
+const PAROLE_NON_NOME = new Set(["srl", "srls", "spa", "snc", "sas", "di", "e", "la", "il", "lo", "le", "dei", "del", "della", "the", "and", "group", "gruppo", "impresa", "ditta", "societa", "studio", "italia"]);
+const compatto = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+/**
+ * v3.156 (Alessio, 9/12: "mi servono i 3 social principali", Wap Style aveva solo Instagram): il profilo dell'azienda
+ * su un social tra i risultati di Google. Vale solo l'indirizzo di un profilo (non un post o un gruppo) e solo se il
+ * nome dell'azienda, senza la forma societaria, si legge nel titolo o nell'indirizzo.
+ */
+export function profiloDaRisultati(social: Social, risultati: { url: string; titolo: string }[], nomeAzienda: string): string | null {
+  const parole = nomeAzienda.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 2 && !PAROLE_NON_NOME.has(w));
+  const nome = parole.join("");
+  if (nome.length < 4) return null;
+  for (const r of risultati) {
+    const p = socialAziendaDaLink([r.url]).find((x) => x.social === social);
+    if (!p) continue;
+    const dove = compatto(`${r.titolo} ${p.url.replace(/^https?:\/\/[^/]+/, "")}`);
+    if (dove.includes(nome)) return p.url;
+  }
+  return null;
+}
+
 export function socialAziendaDaLink(link: string[]): { social: "facebook" | "instagram" | "linkedin"; url: string }[] {
   const regole: { social: "facebook" | "instagram" | "linkedin"; re: RegExp; no: RegExp }[] = [
     { social: "facebook", re: /^https?:\/\/(www\.|m\.|it-it\.)?(facebook|fb)\.com\/[^/?#]+/i, no: /sharer|share\.php|dialog|plugins|\/(events|groups|photo|watch|story)\b|tr\?/i },

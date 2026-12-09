@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailNelleFonti, fontiDellaPersona, messaggioValido, sceltaEmail, socialAziendaDaLink, titolareDaFonti } from "../catena-regole";
+import { emailNelleFonti, fontiDellaPersona, messaggioValido, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti } from "../catena-regole";
 
 const f = (url: string, testo: string, delSito = false, titolo = "") => ({ url, titolo, testo, delSito });
 const AZ = "Acqualine Piscine Srl";
@@ -79,5 +79,22 @@ describe("socialAziendaDaLink", () => {
       { social: "instagram", url: "https://www.instagram.com/acqualine.piscine" },
       { social: "linkedin", url: "https://www.linkedin.com/company/acqualine" },
     ]);
+  });
+});
+
+
+describe("profiloDaRisultati (v3.156: i tre social dell'azienda)", () => {
+  const r = (url: string, titolo = "") => ({ url, titolo });
+  it("trova la pagina Facebook con il nome dell'azienda nel titolo", () => {
+    expect(profiloDaRisultati("facebook", [r("https://www.facebook.com/groups/edilizia"), r("https://www.facebook.com/wapstylemultiservice", "Wap Style Multiservice | Sestu")], "Wap Style")).toBe("https://www.facebook.com/wapstylemultiservice");
+  });
+  it("niente post singoli né profili con un altro nome", () => {
+    expect(profiloDaRisultati("instagram", [r("https://www.instagram.com/p/ABC123/", "Wap Style"), r("https://www.instagram.com/altraditta", "Altra Ditta")], "Wap Style")).toBeNull();
+  });
+  it("la forma societaria non conta, il nome sì", () => {
+    expect(profiloDaRisultati("linkedin", [r("https://it.linkedin.com/company/di-co-edilizia", "Di.Co. Edilizia Srl | LinkedIn")], "Di.Co. Edilizia Srl")).toBe("https://it.linkedin.com/company/di-co-edilizia");
+  });
+  it("un nome troppo corto non si cerca (troppi omonimi)", () => {
+    expect(profiloDaRisultati("facebook", [r("https://www.facebook.com/abc", "ABC")], "ABC srl")).toBeNull();
   });
 });
