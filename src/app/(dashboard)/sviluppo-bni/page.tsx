@@ -131,7 +131,9 @@ export default function SviluppoBniPage() {
 
   if (!d) return <div className="space-y-3 p-4">{errore ? <ErroreBox e={errore} chiudi={() => setErrore(null)} pagina="/sviluppo-bni" /> : <><Skeleton className="h-8 w-60" /><Skeleton className="h-24 w-full" /><Skeleton className="h-40 w-full" /></>}</div>;
 
-  const chiedi = d.richieste.daMandare.length + d.richieste.senzaRisposta.length;
+  const pronte = d.richieste.daMandare.length + d.richieste.senzaRisposta.length;
+  // In pausa (fino a gennaio) le richieste già pronte restano da parte, chiuse.
+  const chiedi = d.inPausa ? 0 : pronte;
   const segnare = tutti ? d.segnare : d.segnare.slice(0, 5);
   const daChiudere = d.segnare.filter((f) => !f.referenze).length;
 
@@ -157,7 +159,8 @@ export default function SviluppoBniPage() {
 
       <Gruppo n={1} titolo="Chiedi il 121" conta={chiedi} spiega="I membri di altri capitoli che il CRM ha trovato, con il cellulare e il messaggio pronto. Chi non risponde in 72 ore riceve il follow-up." aperto={chiedi > 0}>
         {!chiedi && <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm">{d.inPausa ? "In pausa fino a gennaio: qui non c'è niente da fare. A gennaio ritrovi qui le richieste di ogni giorno." : "Nessuna richiesta da mandare oggi."}</p>}
-        {d.richieste.daMandare.map((r) => (
+        {d.inPausa && !!pronte && <p className="mt-2 text-xs text-muted-foreground">Le {pronte} richieste già pronte (da mandare o da sollecitare) restano da parte fino a gennaio.</p>}
+        {!d.inPausa && d.richieste.daMandare.map((r) => (
           <Riga key={r.voceId} nome={r.nome} chi={r.chi} tappe={<Tappa testo="121 da chiedere" ora />}
             azioni={<>
               <Button size="sm" variant="outline" onClick={() => copia(r.messaggio)}><Copy className="h-3 w-3" /> Copia il messaggio</Button>
@@ -165,7 +168,7 @@ export default function SviluppoBniPage() {
               <Button size="sm" disabled={occupato} onClick={() => fai(`/api/cassetta/${r.voceId}`, "POST", { decisione: "APPROVATO" }, "Segnato: 121 chiesto")}>121 chiesto</Button>
             </>} />
         ))}
-        {d.richieste.senzaRisposta.map((r) => (
+        {!d.inPausa && d.richieste.senzaRisposta.map((r) => (
           <Riga key={r.voceId} nome={r.nome} chi={r.chi} tappe={<><Tappa testo={`chiesto il ${giorno(r.mandataIl)}`} fatta />{r.followupAt && <Tappa testo={`follow-up il ${giorno(r.followupAt)}`} fatta />}<Tappa testo="nessuna risposta" ora /></>}
             azioni={<>
               <Button size="sm" variant="outline" onClick={() => copia(r.followup, "Follow-up copiato")}><Copy className="h-3 w-3" /> Copia il follow-up</Button>

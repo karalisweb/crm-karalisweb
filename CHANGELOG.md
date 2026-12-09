@@ -14,6 +14,12 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.159.1] - 2026-12-09
+
+### Fixed
+- **Sviluppo BNI in pausa fino a gennaio**: le 110 richieste di 121 già pronte (72 da mandare, 38 da sollecitare) non
+  risultano più «tocca a te»; restano da parte, con il loro numero, e tornano a gennaio.
+
 ## [3.159.0] - 2026-12-09
 
 ### Added

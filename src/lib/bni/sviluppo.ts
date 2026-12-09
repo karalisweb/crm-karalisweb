@@ -108,7 +108,8 @@ export function contaFasi(d: { richieste: Richieste; fissati: number; fatti: num
   const fasi = d.referenze.map(faseReferenza);
   const chiedi = d.richieste.daMandare.length + d.richieste.senzaRisposta.length;
   return [
-    { codice: "CHIEDI", nome: "Chiedi il 121", numero: chiedi || (oggi < RIPRESA_121 ? null : 0), tuo: chiedi > 0 },
+    // In pausa (fino a gennaio) le richieste restano da parte: niente numero e niente oro.
+    { codice: "CHIEDI", nome: "Chiedi il 121", numero: oggi < RIPRESA_121 ? null : chiedi, tuo: oggi >= RIPRESA_121 && chiedi > 0 },
     { codice: "CHIESTI", nome: "121 chiesti", numero: d.richieste.inAttesa.length, tuo: false },
     { codice: "FISSATI", nome: "121 fissati", numero: d.fissati, tuo: d.fissati > 0 },
     { codice: "FATTI", nome: "121 fatti", numero: d.fatti, tuo: false },

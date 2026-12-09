@@ -40,6 +40,11 @@ describe("referenze", () => {
 });
 
 describe("contaFasi", () => {
+  it("in pausa le richieste pronte non contano; da gennaio sì", () => {
+    const r = { daMandare: [ric("a", null)], senzaRisposta: [ric("b", ore(100))], inAttesa: [] };
+    expect(contaFasi({ richieste: r, fissati: 0, fatti: 0, segnare: 0, referenze: [] }, OGGI)[0]).toMatchObject({ numero: null, tuo: false });
+    expect(contaFasi({ richieste: r, fissati: 0, fatti: 0, segnare: 0, referenze: [] }, new Date("2027-01-08T10:00:00Z"))[0]).toMatchObject({ numero: 2, tuo: true });
+  });
   it("in pausa: «Chiedi il 121» senza numero; oro dove tocca a te", () => {
     const f = contaFasi({ richieste: { daMandare: [], senzaRisposta: [], inAttesa: [ric("x", ore(1))] }, fissati: 4, fatti: 50, segnare: 50, referenze: [ref("a"), ref("b", { callIl: OGGI })] }, OGGI);
     const per = Object.fromEntries(f.map((x) => [x.codice, x]));
