@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, Check, Copy, ExternalLink, Plus, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink, Plus, X } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,14 @@ interface Scheda {
 }
 interface Caso { id: string; titolo: string; difettiRisolti: { id: string; voce: string; difetto: string; risultato: string; attivo: boolean }[] }
 
+/** Il titolo del riquadro a destra, dove tocca ad Alessio. */
+const TOCCA_A_TE: Record<string, string> = {
+  DA_VERIFICARE: "Tocca a te: conferma il titolare",
+  ANALIZZATA: "Tocca a te: sì o no",
+  IN_RISCALDAMENTO: "Tocca a te: scaldalo",
+  PRONTA_CONTATTO: "Tocca a te: manda il messaggio",
+  CONTATTATA: "Tocca a te: com'è andata?",
+};
 const PRIMA = ["TROVATA", "DA_VERIFICARE", "TITOLARE_TROVATO", "ANALIZZATA"];
 const DOPO = ["IN_RISCALDAMENTO", "VIA_BNI", "PRONTA_CONTATTO", "CONTATTATA", "CALL_FISSATA"];
 const nomeMotivo = (m: string | null) => (m ? NOMI_MOTIVO_SCHEDA[m as keyof typeof NOMI_MOTIVO_SCHEDA] ?? m : "");
@@ -61,11 +69,13 @@ function PercheContattarla({ s }: { s: Scheda }) {
   const mandata = s.persona?.interazioni.filter((i) => i.tipo === "RICHIESTA_CALL").at(-1) ?? null;
   const risposte = s.persona?.interazioni.filter((i) => i.tipo === "RISPOSTA_MAIL") ?? [];
   const soluzione = s.soluzione ?? s.difettoRisolto?.soluzione ?? null;
+  const prova = s.osservazioni.filter((o) => o.esito === "difetto" && o.fonteUrl).at(-1)?.fonteUrl ?? null;
   return (
-    <Card className="border-emerald-500/40">
+    <Card className="py-0 border-emerald-500/40">
       <CardContent className="p-3 space-y-2 text-sm">
         <div className="font-medium">Perché contattarla</div>
         <div className="break-words"><span className="text-muted-foreground">Il problema: </span>{s.difetto}</div>
+        {prova && <div><Link2 url={prova} testo="Controlla sul sito →" /></div>}
         {s.difettoRisolto && <div className="break-words"><span className="text-muted-foreground">Già risolto per: </span>{s.difettoRisolto.casoStudio.titolo}</div>}
         {soluzione && <div className="break-words"><span className="text-muted-foreground">Cosa le proponi: </span>{soluzione}</div>}
         {!s.titolareNome && s.passi.some((x) => x.tipo === "SOLO_AZIENDA") && <div className="break-words"><span className="text-muted-foreground">A chi: </span>alla pagina dell&apos;azienda (il titolare non si trova), all&apos;attenzione del titolare</div>}
@@ -76,9 +86,7 @@ function PercheContattarla({ s }: { s: Scheda }) {
             <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-sm">{mandata.testo}</pre>
             {risposte.map((r, i) => <pre key={i} className="mt-2 whitespace-pre-wrap break-words font-sans text-sm border-t pt-2"><span className="text-muted-foreground">Risposta del {giorno(r.quando)}: </span>{r.testo}</pre>)}
           </details>
-        ) : (
-          <div className="text-xs text-muted-foreground">Non ancora contattata. Decidi tu se va avanti; poi scaldi il titolare sui social e, al suo primo segno, il CRM ti prepara il messaggio da mandare.</div>
-        )}
+        ) : null}
       </CardContent>
     </Card>
   );
@@ -169,7 +177,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
   const prima = PRIMA.includes(s.stato.codice);
 
   return (
-    <div className="min-w-0 space-y-4 p-4 max-w-4xl mx-auto">
+    <div className="min-w-0 space-y-4 p-4 max-w-5xl mx-auto">
       <Link href="/schede" className="inline-flex items-center gap-1 text-sm text-muted-foreground"><ArrowLeft className="h-4 w-4" /> Aziende</Link>
       <div className="space-y-1">
         <h1 className="text-xl font-bold break-words">{s.lead.name}</h1>
@@ -178,14 +186,43 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
           {s.stato.motivo && <span className="text-sm text-muted-foreground">{nomeMotivo(s.stato.motivo)}{s.stato.nota ? `: ${s.stato.nota}` : ""}</span>}
         </div>
       </div>
-      {prossimo(s) && <Card className="border-primary/40"><CardContent className="p-3 text-sm"><span className="font-medium">Prossimo passo: </span>{prossimo(s)}</CardContent></Card>}
       {errore && <ErroreBox e={errore} chiudi={() => setErrore(null)} pagina={`/schede/${id}`} />}
-      {s.difetto && <PercheContattarla s={s} />}
 
-      <Decisioni s={s} occupato={occupato} passo={passo} />
-      {DOPO.includes(s.stato.codice) && s.persona && <Riscaldamento s={s} occupato={occupato} fai={fai} />}
-      {(s.stato.codice === "PRONTA_CONTATTO" || s.bozzaMessaggio) && <Contatto s={s} aperta={aperta} occupato={occupato} sezione={sezione} />}
+      {/* v3.155 (approvato da Alessio il 9/12): sul telefono una colonna; sul computer il perché a sinistra e «Tocca a te» a destra. */}
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_320px] md:items-start">
+        <div className="min-w-0 space-y-4">
+          {s.difetto && ["ANALIZZATA", "IN_RISCALDAMENTO", "PRONTA_CONTATTO", "CONTATTATA"].includes(s.stato.codice) && <PercheContattarla s={s} />}
+          {s.stato.codice === "DA_VERIFICARE" && (
+            <Card className="py-0"><CardContent className="p-3 space-y-1 text-sm">
+              <div><span className="text-muted-foreground">Il titolare sarebbe: </span><span className="font-medium">{s.titolareNome}</span>{s.titolareRuolo && ` · ${s.titolareRuolo}`}</div>
+              {s.titolareFonti.map((f) => <div key={f.url}><Link2 url={f.url} testo={`${f.cosa || "fonte"} →`} /></div>)}
+            </CardContent></Card>
+          )}
+          {s.stato.codice === "IN_RISCALDAMENTO" && s.titolareSocial.length > 0 && (
+            <Card className="py-0"><CardContent className="p-3 space-y-2 text-sm">
+              <div className="font-medium">Prima guarda se pubblica (ultimi 3 mesi)</div>
+              <ProfiliSocial s={s} occupato={occupato} sezione={sezione} />
+            </CardContent></Card>
+          )}
+          {(s.stato.codice === "PRONTA_CONTATTO" || (s.bozzaMessaggio && s.stato.codice === "CONTATTATA")) && <Contatto s={s} aperta={aperta} occupato={occupato} sezione={sezione} />}
+        </div>
+        {prossimo(s) && (
+          <Card className="py-0 border-primary/40 md:sticky md:top-4"><CardContent className="p-3 space-y-3 text-sm">
+            <div className="font-semibold">{TOCCA_A_TE[s.stato.codice] ?? "Prossimo passo"}</div>
+            <p className="text-muted-foreground">{prossimo(s)}</p>
+            <Decisioni s={s} occupato={occupato} passo={passo} />
+            {s.persona && <AzioniTitolare s={s} occupato={occupato} fai={fai} />}
+          </CardContent></Card>
+        )}
+      </div>
 
+      {/* v3.153 (Alessio: "troppe informazioni"): tutto quello che non serve al passo di oggi sta qui, chiuso. */}
+      <details className="group rounded-lg border">
+        <summary className="flex cursor-pointer select-none list-none items-center gap-2 p-3 text-sm text-muted-foreground [&::-webkit-details-marker]:hidden">
+          <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" /> Tutto il resto (azienda, osservazioni, titolare, storico)
+        </summary>
+        <div className="space-y-4 p-3 pt-0">
+      <StoricoTitolare s={s} />
       <Sezione id="scheda-azienda" titolo="Azienda" conteggio={s.partitaIva ? "P.IVA ok" : "P.IVA mancante"}>
         <Riga etichetta="Sito">{s.lead.website ? <Link2 url={s.lead.website} /> : <Mancante />}</Riga>
         <Riga etichetta="Indirizzo">{s.lead.address ?? <Mancante />}</Riga>
@@ -246,6 +283,8 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
           </div>
         ))}
       </Sezione>
+        </div>
+      </details>
     </div>
   );
 }
@@ -405,7 +444,7 @@ function Decisioni({ s, occupato, passo }: { s: Scheda; occupato: boolean; passo
   const [nota, setNota] = useState("");
   if (!PRIMA.includes(s.stato.codice)) return null;
   return (
-    <Card><CardContent className="p-3 space-y-2">
+    <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {s.stato.codice === "ANALIZZATA" && <Button disabled={occupato} onClick={() => passo({ decisione: "si" }, "Sì")}><Check className="h-4 w-4 mr-1" /> Sì</Button>}
         {s.stato.codice === "DA_VERIFICARE" && <Button disabled={occupato} onClick={() => passo({ decisione: "conferma_titolare" }, "Titolare confermato")}><Check className="h-4 w-4 mr-1" /> Ho visto il profilo: è lui</Button>}
@@ -418,7 +457,7 @@ function Decisioni({ s, occupato, passo }: { s: Scheda; occupato: boolean; passo
           <Button variant="destructive" disabled={occupato} onClick={() => passo(s.stato.codice === "ANALIZZATA" ? { decisione: "no", motivo, nota } : { tipo: "SCARTATA", motivo, nota }, "Scartata (resta con il motivo)")}>Scarta</Button>
         </div>
       )}
-    </CardContent></Card>
+    </div>
   );
 }
 
@@ -440,14 +479,35 @@ const ESITI_CONTATTO: { tipo: string; etichetta: string; esito?: string }[] = [
 ];
 const NOMI_INTERAZIONE: Record<string, string> = Object.fromEntries([...MOSSE, ...SEGNI, ...ESITI_CONTATTO].map((m) => [m.tipo, m.etichetta]));
 
-function Riscaldamento({ s, occupato, fai }: { s: Scheda; occupato: boolean; fai: (url: string, metodo: "POST" | "PUT", corpo: unknown, ok?: string) => Promise<boolean> }) {
+type Fai = (url: string, metodo: "POST" | "PUT", corpo: unknown, ok?: string) => Promise<boolean>;
+
+/** v3.155: i pulsanti della fase di oggi, e basta (Alessio: "troppe informazioni"). */
+function AzioniTitolare({ s, occupato, fai }: { s: Scheda; occupato: boolean; fai: Fai }) {
   const [post, setPost] = useState("");
   const segna = (tipo: string) => fai("/api/acquisizione/fatto", "POST", { personaId: s.persona!.id, tipo, postUrl: post.trim() || null }, "Segnato").then((ok) => ok && setPost(""));
-  const interazioni = s.persona!.interazioni;
-  const pulsanti = (lista: typeof MOSSE) => lista.map((m) => <Button key={m.tipo} size="sm" variant="outline" disabled={occupato} onClick={() => segna(m.tipo)}>{m.etichetta}</Button>);
+  const pulsante = (m: { tipo: string; etichetta: string }, primario = false) => <Button key={m.tipo} size="sm" variant={primario ? "default" : "outline"} disabled={occupato} onClick={() => segna(m.tipo)}>{m.etichetta}</Button>;
+  const c = s.stato.codice;
+  if (c === "PRONTA_CONTATTO") return <div className="flex flex-wrap gap-2">{pulsante(ESITI_CONTATTO[0], true)}</div>;
+  if (c === "CONTATTATA") return <div className="flex flex-wrap gap-2">{pulsante(ESITI_CONTATTO[1], true)}{pulsante(ESITI_CONTATTO[2])}</div>;
+  if (c !== "IN_RISCALDAMENTO") return null;
+  return (
+    <div className="space-y-2">
+      <Input value={post} onChange={(e) => setPost(e.target.value)} placeholder="Link del post" />
+      <div className="text-xs text-muted-foreground">Cosa hai fatto</div>
+      <div className="flex flex-wrap gap-2">{MOSSE.filter((m) => m.tipo !== "COLLEGAMENTO_CHIESTO").map((m) => pulsante(m))}</div>
+      <div className="text-xs text-muted-foreground">Un suo segno (basta il primo)</div>
+      <div className="flex flex-wrap gap-2">{SEGNI.map((m) => pulsante(m))}</div>
+      {s.stato.silenzioDal && <p className="text-xs text-muted-foreground">Senza un suo segno esce il {giorno(new Date(new Date(s.stato.silenzioDal).getTime() + 28 * 86_400_000))}.</p>}
+    </div>
+  );
+}
+
+/** Lo storico del riscaldamento: sta in «Tutto il resto». */
+function StoricoTitolare({ s }: { s: Scheda }) {
+  const interazioni = s.persona?.interazioni ?? [];
+  if (!interazioni.length) return null;
   return (
     <Sezione id="scheda-riscaldamento" titolo="Riscaldamento del titolare" conteggio={interazioni.length}>
-      {s.stato.silenzioDal && <p className="text-xs text-muted-foreground">Senza un suo segno esce il {giorno(new Date(new Date(s.stato.silenzioDal).getTime() + 28 * 86_400_000))}.</p>}
       {interazioni.map((i, k) => (
         <div key={k} className="text-sm flex flex-wrap gap-x-2">
           <span className="text-muted-foreground">{giorno(i.quando)}</span>
@@ -455,12 +515,6 @@ function Riscaldamento({ s, occupato, fai }: { s: Scheda; occupato: boolean; fai
           {i.postUrl && <a href={i.postUrl} target="_blank" rel="noreferrer" className="underline">post</a>}
         </div>
       ))}
-      <Input value={post} onChange={(e) => setPost(e.target.value)} placeholder="Link del post (per mi piace, commenti e risposte)" />
-      <div className="text-xs text-muted-foreground">Cosa hai fatto</div>
-      <div className="flex flex-wrap gap-2">{pulsanti(MOSSE)}</div>
-      <div className="text-xs text-muted-foreground">Un suo segno (basta il primo)</div>
-      <div className="flex flex-wrap gap-2">{pulsanti(SEGNI)}</div>
-      {["PRONTA_CONTATTO", "CONTATTATA"].includes(s.stato.codice) && (<><div className="text-xs text-muted-foreground">Il contatto</div><div className="flex flex-wrap gap-2">{pulsanti(ESITI_CONTATTO)}</div></>)}
     </Sezione>
   );
 }
@@ -468,13 +522,13 @@ function Riscaldamento({ s, occupato, fai }: { s: Scheda; occupato: boolean; fai
 function Contatto({ s, aperta, occupato, sezione }: { s: Scheda; aperta: boolean; occupato: boolean; sezione: Sez }) {
   const [testo, setTesto] = useState(s.bozzaMessaggio ?? "");
   return (
-    <Sezione id="scheda-contatto" titolo="Primo contatto" conteggio={s.bozzaMessaggio ? "bozza pronta" : "senza bozza"} forzaAperta={s.stato.codice === "PRONTA_CONTATTO"}>
-      <p className="text-xs text-muted-foreground">Il difetto osservato, il caso simile con il suo risultato, la proposta di call con il link al calendario. Poche righe, niente offerte gratuite.</p>
-      <Textarea rows={6} value={testo} onChange={(e) => setTesto(e.target.value)} disabled={!aperta} />
+    <Card className="py-0"><CardContent className="p-3 space-y-2">
+      <div className="font-medium">{s.stato.codice === "CONTATTATA" ? "Il messaggio mandato" : s.bozzaMessaggio ? "Il messaggio" : "Il messaggio: il CRM lo scrive entro un'ora"}</div>
+      <Textarea rows={8} value={testo} onChange={(e) => setTesto(e.target.value)} disabled={!aperta} />
       <div className="flex flex-wrap gap-2">
         {aperta && <Button variant="outline" disabled={occupato} onClick={() => sezione("contatto", { bozza_messaggio: testo }, "Bozza salvata")}>Salva la bozza</Button>}
         <Button variant="outline" onClick={() => navigator.clipboard.writeText(testo).then(() => toast.success("Copiato"))}><Copy className="h-4 w-4 mr-1" /> Copia</Button>
       </div>
-    </Sezione>
+    </CardContent></Card>
   );
 }

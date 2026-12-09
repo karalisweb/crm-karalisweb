@@ -14,6 +14,19 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.155.0] - 2026-12-09
+
+### Changed
+- **Aziende: in vista solo quello che fai oggi** (schermate approvate da Alessio il 9/12, «troppe informazioni»).
+  - La pagina principale apre con «Oggi tocca a te: N aziende», una riga per azienda, divise per cosa devi fare
+    (sì o no, conferma il titolare, scaldalo, manda il messaggio). Una riga dice su cosa sta lavorando il CRM.
+    La fila delle colonne, le scartate, i motivi, la scheda a mano e i casi studio stanno in «Tutto il resto», chiuso.
+  - La pagina di un'azienda mostra solo il passo di oggi: il perché contattarla (con il link «Controlla sul sito»),
+    i profili da guardare, il messaggio, e un riquadro «Tocca a te» con i soli pulsanti di quella fase
+    (dopo la risposta solo «Messaggio mandato»; dopo il messaggio solo «Call fissata» e «Ha rifiutato»).
+    Dati dell'azienda, osservazioni, titolare con le fonti, storico dei passi e del riscaldamento in «Tutto il resto».
+  - Sul computer il perché sta a sinistra e il riquadro «Tocca a te» a destra; sul telefono uno sotto l'altro.
+
 ## [3.154.0] - 2026-12-09
 
 ### Changed

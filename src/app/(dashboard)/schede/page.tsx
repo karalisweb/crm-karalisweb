@@ -170,6 +170,13 @@ const TOCCA_A_TE: Record<string, string> = {
   CONTATTATA: "segna la call",
 };
 const USCITE = ["VIA_BNI", "SCARTATA", "CHIUSA"];
+/** Le cose di oggi, nell'ordine della lista del mattino, con il verbo di quello che fai. */
+const TIPI_OGGI = [
+  { tipo: "MESSAGGIO", titolo: "Ti hanno risposto: manda il messaggio" },
+  { tipo: "SCALDARE", titolo: "Da scaldare: commenta e segna" },
+  { tipo: "APPROVARE", titolo: "Problema trovato: dici sì o no" },
+  { tipo: "VERIFICARE", titolo: "Titolare da verificare: guarda il profilo" },
+];
 
 function Bacheca({ gruppi }: { gruppi: Dati["gruppi"] }) {
   const colonne = FILA.map((c) => gruppi.find((g) => g.codice === c)).filter((g): g is Dati["gruppi"][number] => !!g);
@@ -222,85 +229,105 @@ export default function SchedePage() {
 
   const casiSenza = dati?.casi.filter((c) => !c.difettiRisolti.some((d) => d.attivo)).length ?? 0;
 
+  // v3.153 (Alessio: "troppe informazioni"): in vista solo quello che tocca a lui oggi, una riga per azienda.
+  // La fila completa, le uscite, i motivi, la scheda a mano e i casi studio stanno in «Tutto il resto», chiuso.
+  const voci = dati?.lista.voci ?? [];
+  const gruppiOggi = TIPI_OGGI.map((t) => ({ ...t, voci: voci.filter((v) => v.tipo === t.tipo) })).filter((g) => g.voci.length);
+  const alLavoro = dati ? FILA.map((c) => dati.gruppi.find((g) => g.codice === c)).filter((g) => g && g.schede.length && !TOCCA_A_TE[g.codice] && g.codice !== "CALL_FISSATA") : [];
+
   return (
-    <div className="min-w-0 space-y-4 p-4 max-w-6xl mx-auto">
+    <div className="min-w-0 space-y-4 p-4 max-w-3xl mx-auto">
       <div className="flex items-center gap-2">
         <Building2 className="h-6 w-6 text-primary" />
         <h1 className="text-xl font-bold">Aziende</h1>
-        {dati && <Badge variant="outline">{dati.totale}</Badge>}
       </div>
-      <p className="text-sm text-muted-foreground">
-        Aziende simili ai casi studio. Il CRM trova l&apos;azienda, il titolare e il problema; tu dici sì o no, lo scaldi e mandi il messaggio. Ogni azienda sta in una sola colonna e va solo avanti.
-      </p>
       {errore && <ErroreBox e={errore} chiudi={() => setErrore(null)} pagina="/schede" />}
 
       {dati && (
         <>
-          <Sezione id="schede-lista" titolo="Lista del mattino" conteggio={`${dati.lista.minuti}/${dati.lista.massimo} min`}>
-            {dati.lista.voci.length === 0 && <p className="text-sm text-muted-foreground">Niente da fare oggi sulle schede.</p>}
-            {dati.lista.rimandate > 0 && <p className="text-sm text-amber-600 dark:text-amber-400">{dati.lista.rimandate} voci rimandate a domani: non ci stanno nei {dati.lista.massimo} minuti.</p>}
-            {dati.lista.senzaBozza > 0 && <p className="text-xs text-muted-foreground">{dati.lista.senzaBozza} titolari pronti per il contatto aspettano la bozza del messaggio.</p>}
-            {dati.lista.voci.map((v) => (
-              <Link key={`${v.tipo}-${v.schedaId}`} href={`/schede/${v.schedaId}`} className="block">
-                <Card className="hover:bg-muted/40"><CardContent className="p-3 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs text-muted-foreground">{v.nome} · {v.minuti} min</div>
-                    <div className="font-medium break-words">{v.azienda}{v.titolare && <span className="font-normal text-muted-foreground"> · {v.titolare}</span>}</div>
-                    {v.difetto && <div className="text-xs text-muted-foreground line-clamp-2 break-words">{v.difetto}</div>}
-                  </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </CardContent></Card>
-              </Link>
-            ))}
-          </Sezione>
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold">{voci.length ? `Oggi tocca a te: ${voci.length} ${voci.length === 1 ? "azienda" : "aziende"}` : "Oggi qui non c'è niente da fare"}</h2>
+            {voci.length > 0 && <p className="text-sm text-muted-foreground">Circa {dati.lista.minuti} minuti. Tocca un&apos;azienda per aprirla.</p>}
+          </div>
 
-          <Bacheca gruppi={dati.gruppi} />
-
-          {USCITE.map((codice) => {
-            const g = dati.gruppi.find((x) => x.codice === codice);
-            if (!g) return null;
-            return (
-              <Sezione key={g.codice} id={`schede-${g.codice}`} titolo={`Fuori dal giro: ${g.nome}`} conteggio={g.schede.length}>
-                {g.schede.length === 0 && <p className="text-sm text-muted-foreground">Nessuna.</p>}
-                {g.schede.map((x) => (
-                  <Link key={x.id} href={`/schede/${x.id}`} className="block">
-                    <Card className="hover:bg-muted/40"><CardContent className="p-3">
-                      <div className="font-medium break-words">{x.azienda}</div>
-                      {x.motivo && <div className="text-xs text-muted-foreground break-words">{nomeMotivo(x.motivo)}{x.nota ? `: ${x.nota.slice(0, 120)}` : ""}</div>}
-                    </CardContent></Card>
-                  </Link>
-                ))}
-              </Sezione>
-            );
-          })}
-
-          {Object.keys(dati.motivi).length > 0 && (
-            <Sezione id="schede-motivi" titolo="Motivi di scarto e chiusura" conteggio={Object.values(dati.motivi).reduce((a, b) => a + b, 0)}>
-              {Object.entries(dati.motivi).sort((a, b) => b[1] - a[1]).map(([m, n]) => (
-                <div key={m} className="flex justify-between text-sm"><span>{nomeMotivo(m)}</span><span className="text-muted-foreground">{n}</span></div>
+          {gruppiOggi.map((g) => (
+            <div key={g.tipo} className="space-y-2">
+              <div className="text-sm font-semibold text-primary">{g.titolo}</div>
+              {g.voci.map((v) => (
+                <Link key={v.schedaId} href={`/schede/${v.schedaId}`} className="block">
+                  <Card className="py-0 hover:bg-muted/40"><CardContent className="p-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium break-words">{v.azienda}</div>
+                      {v.titolare && <div className="text-sm text-muted-foreground break-words">{v.titolare}</div>}
+                    </div>
+                    <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+                  </CardContent></Card>
+                </Link>
               ))}
-            </Sezione>
+            </div>
+          ))}
+          {dati.lista.rimandate > 0 && <p className="text-sm text-muted-foreground">Altre {dati.lista.rimandate} domani: oggi non ci stanno nei {dati.lista.massimo} minuti.</p>}
+
+          {alLavoro.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              Il CRM sta lavorando su: {alLavoro.map((g) => `${g!.schede.length} «${g!.nome.toLowerCase()}»`).join(", ")}. Non devi fare niente.
+            </p>
           )}
 
-          <Sezione id="schede-nuova" titolo="Nuova scheda a mano" forzaAperta={dati.totale === 0}>
-            <NuovaScheda
-              casi={dati.casi}
-              errore={setErrore}
-              fatto={(id, nuova) => {
-                toast.success(nuova ? "Scheda creata" : "C'era già: apro quella");
-                window.location.href = `/schede/${id}`;
-              }}
-            />
-          </Sezione>
+          <details className="group rounded-lg border">
+            <summary className="flex cursor-pointer select-none list-none items-center gap-2 p-3 text-sm text-muted-foreground [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" /> Tutto il resto (tutte le aziende, scartate, casi studio)
+            </summary>
+            <div className="space-y-4 p-3 pt-0">
+              <Bacheca gruppi={dati.gruppi} />
 
-          <Sezione id="schede-casi" titolo="Cosa hanno risolto i casi studio" conteggio={casiSenza ? `${casiSenza} senza` : dati.casi.length}>
-            <p className="text-xs text-muted-foreground">I problemi che i casi studio hanno già risolto: quando il sito di un&apos;azienda ha lo stesso problema, il messaggio cita il caso.</p>
-            {dati.casi.map((c) => (
-              <Sezione key={c.id} id={`caso-${c.id}`} titolo={c.titolo} conteggio={c.difettiRisolti.filter((d) => d.attivo).length}>
-                <DifettiDelCaso caso={c} salvato={carica} errore={setErrore} />
+              {USCITE.map((codice) => {
+                const g = dati.gruppi.find((x) => x.codice === codice);
+                if (!g) return null;
+                return (
+                  <Sezione key={g.codice} id={`schede-${g.codice}`} titolo={`Fuori dal giro: ${g.nome}`} conteggio={g.schede.length}>
+                    {g.schede.length === 0 && <p className="text-sm text-muted-foreground">Nessuna.</p>}
+                    {g.schede.map((x) => (
+                      <Link key={x.id} href={`/schede/${x.id}`} className="block">
+                        <Card className="hover:bg-muted/40"><CardContent className="p-3">
+                          <div className="font-medium break-words">{x.azienda}</div>
+                          {x.motivo && <div className="text-xs text-muted-foreground break-words">{nomeMotivo(x.motivo)}{x.nota ? `: ${x.nota.slice(0, 120)}` : ""}</div>}
+                        </CardContent></Card>
+                      </Link>
+                    ))}
+                  </Sezione>
+                );
+              })}
+
+              {Object.keys(dati.motivi).length > 0 && (
+                <Sezione id="schede-motivi" titolo="Motivi di scarto e chiusura" conteggio={Object.values(dati.motivi).reduce((a, b) => a + b, 0)}>
+                  {Object.entries(dati.motivi).sort((a, b) => b[1] - a[1]).map(([m, n]) => (
+                    <div key={m} className="flex justify-between text-sm"><span>{nomeMotivo(m)}</span><span className="text-muted-foreground">{n}</span></div>
+                  ))}
+                </Sezione>
+              )}
+
+              <Sezione id="schede-nuova" titolo="Nuova scheda a mano" forzaAperta={dati.totale === 0}>
+                <NuovaScheda
+                  casi={dati.casi}
+                  errore={setErrore}
+                  fatto={(id, nuova) => {
+                    toast.success(nuova ? "Scheda creata" : "C'era già: apro quella");
+                    window.location.href = `/schede/${id}`;
+                  }}
+                />
               </Sezione>
-            ))}
-          </Sezione>
+
+              <Sezione id="schede-casi" titolo="Cosa hanno risolto i casi studio" conteggio={casiSenza ? `${casiSenza} senza` : dati.casi.length}>
+                <p className="text-xs text-muted-foreground">I problemi che i casi studio hanno già risolto: quando il sito di un&apos;azienda ha lo stesso problema, il messaggio cita il caso.</p>
+                {dati.casi.map((c) => (
+                  <Sezione key={c.id} id={`caso-${c.id}`} titolo={c.titolo} conteggio={c.difettiRisolti.filter((d) => d.attivo).length}>
+                    <DifettiDelCaso caso={c} salvato={carica} errore={setErrore} />
+                  </Sezione>
+                ))}
+              </Sezione>
+            </div>
+          </details>
         </>
       )}
     </div>
