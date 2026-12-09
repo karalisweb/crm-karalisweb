@@ -1,5 +1,7 @@
 # KW Sales CRM - Documentazione Tecnica
 
+> **Dal 2026-12-09 (v3.152.2) «Passi di oggi» si chiama «Relazioni»** (pagina `/relazioni`, `/passi` rimanda lì). Nel testo qui sotto il vecchio nome è storico.
+
 Versione: **3.43.0** | Ultimo aggiornamento: 2026-10-23
 
 ---

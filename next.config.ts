@@ -30,6 +30,11 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  // v3.153: «Passi di oggi» si chiama «Relazioni» (scelta di Alessio, 9/12): i vecchi link continuano a funzionare.
+  async redirects() {
+    return [{ source: "/passi", destination: "/relazioni", permanent: true }];
+  },
+
   // Security headers
   async headers() {
     return [

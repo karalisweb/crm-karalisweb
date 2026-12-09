@@ -162,7 +162,7 @@ const STRUMENTI = [
   {
     name: "proponi_commento",
     title: "Proponi un commento",
-    description: "Lascia la bozza di un commento a un post nuovo della persona: la pubblica Alessio dalla pagina «Passi di oggi». Lo stesso post non si ripropone.",
+    description: "Lascia la bozza di un commento a un post nuovo della persona: la pubblica Alessio dalla pagina «Relazioni». Lo stesso post non si ripropone.",
     inputSchema: proprieta(
       { persona_id: S("L'id della persona"), post_url: S("Il link del post"), estratto: S("Di cosa parla il post, 1-2 frasi"), testo: S("Il commento, nello stile di Alessio") },
       ["persona_id", "post_url", "testo"],
@@ -532,7 +532,7 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
     case "proponi_commento": {
       const p = await personaOErrore(arg.persona_id);
       const r = await proponiBozza({ personaId: p.id, tipo: "COMMENTO", postUrl: obbligatorio(arg, "post_url"), estratto: testo(arg.estratto), testo: obbligatorio(arg, "testo") });
-      return { bozza_id: r.id, nuova: r.nuova, nota: r.nuova ? "Bozza salvata: la vede Alessio in «Passi di oggi»." : `Post già visto (${r.stato}): non si ripropone.` };
+      return { bozza_id: r.id, nuova: r.nuova, nota: r.nuova ? "Bozza salvata: la vede Alessio in «Relazioni»." : `Post già visto (${r.stato}): non si ripropone.` };
     }
 
     case "proponi_messaggio": {

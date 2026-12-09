@@ -15,7 +15,7 @@ import { NOMI_PASSO, TIPI_PASSO, type Coda, type ContatoreSettimana, type Limiti
 import { MOTIVI_USCITA, NOMI_MOTIVO } from "@/lib/acquisizione/stato";
 
 /**
- * Passi di oggi (v3.139, acquisizione fuori BNI): la coda di Alessio, prima chi è più vicino alla call.
+ * Relazioni (fino al v3.152 «Passi di oggi»; v3.139, acquisizione fuori BNI): la coda di Alessio, prima chi è più vicino alla call.
  * Ogni voce: chi è, dove cliccare, il testo da copiare, "Fatto". Le regole stanno in src/lib/acquisizione/coda.ts.
  */
 
@@ -50,7 +50,7 @@ async function chiama(url: string, metodo: "POST" | "PUT", corpo: unknown): Prom
 
 /** L'errore intero, con il tasto per copiarlo (regola del progetto). */
 function ErroreBox({ e, chiudi }: { e: Errore; chiudi: () => void }) {
-  const testo = [`Passo: ${e.passo ?? "-"}`, `Errore: ${e.error}`, e.dettaglio && `Dettaglio: ${e.dettaglio}`, e.stato && `HTTP: ${e.stato}`, `Ora: ${e.ora ?? new Date().toISOString()}`, "Pagina: /passi", `Browser: ${navigator.userAgent}`]
+  const testo = [`Passo: ${e.passo ?? "-"}`, `Errore: ${e.error}`, e.dettaglio && `Dettaglio: ${e.dettaglio}`, e.stato && `HTTP: ${e.stato}`, `Ora: ${e.ora ?? new Date().toISOString()}`, "Pagina: /relazioni", `Browser: ${navigator.userAgent}`]
     .filter(Boolean)
     .join("\n");
   return (
@@ -376,7 +376,7 @@ export default function PassiPage() {
   return (
     <div className="space-y-4 min-w-0">
       <div>
-        <h1 className="text-2xl font-bold flex items-center gap-2"><ListChecks className="h-6 w-6 text-primary" /> Passi di oggi</h1>
+        <h1 className="text-2xl font-bold flex items-center gap-2"><ListChecks className="h-6 w-6 text-primary" /> Relazioni</h1>
         <p className="text-sm text-muted-foreground">Fuori BNI: le persone da scaldare sui social fino alla call. Prima chi è più vicino alla call. Clicchi solo tu; il CRM conta e ricorda.</p>
       </div>
 

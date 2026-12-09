@@ -294,7 +294,7 @@ export async function preparaMessaggio(schedaId: string, oggi = new Date()): Pro
   if (!s.difetto) throw new ErroreSchede(409, "Manca il problema.");
   const { testi } = await caricaConfig();
   const link = testi.linkCalendario.trim();
-  if (!link) throw new ErroreSchede(409, "Manca il link al calendario (Impostazioni di Passi di oggi).");
+  if (!link) throw new ErroreSchede(409, "Manca il link al calendario (Relazioni → Testi e limiti).");
   const caso = s.difettoRisolto
     ? await db.difettoRisolto.findUnique({ where: { id: s.difettoRisolto.id }, select: { difetto: true, casoStudio: { select: { aziendaNome: true, settore: true, titolo: true } } } })
     : null;
@@ -339,7 +339,7 @@ export async function preparaMessaggio(schedaId: string, oggi = new Date()): Pro
     }
     if (!testo) throw new ErroreSchede(422, `La bozza non va bene neanche al secondo tentativo: ${motivo}.`);
     await aggiornaScheda(schedaId, "contatto", { bozza_messaggio: testo }, AGENTE_MESSAGGIO);
-    // v3.152: lo stesso messaggio compare anche in "Passi di oggi", come richiesta di call per questa persona.
+    // v3.152: lo stesso messaggio compare anche in «Relazioni», come richiesta di call per questa persona.
     if (s.personaId) await proponiBozza({ personaId: s.personaId, tipo: "CALL", testo }).catch(() => null);
     await db.agentRun.update({ where: { id: run.id }, data: { status: "FATTO", finishedAt: new Date(), costCents: costo } });
     return { scheda: schedaId, azienda: s.lead.name, titolare: s.titolareNome, perche: s.difetto, caso: caso?.casoStudio.aziendaNome ?? s.casoStudio?.titolo ?? null, soluzione };

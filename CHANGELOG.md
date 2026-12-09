@@ -14,6 +14,13 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.152.2] - 2026-12-09
+
+### Changed
+- **«Passi di oggi» si chiama «Relazioni».** Nome scelto da Alessio: la pagina è il percorso delle persone dei social
+  (fuori BNI) fino alla call. Nuovo indirizzo `/relazioni`; il vecchio `/passi` porta lì da solo. Cambiati anche il menu,
+  la guida, la pagina di collegamento con Claude e i testi del connettore.
+
 ## [3.152.1] - 2026-12-08
 
 ### Fixed

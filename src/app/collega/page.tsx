@@ -58,7 +58,7 @@ export default async function CollegaPage({ searchParams }: { searchParams: Prom
               <li>scrive quello che legge sui social (risposte, collegamenti, iscrizioni) e le bozze dei commenti;</li>
               <li>non clicca mai sui social al posto tuo.</li>
             </ul>
-            <p className="text-xs text-muted-foreground">Puoi scollegarlo quando vuoi da Passi di oggi → Collegamento con Claude.</p>
+            <p className="text-xs text-muted-foreground">Puoi scollegarlo quando vuoi da Relazioni → Collegamento con Claude.</p>
             <form action={decidi} className="flex gap-2 pt-2">
               {campi.map((k) => {
                 const v = p[k];

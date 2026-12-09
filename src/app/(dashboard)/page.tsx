@@ -14,7 +14,7 @@ import { type AziendaPercorso, type CosaDiOggi, type DatiPercorso } from "@/comp
 // Le 3 cose di oggi (v3.64; dalla v3.67 tutte, senza tetto): ogni azienda con la sua cosa da fare.
 const COSE: { k: CosaDiOggi; titolo: string; spiega: string }[] = [
   { k: "contatta", titolo: "Da contattare", spiega: "Passo 4: scrivi a chi decide su WhatsApp o mail, con il caso studio." },
-  { k: "scalda", titolo: "Da scaldare", spiega: "In pausa: dal 26 novembre il CRM non commenta e non chiede collegamenti da solo. Arriva la coda «Passi di oggi»." },
+  { k: "scalda", titolo: "Da scaldare", spiega: "In pausa: dal 26 novembre il CRM non commenta e non chiede collegamenti da solo. Arriva la pagina «Relazioni»." },
   { k: "valida", titolo: "Da validare", spiega: "Basta un sì o un no." },
 ];
 

@@ -91,7 +91,7 @@ export default function GuidaPage() {
 
       <div className="space-y-3">
         {/* v3.139: acquisizione fuori BNI */}
-        <Section title="Fuori BNI: Passi di oggi" icon={ListChecks} defaultOpen={true}>
+        <Section title="Fuori BNI: Relazioni" icon={ListChecks} defaultOpen={true}>
           <p>
             Fuori da BNI il CRM ti accompagna da una persona trovata fino alla call. <strong>Sui social clicchi solo tu</strong>
             (commenti, segui, collegamenti, messaggi); il CRM conta, ricorda e ti dice cosa fare. La pagina è <strong>Passi di
@@ -102,7 +102,7 @@ export default function GuidaPage() {
           <Step n={3}><strong>Aspettano una sua risposta</strong>: quando accetta, si iscrive, risponde, prenota o fai la call, lo segni lì (poi lo farà l&apos;agente che legge i social). Le call prenotate dal calendario le trova il CRM da solo. Call fatta con un bisogno: si apre la trattativa. 4 settimane senza nessun segno suo: esce da solo. Ogni voce ha <strong>Esci</strong> con il motivo.</Step>
           <Step n={4}><strong>Il contatore</strong> in alto: richieste di call della settimana su 10, risposte, call fissate, call fatte. Lo trovi anche nella mail delle 6.</Step>
           <Tip>I testi fissi (invito newsletter, richiesta di call, link al calendario) e i minuti al giorno si cambiano in fondo alla pagina, in <strong>Testi e limiti</strong>. Le persone nuove, finché l&apos;agente Ricerca non è acceso, le aggiungi tu in <strong>Aggiungi una persona</strong>.</Tip>
-          <Tip>Su LinkedIn il collegamento si chiede solo a chi ha risposto almeno a un tuo commento: finché non risponde, continui a commentare. L&apos;agente di claude.ai lavora nel CRM con il <strong>connettore</strong> (Collegamento con Claude, in fondo a Passi di oggi): legge, scrive bozze e risposte, ma non clicca mai al posto tuo.</Tip>
+          <Tip>Su LinkedIn il collegamento si chiede solo a chi ha risposto almeno a un tuo commento: finché non risponde, continui a commentare. L&apos;agente di claude.ai lavora nel CRM con il <strong>connettore</strong> (Collegamento con Claude, in fondo a Relazioni): legge, scrive bozze e risposte, ma non clicca mai al posto tuo.</Tip>
         </Section>
 
         {/* v3.143: schede azienda */}

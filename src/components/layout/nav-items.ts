@@ -59,7 +59,7 @@ export const navSections: NavSection[] = [
     // Acquisizione fuori BNI (v3.139): le persone sui social, fino alla call. PROGETTO-ACQUISIZIONE-FUORI-BNI.md
     title: "FUORI BNI",
     items: [
-      { href: "/passi", label: "Passi di oggi", icon: ListChecks },
+      { href: "/relazioni", label: "Relazioni", icon: ListChecks },
       { href: "/schede", label: "Schede azienda", icon: Building2 },
     ],
   },

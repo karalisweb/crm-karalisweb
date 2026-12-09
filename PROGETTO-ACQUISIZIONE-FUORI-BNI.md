@@ -1,5 +1,7 @@
 # Progetto — Acquisizione fuori BNI
 
+> **Dal 2026-12-09 (v3.152.2) «Passi di oggi» si chiama «Relazioni»** (pagina `/relazioni`, `/passi` rimanda lì). Nel testo qui sotto il vecchio nome è storico.
+
 > Nasce dal brief di Alessio del 2026-11-26 ("Brief per Claude Code — CRM acquisizione fuori BNI") e dalla
 > [lavagna del processo](https://claude.ai/artifact/AqEKM1TAvii9KyCTWZZCh3) (letta il 2026-11-26: coincide col brief).
 > **Stato (2026-11-26): decisioni D1-D7 approvate da Alessio** ("approvo tutto"). Fase 0 in produzione (v3.137.0).
