@@ -77,7 +77,7 @@ async function leggiProfilo(schedaId: string, personaId: string, v: Voce, aziend
   const token = process.env.APIFY_TOKEN;
   if (!token) throw new Error("Manca APIFY_TOKEN: senza, il CRM non può leggere i post.");
   const client = new ApifyClient({ token });
-  const run = await client.actor(lettore.attore).call(lettore.input, { waitSecs: 240 });
+  const run = await client.actor(lettore.attore).call(lettore.input, { waitSecs: 240, log: null });
   if (run.status !== "SUCCEEDED") throw new Error(`La lettura dei post non è riuscita (${run.status}). Riprova più tardi.`);
   const { items } = await client.dataset(run.defaultDatasetId).listItems({ limit: 20 });
   const letti = postDaApify(v.social, items);
@@ -96,7 +96,8 @@ async function leggiProfilo(schedaId: string, personaId: string, v: Voce, aziend
     for (const [i, p] of scelti.entries()) {
       const testo = commenti[i]?.trim();
       if (!testo) continue;
-      await proponiBozza({ personaId, tipo: "COMMENTO", postUrl: p.url, piattaforma: p.social, estratto: p.testo.slice(0, 600), testo, quando: p.quando });
+      const estratto = p.testo.length >= 30 ? p.testo : [p.testo, `Solo foto${p.descrizione ? `: ${p.descrizione}` : ""}`].filter(Boolean).join(" · ");
+      await proponiBozza({ personaId, tipo: "COMMENTO", postUrl: p.url, piattaforma: p.social, estratto: estratto.slice(0, 600), testo, quando: p.quando });
     }
   }
   await segnaVoce(schedaId, v.url, {
@@ -130,6 +131,19 @@ async function stileDiAlessio(): Promise<string> {
   return [stile, lezioni ? `## Ultime lezioni (correzioni di Alessio)\n${lezioni}` : ""].filter(Boolean).join("\n\n");
 }
 
+/** Scarica la foto di un post per farla guardare all'AI (formati che legge; niente file enormi). */
+async function scaricaFoto(url: string): Promise<{ mime: string; data: string } | null> {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    const mime = (r.headers.get("content-type") ?? "").split(";")[0].trim();
+    if (!r.ok || !["image/jpeg", "image/png", "image/webp"].includes(mime)) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    return buf.length > 4_000_000 ? null : { mime, data: buf.toString("base64") };
+  } catch {
+    return null;
+  }
+}
+
 async function scriviCommenti(azienda: Azienda, v: Voce, post: PostLetto[]): Promise<string[]> {
   const diChi = v.di === "azienda" ? `della pagina ${v.social} dell'azienda (rivolgiti all'azienda con il "voi")` : `del profilo ${v.social} di ${azienda.titolare ?? "titolare"} (dai del tu)`;
   const sistema = `Scrivi commenti a post social per conto di Alessio Loi, imprenditore sardo che lavora con le PMI sulla strategia digitale. Li copia e li pubblica lui: devono sembrare scritti da lui, da imprenditore a imprenditore.
@@ -140,16 +154,23 @@ Regole che valgono sempre:
 - Commenta quello di cui parla il post. Niente marketing a ogni costo, niente consigli non richiesti.
 - Niente link, niente "contattami", mai Karalisweb né Metodo SD, niente vendita, niente complimenti vuoti.
 - Non citare difetti del loro sito o della loro comunicazione.
-- Non inventare fatti che non sono nel post.
+- Non inventare fatti che non sono nel post o nella foto. Se un post è solo una foto, commenta quello che si vede
+  davvero (un lavoro, un cantiere, un prodotto, un evento), con una domanda concreta; se dalla foto non si capisce niente
+  di preciso, lascia il commento vuoto.
 - Virgolette dritte, niente elenchi, niente grassetti, emoji solo se il post scherza.
 
 COME SCRIVE ALESSIO:
 ${await stileDiAlessio()}`;
-  const testo = [
-    `Azienda: ${azienda.nome}${azienda.settore ? ` (${azienda.settore})` : ""}. I post sono ${diChi}.`,
-    "",
-    ...post.map((p, i) => `POST ${i + 1} (${p.quando.toISOString().slice(0, 10)}):\n${p.testo.slice(0, 1500)}`),
-  ].join("\n\n");
-  const ai = await chiediJSON<{ commenti: { numero: number; testo: string }[] }>({ sistema, testo, schema: SCHEMA, maxTokens: 1500 });
+  const foto = await Promise.all(post.map((p) => (p.immagine ? scaricaFoto(p.immagine) : Promise.resolve(null))));
+  const immagini: { mime: string; data: string }[] = [];
+  const righe = post.map((p, i) => {
+    const f = foto[i];
+    if (f) immagini.push(f);
+    const allegata = f ? ` [la sua foto è l'immagine ${immagini.length} allegata]` : "";
+    const corpo = p.testo ? p.testo.slice(0, 1500) : "(nessun testo: solo la foto)";
+    return `POST ${i + 1} (${p.quando.toISOString().slice(0, 10)})${allegata}:\n${corpo}${p.descrizione ? `\nDescrizione automatica della foto: ${p.descrizione}` : ""}`;
+  });
+  const testo = [`Azienda: ${azienda.nome}${azienda.settore ? ` (${azienda.settore})` : ""}. I post sono ${diChi}.`, "", ...righe].join("\n\n");
+  const ai = await chiediJSON<{ commenti: { numero: number; testo: string }[] }>({ sistema, testo, schema: SCHEMA, maxTokens: 1500, ...(immagini.length && { immagini }) });
   return post.map((_, i) => ai.dati.commenti.find((c) => c.numero === i + 1)?.testo ?? "");
 }

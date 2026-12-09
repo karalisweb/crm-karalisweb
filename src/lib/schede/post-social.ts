@@ -12,6 +12,10 @@ export interface PostLetto {
   url: string;
   quando: Date;
   testo: string;
+  /** La foto del post (molte piccole aziende pubblicano solo foto): la guarda l'AI quando il testo manca. */
+  immagine?: string | null;
+  /** La descrizione automatica della foto (Instagram), se c'è. */
+  descrizione?: string | null;
 }
 
 /** Quanto indietro si guarda: un post più vecchio non vale un commento. */
@@ -44,6 +48,17 @@ export function lettoreDi(social: string, url: string): { attore: string; input:
 }
 
 const testo = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const primaImmagine = (v: unknown): string | null => {
+  if (!Array.isArray(v)) return null;
+  for (const m of v) {
+    if (!m || typeof m !== "object") continue;
+    const x = m as Record<string, unknown>;
+    const foto = (x.photo_image ?? x.image ?? {}) as Record<string, unknown>;
+    const u = testo(x.url) || testo(x.thumbnail) || testo(foto.uri) || testo(x.src);
+    if (/^https:\/\//.test(u) && !/\.mp4(\?|$)/i.test(u)) return u;
+  }
+  return null;
+};
 const quando = (v: unknown): Date | null => {
   if (typeof v === "number") return new Date(v > 1e12 ? v : v * 1000);
   if (typeof v === "string" && v.trim()) {
@@ -63,16 +78,21 @@ export function postDaApify(social: string, righe: unknown[]): PostLetto[] {
     if (social === "instagram") {
       const d = quando(x.timestamp);
       const url = testo(x.url) || (testo(x.shortCode) ? `https://www.instagram.com/p/${testo(x.shortCode)}/` : "");
-      if (d && url) out.push({ social: "instagram", url, quando: d, testo: testo(x.caption) });
+      const alt = testo(x.alt).replace(/^Photo (by|shared by) .*? on [A-Z][a-z]+ \d{1,2}, \d{4}\.?\s*/i, "");
+      if (d && url) out.push({ social: "instagram", url, quando: d, testo: testo(x.caption), immagine: testo(x.displayUrl) || null, descrizione: alt || null });
     } else if (social === "facebook") {
       const d = quando(x.time) ?? quando(x.timestamp);
       const url = testo(x.url) || testo(x.topLevelUrl);
-      if (d && url) out.push({ social: "facebook", url, quando: d, testo: testo(x.text) });
+      const condiviso = (x.sharedPost ?? {}) as Record<string, unknown>;
+      const proprio = testo(x.text);
+      const altrui = testo(condiviso.text);
+      const t = proprio || (altrui ? `Ha condiviso un post: ${altrui}` : "");
+      if (d && url) out.push({ social: "facebook", url, quando: d, testo: t, immagine: primaImmagine(x.media) ?? primaImmagine(condiviso.media) });
     } else if (social === "linkedin") {
       const p = (x.postedAt ?? {}) as Record<string, unknown>;
       const d = quando(p.date) ?? quando(p.timestamp);
       const url = testo(x.linkedinUrl) || testo(x.shareLinkedinUrl);
-      if (d && url) out.push({ social: "linkedin", url, quando: d, testo: testo(x.content) });
+      if (d && url) out.push({ social: "linkedin", url, quando: d, testo: testo(x.content), immagine: primaImmagine(x.postImages) });
     }
   }
   return out;
@@ -100,9 +120,10 @@ export function postDaCommentare(post: PostLetto[], gia: { url: string; testo?: 
   const scelti: PostLetto[] = [];
   for (const p of [...post].sort((a, b) => b.quando.getTime() - a.quando.getTime())) {
     if (p.quando.getTime() < limite || p.quando.getTime() > oggi.getTime() + 86_400_000) continue;
-    if (p.testo.length < TESTO_MINIMO) continue;
+    // Senza testo vale solo se c'è la foto da guardare.
+    if (p.testo.length < TESTO_MINIMO && !p.immagine) continue;
     const k = chiaveTesto(p.testo);
-    if (urlVisti.has(p.url) || testiVisti.has(k)) continue;
+    if (urlVisti.has(p.url) || (k.length >= 20 && testiVisti.has(k))) continue;
     urlVisti.add(p.url);
     testiVisti.add(k);
     scelti.push(p);

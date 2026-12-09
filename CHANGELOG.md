@@ -14,6 +14,13 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.158.1] - 2026-12-09
+
+### Fixed
+- **Post di sola foto**: molte aziende pubblicano solo foto, senza testo, e il CRM non scriveva niente. Adesso guarda la
+  foto e commenta quello che si vede; un post che condivide quello di un altro usa il testo condiviso. I log della
+  lettura non riempiono più quelli del server.
+
 ## [3.158.0] - 2026-12-09
 
 ### Added

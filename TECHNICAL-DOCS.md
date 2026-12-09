@@ -2329,7 +2329,7 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - **Post e commenti (v3.158)**: `src/lib/schede/post-social.ts` (puro, test in `__tests__/post-social.test.ts`:
   `lettoreDi` sceglie l'attore Apify — `apify/instagram-post-scraper`, `apify/facebook-posts-scraper`,
   `harvestapi/linkedin-profile-posts` / `harvestapi/linkedin-company-posts`, senza login —, `postDaApify` uniforma le
-  righe, `postDaCommentare` tiene l'ultimo mese, max 3, niente doppioni per link o testo, `daRileggere` ogni 3 giorni) +
+  righe (con la foto: `displayUrl`, `media`, `postImages`; i post di sola foto valgono e la foto va all'AI), `postDaCommentare` tiene l'ultimo mese, max 3, niente doppioni per link o testo, `daRileggere` ogni 3 giorni) +
   `post-server.ts` (`avviaLetture` in background, una per profilo, stato in memoria `lettureInCorso`; il risultato va
   nella voce del profilo in `titolareSocial`: `post_letti_il`, `post_trovati`, `post_ultimo`, `post_errore`). I commenti
   li scrive `chiediJSON` con lo stile di `acquisizione_config.istruzioni.commenti` (stile + ultime lezioni) e diventano

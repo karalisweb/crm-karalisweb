@@ -24,6 +24,13 @@ describe("postDaApify", () => {
     expect(postDaApify("facebook", [{ time: "2026-11-15T10:42:50.000Z", url: "https://www.facebook.com/x/posts/1", text: "pil" }])[0].quando.toISOString()).toBe("2026-11-15T10:42:50.000Z");
     expect(postDaApify("linkedin", [{ linkedinUrl: "https://www.linkedin.com/posts/a", content: null, postedAt: { timestamp: 1794979296884 } }])[0]).toMatchObject({ testo: "" });
   });
+  it("le foto: Instagram (con la descrizione), Facebook condiviso, LinkedIn", () => {
+    const ig = postDaApify("instagram", [{ timestamp: "2026-11-23T09:07:35.000Z", url: "https://www.instagram.com/p/B/", caption: "", displayUrl: "https://cdn/x.jpg", alt: "Photo by DICO on November 23, 2026. May be an image of text." }])[0];
+    expect(ig).toMatchObject({ immagine: "https://cdn/x.jpg", descrizione: "May be an image of text." });
+    const fb = postDaApify("facebook", [{ time: "2026-12-04T05:35:01.000Z", url: "https://www.facebook.com/g/posts/1", text: "", sharedPost: { text: "Cantiere chiuso", media: [{ thumbnail: "https://cdn/y.jpg" }] } }])[0];
+    expect(fb).toMatchObject({ testo: "Ha condiviso un post: Cantiere chiuso", immagine: "https://cdn/y.jpg" });
+    expect(postDaApify("linkedin", [{ linkedinUrl: "https://www.linkedin.com/posts/a", content: "x", postedAt: { timestamp: 1794979296884 }, postImages: [{ url: "https://cdn/z.jpg" }] }])[0].immagine).toBe("https://cdn/z.jpg");
+  });
   it("salta errori e righe senza data o link", () => {
     expect(postDaApify("facebook", [{ error: "no_items" }, { text: "senza data" }, null])).toEqual([]);
   });
@@ -37,6 +44,10 @@ describe("postDaCommentare", () => {
   it("salta i post senza testo e quelli già proposti", () => {
     const r = postDaCommentare([post("a", 1, "corto"), post("b", 2), post("c", 3)], [{ url: "b" }], OGGI);
     expect(r.map((p) => p.url)).toEqual(["c"]);
+  });
+  it("un post di sola foto vale, senza foto no", () => {
+    const r = postDaCommentare([{ ...post("foto", 1, ""), immagine: "https://cdn/x.jpg" }, post("vuoto", 2, "")], [], OGGI);
+    expect(r.map((p) => p.url)).toEqual(["foto"]);
   });
   it("lo stesso testo su un altro social non si ripropone", () => {
     const t = "Quale ruolo possono avere l'arte e la cultura nei processi di rigenerazione delle aree interne?";
