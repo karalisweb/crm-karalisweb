@@ -14,6 +14,22 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.158.0] - 2026-12-09
+
+### Added
+- **Aziende, scheda da scaldare: i commenti li prepara il CRM** (schermate approvate da Alessio il 9/12). Quando segni
+  «Pubblica» su un social, il CRM legge gli ultimi post pubblici di quel profilo (ultimo mese, al massimo 3) e scrive un
+  commento per ognuno nel tuo stile; nel riquadro «Tocca a te» trovi il post con **Apri**, **Copia** e **Ho
+  commentato** (il commento si registra con il social e il post). Lo stesso post uscito su due social si propone una
+  volta sola. Aprendo la scheda il CRM rilegge i profili che pubblicano se non l'ha fatto negli ultimi 3 giorni. Il CRM
+  non pubblica niente: copi e incolli tu.
+
+### Changed
+- **«Pubblica» / «Nessun post da 3 mesi»**: dopo il clic lo stato si vede in grande (verde o grigio), i due pulsanti si
+  spengono e «cambia» li riaccende. Sotto ogni profilo che pubblica: quando sono stati letti i post e quanti.
+- **Via «Ho messo mi piace», «Lo seguo» e il campo «Link del post»**: seguire e mettere mi piace si fa sempre e non si
+  segna; il commento sa già su quale social e su quale post.
+
 ## [3.157.0] - 2026-12-09
 
 ### Changed

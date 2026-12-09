@@ -6,6 +6,7 @@
  * doppioni (P.IVA, poi place_id/sito/nome come il cercatore); lo stato non si scrive, si aggiungono passi (vincolo 5).
  */
 import type { Prisma } from "@prisma/client";
+import { lettureInCorso } from "./post-server";
 import { db } from "@/lib/db";
 import { salvaAzienda } from "@/lib/ricerca/cercatore";
 import {
@@ -91,6 +92,13 @@ const SELEZIONE = {
       instagramUrl: true,
       facebookUrl: true,
       interazioni: { select: { tipo: true, quando: true, esito: true, postUrl: true, testo: true, registrataDa: true }, orderBy: { quando: "asc" as const } },
+      // v3.158: i commenti scritti dal CRM sui post letti (da copiare), più recenti prima.
+      bozze: {
+        where: { tipo: "COMMENTO" },
+        select: { id: true, piattaforma: true, postUrl: true, estratto: true, testo: true, stato: true, createdAt: true, decisaAt: true },
+        orderBy: { createdAt: "desc" as const },
+        take: 30,
+      },
     },
   },
   osservazioni: { orderBy: { lettoIl: "asc" as const } },
@@ -135,7 +143,7 @@ async function carica(id: string): Promise<SchedaCaricata> {
 
 export async function leggiScheda(id: string, oggi = new Date()) {
   const s = await carica(id);
-  return { ...s, stato: calcola(s, oggi) };
+  return { ...s, stato: calcola(s, oggi), letture: lettureInCorso(id) };
 }
 
 /** Tutte le schede con lo stato calcolato, raggruppate nell'ordine degli stati, con i conteggi. */

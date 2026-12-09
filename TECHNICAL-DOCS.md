@@ -2326,6 +2326,16 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - **Soluzione**: colonna `soluzione` (TEXT) su `difetti_risolti` (cosa cambiare nel sito, dal caso studio) e su
   `schede_azienda` (su misura per l'azienda). Migrazione `20261208200000_soluzioni` (additiva, idempotente). Passa da
   `POST /api/schede/difetti`, dalla sezione `analisi` di `aggiorna_scheda` e da `leggi_scheda`/`difetti_risolti` nel connettore.
+- **Post e commenti (v3.158)**: `src/lib/schede/post-social.ts` (puro, test in `__tests__/post-social.test.ts`:
+  `lettoreDi` sceglie l'attore Apify — `apify/instagram-post-scraper`, `apify/facebook-posts-scraper`,
+  `harvestapi/linkedin-profile-posts` / `harvestapi/linkedin-company-posts`, senza login —, `postDaApify` uniforma le
+  righe, `postDaCommentare` tiene l'ultimo mese, max 3, niente doppioni per link o testo, `daRileggere` ogni 3 giorni) +
+  `post-server.ts` (`avviaLetture` in background, una per profilo, stato in memoria `lettureInCorso`; il risultato va
+  nella voce del profilo in `titolareSocial`: `post_letti_il`, `post_trovati`, `post_ultimo`, `post_errore`). I commenti
+  li scrive `chiediJSON` con lo stile di `acquisizione_config.istruzioni.commenti` (stile + ultime lezioni) e diventano
+  `BozzaCommento` (COMMENTO, `createdAt` = data del post) della persona del titolare; «Ho commentato» =
+  `POST /api/acquisizione/fatto {tipo: COMMENTO, bozzaId}`. API `POST /api/schede/[id]/post {url?}` (sessione);
+  `leggiScheda` restituisce `persona.bozze` e `letture`. Costo: pochi centesimi di Apify per profilo letto.
 - **Analista**: `src/lib/schede/analista.ts` (DB, sito, AI) + `analista-regole.ts` (pure, testate).
   `leggiSito` scarica la home e fino a 6 pagine interne (`PAGINE_DA_LEGGERE`), 6000 caratteri a pagina (oltre: `troncata`).
   L'AI riceve i difetti risolti attivi (con la soluzione del caso) e per ognuno risponde sì/no/non si può dire, frase,

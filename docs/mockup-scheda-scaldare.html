@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheda da scaldare</title>
+<meta name="claude:search" content="Disegno da approvare della scheda azienda «Da scaldare» del CRM, versione computer e telefono. Si segna dove l'azienda pubblica sui tre social, si sceglie dove commentare, si incolla il testo di un post e il CRM scrive un commento da copiare. Sembra la pagina vera dell'app, in tema scuro.">
+<style>
+/* VOICE: the shipped CRM screen itself, calm and practical
+   IDEA: the real app page, so Alessio approves exactly what he will see
+   PICTURE: the page in a desktop frame and a phone frame, both clickable
+   COLOUR and TYPE: the CRM dark theme, green for done, amber for "tocca a te"; Inter
+   LAYOUT: a note on what changes, then desktop, then phone */
+:root{color-scheme:dark;--bg:#0f131b;--card:#161d2a;--line:#2a3344;--ink:#e8ebf1;--mut:#8b93a3;--ok:#22c55e;--okbg:#0f2a1b;--no:#9aa3b2;--nobg:#232a36;--warn:#c9a227;--acc:#1f9d78}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#0a0d13;color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding:28px max(4vw,14px)}
+h1{font-size:28px;line-height:1.1;margin:0 0 8px}
+.note{max-width:860px;color:#c8ceda}
+.note li{margin:4px 0}
+.note b{color:#fff}
+.lbl{color:var(--mut);font-size:13px;margin:26px 0 8px}
+.desk{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:24px;max-width:1100px}
+.phone{width:390px;max-width:100%;background:var(--bg);border:10px solid #222a37;border-radius:36px;padding:18px 12px}
+.back{color:var(--mut);font-size:13px}
+.tit{font-size:20px;font-weight:700;margin:12px 0 6px}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 9px;font-size:12px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;margin-top:16px;align-items:start}
+.phone .grid{grid-template-columns:minmax(0,1fr)}
+.col{display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card.g{border-color:#1f7a5c}.card.y{border-color:#8a7420}
+.h{font-weight:600;margin-bottom:8px}
+.m{color:var(--mut)}.s{font-size:13px}
+a{color:var(--ink)}
+.soc{margin-top:12px}.soc:first-of-type{margin-top:4px}
+.soc .n{font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+button{font:inherit;font-size:14px;color:var(--ink);background:#1b2331;border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-height:36px;cursor:pointer}
+button:hover:not(:disabled){border-color:#4a566c}
+button:disabled{opacity:.35;cursor:default}
+button.on{opacity:1;background:var(--okbg);border-color:var(--ok);color:#bff5d3}
+button.on.nop{background:var(--nobg);border-color:#566074;color:#d6dbe4}
+button.pri{background:#e8ebf1;color:#10141c;border-color:#e8ebf1;font-weight:600}
+button.chip.sel{background:#2b3446;border-color:#9fb0cc}
+.badge{display:inline-flex;gap:6px;align-items:center;font-weight:600;font-size:13px;border-radius:7px;padding:3px 9px}
+.badge.ok{background:var(--okbg);color:#86efac}.badge.no{background:var(--nobg);color:#c2c9d4}.badge.da{background:#2b2410;color:#e9cf73}
+.cambia{background:none;border:0;padding:0;min-height:0;color:var(--mut);text-decoration:underline;font-size:13px}
+textarea,input{width:100%;font:inherit;font-size:16px;color:var(--ink);background:#111722;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{min-height:84px;resize:vertical}
+.out{background:#0f1a16;border:1px solid #1f7a5c;border-radius:8px;padding:10px;margin-top:8px}
+.post{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;background:#121925}.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px}
+.ex{font-size:12px;color:var(--mut);margin-top:4px}
+.sep{border-top:1px solid var(--line);margin:12px 0}
+.rest{margin-top:16px;color:var(--mut)}
+.new{outline:2px dashed #e9cf73;outline-offset:3px;border-radius:8px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Scheda «Da scaldare»: cosa cambia</h1>
+  <ul class="note">
+    <li><b>Pubblica / Nessun post da 3 mesi:</b> appena clicchi, lo stato si vede in grande (verde o grigio) e i due pulsanti si spengono. Se hai sbagliato, «cambia».</li>
+    <li><b>Quando segni «Pubblica», il CRM entra in quel social</b>, legge gli ultimi post (dell'ultimo mese) e ti scrive un commento per ognuno: <b>«Apri»</b> il post, <b>«Copia»</b> il commento, lo incolli tu. Poi «Ho commentato».</li>
+    <li><b>Mi piace e Lo seguo spariscono:</b> li fai sempre, quindi non si segnano. «Ho commentato» sa già su quale social e su quale post.</li>
+    <li>Le parti nuove sono bordate in giallo. Prova a cliccare «Pubblica» su Facebook: è una prova, non salva niente.</li>
+  </ul>
+
+  <div class="lbl">Computer</div>
+  <div class="desk" id="d"></div>
+
+  <div class="lbl">Telefono</div>
+  <div class="phone" id="p"></div>
+</div>
+
+<script>
+{
+const S = {
+  soc: [
+    { k: "fb", nome: "Facebook", chi: "pagina dell'azienda", stato: "" },
+    { k: "ig", nome: "Instagram", chi: "pagina dell'azienda", stato: "ok" },
+    { k: "li1", nome: "LinkedIn", chi: "profilo del titolare", stato: "no" },
+    { k: "li2", nome: "LinkedIn", chi: "pagina dell'azienda", stato: "ok" },
+  ],
+  leggo: "", copiato: "", fatti: {}
+};
+const POST = {
+  ig: [
+    { id: "ig1", d: 1126, quando: "26 nov", testo: "Quale ruolo possono avere l'arte e la cultura nei processi di rigenerazione delle aree interne? Vincitore del bando Borghi in Festival, Abitare Connessioni ha coinvolto i comuni di Mamoiada, Orani, Orgosolo e Ottana…",
+      commento: "Bella l'idea di usare il pergolato di Nivola come modello di spazio pubblico. A distanza di qualche anno, nei quattro comuni è rimasto qualcosa di stabile o l'effetto si è fermato con il festival?" },
+    { id: "ig2", d: 1101, quando: "1 nov", testo: "Si è conclusa la prima fase dei lavori di riqualificazione della Casa Cantoniera…",
+      commento: "Le case cantoniere sono un patrimonio enorme e quasi sempre dimenticato. Che destinazione avrà una volta finita? Sono curioso di vedere la seconda fase." }
+  ],
+  li2: [
+    { id: "li1", d: 1118, quando: "18 nov", testo: "«Progettare la scuola, costruire comunità». È il tema di…",
+      commento: "Il punto della scuola come luogo della comunità e non solo dell'orario scolastico mi sembra centrale, soprattutto nei paesi piccoli. Nei vostri progetti come coinvolgete le famiglie già in fase di progettazione?" }
+  ],
+  fb: [
+    { id: "fb1", d: 1115, quando: "15 nov", testo: "Il PIL cresce. Ma come sta la Sardegna? Tra il 2021 e il 2025 il PIL reale della Sardegna è aumentato del 12,3%…",
+      commento: "Il dato dei 152 mila giovani in meno pesa più di qualsiasi percentuale di crescita. Secondo voi da dove si comincia: casa, lavoro o servizi?" }
+  ]
+};
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nomeDove = (k) => { const x = S.soc.find((s) => s.k === k); return x ? x.nome : ""; };
+
+function social() {
+  return S.soc.map((x, i) => {
+    const prima = i === 0 || S.soc[i - 1].nome !== x.nome;
+    const badge = x.stato === "ok" ? '<span class="badge ok">✓ Pubblica · segnato oggi</span>'
+      : x.stato === "no" ? '<span class="badge no">✕ Nessun post da 3 mesi · segnato oggi</span>'
+      : '<span class="badge da">Da guardare</span>';
+    return `<div class="soc">${prima ? `<div class="n">${x.nome}</div>` : ""}
+      <div class="row"><a href="#" onclick="return false">${x.chi} ↗</a> ${badge}</div>
+      <div class="row new">
+        <button data-a="ok" data-k="${x.k}" class="${x.stato === "ok" ? "on" : ""}" ${x.stato ? "disabled" : ""}>Pubblica</button>
+        <button data-a="no" data-k="${x.k}" class="${x.stato === "no" ? "on nop" : ""}" ${x.stato ? "disabled" : ""}>Nessun post da 3 mesi</button>
+        ${x.stato ? `<button class="cambia" data-a="cambia" data-k="${x.k}">cambia</button>` : ""}
+      </div></div>`;
+  }).join("");
+}
+
+function tocca() {
+  const pubblica = S.soc.filter((x) => x.stato === "ok");
+  const lista = pubblica.flatMap((x) => (POST[x.k] || []).map((p) => ({ ...p, dove: x.nome + (x.k === "li1" ? " (titolare)" : x.k === "li2" ? " (azienda)" : "") }))).sort((a, b) => b.d - a.d);
+  const carte = lista.map((p) => S.fatti[p.id]
+    ? `<div class="post"><div class="s"><b>${esc(p.dove)}</b> · ${p.quando}</div><div class="s" style="color:#86efac;margin-top:4px">✓ Commentato oggi</div></div>`
+    : `<div class="post"><div class="s"><b>${esc(p.dove)}</b> · post del ${p.quando}</div>
+      <div class="s m clamp">${esc(p.testo)}</div>
+      <div class="out">${esc(p.commento)}</div>
+      <div class="row"><button data-a="apri">Apri ↗</button><button data-a="copia" data-p="${p.id}">${S.copiato === p.id ? "Copiato" : "Copia"}</button><button class="pri" data-a="fatto" data-p="${p.id}">Ho commentato</button></div></div>`).join("");
+  return `<div class="h">Tocca a te: scaldalo</div>
+    <div class="m s new" style="padding:6px 8px">Seguilo e metti mi piace ai suoi post: lo fai sempre, non serve segnarlo.</div>
+    <div class="new" style="margin-top:12px;padding:6px 8px">
+      <div class="s m">I suoi ultimi post, con il commento pronto</div>
+      ${S.leggo ? `<div class="s" style="margin-top:6px;color:#e9cf73">Sto leggendo gli ultimi post su ${esc(S.leggo)}…</div>` : ""}
+      ${carte || (S.leggo ? "" : '<div class="s" style="margin-top:4px">Segna, qui a fianco, dove pubblica: il CRM legge i suoi post e ti scrive i commenti.</div>')}
+      <div class="ex">Post veri di Sardarch letti oggi dal CRM; i commenti sono un esempio, quelli veri li scrive il CRM con il tuo stile.</div>
+    </div>
+    <div class="sep"></div>
+    <div class="s m">Un suo segno (basta il primo)</div>
+    <div class="row"><button>Mi ha risposto</button><button>Mi ha messo mi piace</button><button>Ha accettato il collegamento</button></div>`;
+}
+
+function pagina() {
+  return `<div class="back">← Aziende</div>
+  <div class="tit">Sardarch Architettura</div><span class="pill">Da scaldare</span>
+  <div class="grid">
+    <div class="col">
+      <div class="card g"><div class="h">Perché contattarla</div>
+        <div><span class="m">Il problema:</span> nella home page ci sono diverse definizioni di cosa siete, senza chiarire subito l'offerta principale.</div>
+        <div style="margin-top:6px"><a href="#" onclick="return false">Controlla sul sito →</a></div>
+        <div style="margin-top:6px"><span class="m">A chi:</span> Matteo Lecis Cocco-Ortu (Co-Founder)</div>
+      </div>
+      <div class="card"><div class="h">Prima guarda se pubblica (ultimi 3 mesi)</div>${social()}</div>
+    </div>
+    <div class="card y">${tocca()}</div>
+  </div>
+  <div class="card rest">› Tutto il resto (azienda, osservazioni, titolare, storico)</div>`;
+}
+
+const d = document.getElementById("d"), p = document.getElementById("p");
+function draw() { d.innerHTML = pagina(); p.innerHTML = pagina(); }
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const a = b.dataset.a, k = b.dataset.k, x = S.soc.find((s) => s.k === k);
+  if (a === "ok") { x.stato = "ok"; if (POST[k] && !POST[k].visto) { S.leggo = x.nome; draw(); POST[k].visto = true; const tieni = POST[k]; POST[k] = []; setTimeout(() => { POST[k] = tieni; S.leggo = ""; draw(); }, 1600); return; } }
+  if (a === "no") x.stato = "no";
+  if (a === "cambia") x.stato = "";
+  if (a === "copia") { const p = Object.values(POST).flat().find((q) => q.id === b.dataset.p); try { navigator.clipboard.writeText(p.commento).catch(() => {}); } catch (_) {} S.copiato = p.id; }
+  if (a === "fatto") S.fatti[b.dataset.p] = true;
+  if (a === "apri") return;
+  draw();
+});
+draw();
+}
+</script>
+</body>
+</html>

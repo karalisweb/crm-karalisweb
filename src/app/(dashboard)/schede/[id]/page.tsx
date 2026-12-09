@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useEffect, useState, type ReactNode } from "react";
+import { use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink, Plus, X } from "lucide-react";
@@ -20,7 +20,20 @@ import { ESITI, MOTIVI_SCARTO, NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib
  */
 
 interface Fonte { url: string; cosa?: string | null; letto_il?: string | null }
-interface Social { social: string; url: string; di?: string; ultimo_post?: string | null; controllato?: boolean; letto_il?: string | null }
+interface Social {
+  social: string;
+  url: string;
+  di?: string;
+  ultimo_post?: string | null;
+  controllato?: boolean;
+  letto_il?: string | null;
+  /** v3.158: la lettura dei post fatta dal CRM. */
+  post_letti_il?: string | null;
+  post_trovati?: number | null;
+  post_ultimo?: string | null;
+  post_errore?: string | null;
+}
+interface BozzaPost { id: string; piattaforma: string; postUrl: string; estratto: string | null; testo: string; stato: string; createdAt: string; decisaAt: string | null }
 interface Scheda {
   id: string;
   partitaIva: string | null;
@@ -44,7 +57,9 @@ interface Scheda {
   lead: { name: string; website: string | null; email: string | null; address: string | null; category: string | null; phone: string | null; googleMapsUrl: string | null; googleRating: number | null; googleReviewsCount: number | null };
   casoStudio: { id: string; titolo: string } | null;
   difettoRisolto: { id: string; voce: string; difetto: string; risultato: string; soluzione: string | null; casoStudio: { titolo: string } } | null;
-  persona: { id: string; nome: string; interazioni: { tipo: string; quando: string; esito: string | null; postUrl: string | null; testo: string | null; registrataDa: string }[] } | null;
+  persona: { id: string; nome: string; interazioni: { tipo: string; quando: string; esito: string | null; postUrl: string | null; testo: string | null; registrataDa: string }[]; bozze?: BozzaPost[] } | null;
+  /** I profili di cui il CRM sta leggendo i post adesso. */
+  letture?: string[];
   osservazioni: { id: string; voce: string; esito: string; dettaglio: string | null; fonteUrl: string; lettoIl: string; agente: string }[];
   passi: { id: string; tipo: string; motivo: string | null; nota: string | null; chi: string; quando: string }[];
   stato: { codice: string; nome: string; motivo: string | null; nota: string | null; titolareAttivo: boolean; silenzioDal: string | null };
@@ -104,7 +119,7 @@ function prossimo(s: Scheda): string {
     case "ANALIZZATA":
       return "Tocca a te: sì o no. Con il sì il titolare va nella lista delle persone da commentare.";
     case "IN_RISCALDAMENTO":
-      return "Scaldalo: mi piace e commenti (come domande) ai suoi post o a quelli della sua azienda. Segna quello che fai e il suo primo segno.";
+      return "Commenta i suoi post (o quelli dell'azienda) con i commenti che ti prepara il CRM, finché dà un segno.";
     case "VIA_BNI":
       return "Né lui né l'azienda pubblicano: porta la scheda nei 121 con la domanda «conosci qualcuno in questa azienda?».";
     case "PRONTA_CONTATTO":
@@ -154,6 +169,29 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
     carica();
   }, [carica]);
 
+  // v3.158: aperta una scheda da scaldare, il CRM rilegge i post dei profili che pubblicano (se non l'ha fatto da
+  // qualche giorno); mentre legge, la pagina si aggiorna ogni 5 secondi.
+  const avviata = useRef(false);
+  const codice = s?.stato.codice;
+  useEffect(() => {
+    if (codice !== "IN_RISCALDAMENTO" || avviata.current) return;
+    avviata.current = true;
+    chiama<{ letture: string[] }>(`/api/schede/${id}/post`, "POST", {}).then((r) => {
+      if (r.ok && r.dati.letture.length) carica();
+    });
+  }, [codice, id, carica]);
+  const leggendo = s?.letture?.length ?? 0;
+  useEffect(() => {
+    if (!leggendo) return;
+    const t = setTimeout(() => carica(), 5000);
+    return () => clearTimeout(t);
+  }, [leggendo, s, carica]);
+  const leggiPost = async (url: string) => {
+    const r = await chiama<{ letture: string[] }>(`/api/schede/${id}/post`, "POST", { url });
+    if (!r.ok) setErrore(r.errore);
+    await carica();
+  };
+
   /** Una chiamata che cambia la scheda: poi si ricarica (lo stato lo ricalcola il CRM). */
   const fai = async (url: string, metodo: "POST" | "PUT", corpo: unknown, ok = "Fatto") => {
     setOccupato(true);
@@ -201,7 +239,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
           {s.stato.codice === "IN_RISCALDAMENTO" && (
             <Card className="py-0"><CardContent className="p-3 space-y-2 text-sm">
               <div className="font-medium">Prima guarda se pubblica (ultimi 3 mesi)</div>
-              <ProfiliSocial s={s} occupato={occupato} sezione={sezione} />
+              <ProfiliSocial s={s} occupato={occupato} sezione={sezione} leggiPost={leggiPost} />
             </CardContent></Card>
           )}
           {(s.stato.codice === "PRONTA_CONTATTO" || (s.bozzaMessaggio && s.stato.codice === "CONTATTATA")) && <Contatto s={s} aperta={aperta} occupato={occupato} sezione={sezione} />}
@@ -267,7 +305,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
       <Sezione id="scheda-titolare" titolo="Titolare" conteggio={s.titolareNome ? `${s.titolareFonti.length} font${s.titolareFonti.length === 1 ? "e" : "i"}` : s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? "pagina dell'azienda" : "mancante"}>
         <Riga etichetta="Nome">{s.titolareNome ?? (s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? "Non trovato: si scalda la pagina dell'azienda" : <Mancante />)}{s.titolareRuolo && ` · ${s.titolareRuolo}`}</Riga>
         <Riga etichetta="Fonti">{s.titolareFonti.length ? <span className="space-y-1 block">{s.titolareFonti.map((f) => <span key={f.url} className="block"><Link2 url={f.url} testo={f.cosa || f.url} /> · {giorno(f.letto_il)}</span>)}</span> : <Mancante />}</Riga>
-        <Riga etichetta="Social"><ProfiliSocial s={s} occupato={occupato} sezione={sezione} /></Riga>
+        <Riga etichetta="Social"><ProfiliSocial s={s} occupato={occupato} sezione={sezione} leggiPost={leggiPost} /></Riga>
         {s.persona && <Riga etichetta="Nel CRM">{s.persona.nome}</Riga>}
         {["TROVATA", "DA_VERIFICARE"].includes(s.stato.codice) && <FormTitolare s={s} occupato={occupato} sezione={sezione} passo={passo} />}
       </Sezione>
@@ -306,11 +344,18 @@ const TRE_SOCIAL = [
  * dell'azienda. Per ognuno: «Pubblica» o «Nessun post da 3 mesi»; se il CRM non l'ha trovato, il link per cercarlo e
  * un campo per incollarlo.
  */
-function ProfiliSocial({ s, occupato, sezione }: { s: Scheda; occupato: boolean; sezione: Sez }) {
+function ProfiliSocial({ s, occupato, sezione, leggiPost }: { s: Scheda; occupato: boolean; sezione: Sez; leggiPost: (url: string) => Promise<void> }) {
   const aperta = !["SCARTATA", "CHIUSA"].includes(s.stato.codice);
   const [incolla, setIncolla] = useState<Record<string, string>>({});
-  const segna = (x: Social, recente: boolean) =>
-    sezione("social", { social: [{ social: x.social, url: x.url, di: x.di ?? "titolare", ultimo_post: recente ? oggiIso() : "", controllato: true, letto_il: oggiIso() }] }, recente ? "Segnato: pubblica" : "Segnato: nessun post");
+  // v3.158: segnato una volta, i due pulsanti si spengono; «cambia» li riaccende.
+  const [cambia, setCambia] = useState<Record<string, boolean>>({});
+  const segna = async (x: Social, recente: boolean) => {
+    const ok = await sezione("social", { social: [{ social: x.social, url: x.url, di: x.di ?? "titolare", ultimo_post: recente ? oggiIso() : "", controllato: true, letto_il: oggiIso() }] }, recente ? "Segnato: pubblica" : "Segnato: nessun post");
+    if (!ok) return;
+    setCambia((c) => ({ ...c, [x.url]: false }));
+    // Pubblica: il CRM entra in quel social, legge gli ultimi post e scrive i commenti.
+    if (recente) await leggiPost(x.url);
+  };
   const aggiungi = (social: string) => {
     const url = (incolla[social] ?? "").trim();
     if (!url) return;
@@ -324,17 +369,43 @@ function ProfiliSocial({ s, occupato, sezione }: { s: Scheda; occupato: boolean;
         return (
           <span key={t.social} className="block space-y-1">
             <span className="block font-medium">{t.nome}</span>
-            {profili.map((x) => (
-              <span key={x.url} className="block">
-                <Link2 url={x.url} testo={x.di === "azienda" ? "pagina dell'azienda" : "profilo del titolare"} /> · {x.ultimo_post ? `pubblica (segnato il ${giorno(x.ultimo_post)})` : x.controllato ? "nessun post negli ultimi 3 mesi" : "da guardare"}
-                {aperta && (
-                  <span className="mt-1 flex flex-wrap gap-1">
-                    <Button size="sm" variant="outline" disabled={occupato} onClick={() => segna(x, true)}>Pubblica</Button>
-                    <Button size="sm" variant="outline" disabled={occupato} onClick={() => segna(x, false)}>Nessun post da 3 mesi</Button>
+            {profili.map((x) => {
+              const segnato = !!x.ultimo_post || !!x.controllato;
+              const spenti = segnato && !cambia[x.url];
+              const legge = s.letture?.includes(x.url);
+              return (
+                <span key={x.url} className="block">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Link2 url={x.url} testo={x.di === "azienda" ? "pagina dell'azienda" : "profilo del titolare"} />
+                    {x.ultimo_post ? (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"><Check className="h-3 w-3" /> Pubblica · segnato il {giorno(x.ultimo_post)}</span>
+                    ) : x.controllato ? (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground"><X className="h-3 w-3" /> Nessun post da 3 mesi{x.letto_il ? ` · segnato il ${giorno(x.letto_il)}` : ""}</span>
+                    ) : (
+                      <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">Da guardare</span>
+                    )}
                   </span>
-                )}
-              </span>
-            ))}
+                  {aperta && (
+                    <span className="mt-1 flex flex-wrap items-center gap-1">
+                      <Button size="sm" variant="outline" disabled={occupato || spenti} className={spenti && x.ultimo_post ? "disabled:opacity-100 border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : ""} onClick={() => segna(x, true)}>Pubblica</Button>
+                      <Button size="sm" variant="outline" disabled={occupato || spenti} className={spenti && !x.ultimo_post ? "disabled:opacity-100 border-foreground/40 bg-muted font-semibold" : ""} onClick={() => segna(x, false)}>Nessun post da 3 mesi</Button>
+                      {spenti && <button type="button" className="text-xs text-muted-foreground underline px-1" onClick={() => setCambia((c) => ({ ...c, [x.url]: true }))}>cambia</button>}
+                    </span>
+                  )}
+                  {x.ultimo_post && (
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {legge ? (
+                        <span className="text-amber-600 dark:text-amber-400">Sto leggendo gli ultimi post…</span>
+                      ) : x.post_errore ? (
+                        <>Non sono riuscito a leggere i post: {x.post_errore} <button type="button" className="underline" onClick={() => leggiPost(x.url)}>Riprova</button></>
+                      ) : x.post_letti_il ? (
+                        x.post_trovati ? `Post letti il ${giorno(x.post_letti_il)}: ${x.post_trovati} nell'ultimo mese.` : `Letti il ${giorno(x.post_letti_il)}: nessun post nell'ultimo mese${x.post_ultimo ? ` (l'ultimo è del ${giorno(x.post_ultimo)})` : ""}.`
+                      ) : null}
+                    </span>
+                  )}
+                </span>
+              );
+            })}
             {!profili.length && (
               <span className="block space-y-1">
                 <span className="block text-muted-foreground">
@@ -522,8 +593,7 @@ type Fai = (url: string, metodo: "POST" | "PUT", corpo: unknown, ok?: string) =>
 
 /** v3.155: i pulsanti della fase di oggi, e basta (Alessio: "troppe informazioni"). */
 function AzioniTitolare({ s, occupato, fai }: { s: Scheda; occupato: boolean; fai: Fai }) {
-  const [post, setPost] = useState("");
-  const segna = (tipo: string) => fai("/api/acquisizione/fatto", "POST", { personaId: s.persona!.id, tipo, postUrl: post.trim() || null }, "Segnato").then((ok) => ok && setPost(""));
+  const segna = (tipo: string) => fai("/api/acquisizione/fatto", "POST", { personaId: s.persona!.id, tipo }, "Segnato");
   const pulsante = (m: { tipo: string; etichetta: string }, primario = false) => <Button key={m.tipo} size="sm" variant={primario ? "default" : "outline"} disabled={occupato} onClick={() => segna(m.tipo)}>{m.etichetta}</Button>;
   const c = s.stato.codice;
   if (c === "PRONTA_CONTATTO") return <div className="flex flex-wrap gap-2">{pulsante(ESITI_CONTATTO[0], true)}</div>;
@@ -531,12 +601,65 @@ function AzioniTitolare({ s, occupato, fai }: { s: Scheda; occupato: boolean; fa
   if (c !== "IN_RISCALDAMENTO") return null;
   return (
     <div className="space-y-2">
-      <Input value={post} onChange={(e) => setPost(e.target.value)} placeholder="Link del post" />
-      <div className="text-xs text-muted-foreground">Cosa hai fatto</div>
-      <div className="flex flex-wrap gap-2">{MOSSE.filter((m) => m.tipo !== "COLLEGAMENTO_CHIESTO").map((m) => pulsante(m))}</div>
-      <div className="text-xs text-muted-foreground">Un suo segno (basta il primo)</div>
+      <p className="rounded-md bg-muted/50 p-2 text-xs text-muted-foreground">Seguilo e metti mi piace ai suoi post: lo fai sempre, non serve segnarlo.</p>
+      <CommentiPronti s={s} occupato={occupato} fai={fai} />
+      <div className="border-t pt-2 text-xs text-muted-foreground">Un suo segno (basta il primo)</div>
       <div className="flex flex-wrap gap-2">{SEGNI.map((m) => pulsante(m))}</div>
       {s.stato.silenzioDal && <p className="text-xs text-muted-foreground">Senza un suo segno esce il {giorno(new Date(new Date(s.stato.silenzioDal).getTime() + 28 * 86_400_000))}.</p>}
+    </div>
+  );
+}
+
+const NOMI_SOCIAL: Record<string, string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook" };
+const ROMA = (d: string | Date) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+
+/**
+ * v3.158 (Alessio, 9/12): i suoi ultimi post letti dal CRM, ognuno con il commento pronto: «Apri» il post, «Copia» il
+ * commento, lo incolli tu; poi «Ho commentato». Post dell'ultimo mese; quelli commentati oggi restano spuntati.
+ */
+function CommentiPronti({ s, occupato, fai }: { s: Scheda; occupato: boolean; fai: Fai }) {
+  const [copiato, setCopiato] = useState<string | null>(null);
+  // L'ora di quando si apre la pagina (non a ogni disegno).
+  const [ora] = useState(() => Date.now());
+  const oggi = ROMA(new Date(ora));
+  const limite = ora - 31 * 86_400_000;
+  const bozze = (s.persona?.bozze ?? []).filter((b) => (b.stato === "DA_PUBBLICARE" && new Date(b.createdAt).getTime() > limite) || (b.stato === "PUBBLICATA" && b.decisaAt && ROMA(b.decisaAt) === oggi));
+  const pubblica = s.titolareSocial.some((x) => x.ultimo_post);
+  const copia = async (b: BozzaPost) => {
+    try {
+      await navigator.clipboard.writeText(b.testo);
+      setCopiato(b.id);
+      toast.success("Commento copiato");
+    } catch {
+      toast.error("Non riesco a copiare: selezionalo e copialo a mano");
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <div className="text-xs text-muted-foreground">I suoi ultimi post, con il commento pronto</div>
+      {!!s.letture?.length && <p className="text-xs text-amber-600 dark:text-amber-400">Sto leggendo gli ultimi post…</p>}
+      {!bozze.length && !s.letture?.length && (
+        <p className="text-xs">{pubblica ? "Nessun post nuovo da commentare: il CRM ricontrolla fra qualche giorno." : "Segna dove pubblica: il CRM legge i suoi post e ti scrive i commenti."}</p>
+      )}
+      {bozze.map((b) =>
+        b.stato === "PUBBLICATA" ? (
+          <div key={b.id} className="rounded-md border p-2 text-xs">
+            <span className="font-semibold">{NOMI_SOCIAL[b.piattaforma] ?? b.piattaforma}</span> · post del {giorno(b.createdAt)}
+            <div className="mt-1 flex items-center gap-1 text-emerald-600 dark:text-emerald-400"><Check className="h-3 w-3" /> Commentato oggi</div>
+          </div>
+        ) : (
+          <div key={b.id} className="space-y-2 rounded-md border p-2">
+            <div className="text-xs"><span className="font-semibold">{NOMI_SOCIAL[b.piattaforma] ?? b.piattaforma}</span> · post del {giorno(b.createdAt)}</div>
+            {b.estratto && <p className="line-clamp-2 text-xs text-muted-foreground break-words">{b.estratto}</p>}
+            <p className="whitespace-pre-wrap break-words rounded-md border border-emerald-500/40 bg-emerald-500/5 p-2 text-sm">{b.testo}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" asChild><a href={b.postUrl} target="_blank" rel="noreferrer">Apri <ExternalLink className="h-3 w-3" /></a></Button>
+              <Button size="sm" variant="outline" onClick={() => copia(b)}>{copiato === b.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} {copiato === b.id ? "Copiato" : "Copia"}</Button>
+              <Button size="sm" disabled={occupato} onClick={() => fai("/api/acquisizione/fatto", "POST", { personaId: s.persona!.id, tipo: "COMMENTO", bozzaId: b.id }, "Segnato: commentato")}>Ho commentato</Button>
+            </div>
+          </div>
+        ),
+      )}
     </div>
   );
 }
