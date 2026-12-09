@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schede azienda: come muoverti</title>
+<meta name="claude:search" content="Guida passo passo all'uso della pagina Schede azienda del CRM: cosa fa il CRM da solo, quando tocca all'utente, quali pulsanti premere e quanto tempo serve ogni giorno. In alto una fila di colonne come la bacheca dell'app, con evidenziate quelle in cui si agisce. Manuale operativo, istruzioni, routine quotidiana.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: un manuale di bordo, calmo e preciso; frasi brevi, italiano semplice.
+   IDEA: la scheda tecnica di una macchina: fila delle stazioni, chi lavora dove, tempi.
+   PICTURE: la bacheca dell'app in fila (8 colonne), le 4 dove tocca a te in cobalto, il resto grigio "CRM da solo".
+   COLOUR and TYPE: striscia cobalto #1240e0, bianco, nero, zone #eef2ff; notte #0a0d18. Space Grotesk + Inter.
+   LAYOUT: striscia titolo, bacheca a tutta larghezza, poi i passi in colonna unica con il tempo a destra. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0b10,#e8ebf5);--mute:light-dark(#5a6072,#9aa1b8);--zone:light-dark(#eef2ff,#141a33);--line:light-dark(#d9dff0,#262d4a);--co:#1240e0;--co2:light-dark(#1240e0,#7d9bff);--card:light-dark(#fff,#10152a);--no:light-dark(#b42318,#ff8a7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.6vw,46px)}h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}h3{font-size:19px}
+p{margin:0 0 10px;max-width:68ch}a{color:var(--co2)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1180px;margin:0 auto}
+.top{background:var(--co);color:#fff}.top p{color:#dfe6ff;font-size:17px;margin-top:12px}
+.top .url{display:inline-block;margin-top:14px;background:#fff;color:#0b0b10;border-radius:8px;padding:8px 14px;font-weight:600;text-decoration:none}
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-top:6px}
+.col{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);display:flex;flex-direction:column;gap:6px;min-height:150px}
+.col b{font-family:"Space Grotesk",sans-serif;font-size:14px;line-height:1.2}
+.col small{font-size:13px;color:var(--mute)}
+.col .card{height:20px;border-radius:5px;background:var(--zone)}
+.col.tu{border:2px solid var(--co2);background:var(--zone)}.col.tu small{color:var(--co2);font-weight:600}
+.col.tu .card{background:var(--co2);opacity:.25}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:14px;color:var(--mute)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px;border:1px solid var(--line)}
+.legend .k{background:var(--zone);border:2px solid var(--co2)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.box{background:var(--zone);border-radius:12px;padding:18px 20px}
+.box ul{margin:8px 0 0;padding-left:20px}.box li{margin:4px 0}
+.step{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:20px;border-top:1px solid var(--line);padding:22px 0}
+.step .t{font-family:"Space Grotesk",sans-serif;font-size:28px;font-weight:600;color:var(--co2);text-align:right;white-space:nowrap}
+.step .t small{display:block;font:13px Inter,sans-serif;color:var(--mute)}
+.step ol{margin:8px 0 0;padding-left:22px}.step li{margin:5px 0}
+.btn{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:1px 8px;font-weight:600;font-size:14px;background:var(--card);white-space:nowrap}
+.btn.p{background:var(--co);color:#fff;border-color:var(--co)}
+.col-name{font-weight:600;white-space:nowrap}
+.who{display:inline-block;font-size:13px;font-weight:600;border-radius:999px;padding:2px 10px;margin-bottom:6px;background:var(--zone);color:var(--co2)}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}td.n{text-align:right;white-space:nowrap;font-weight:600}
+tfoot td{border-bottom:0;font-weight:600;font-size:16px}
+.yes,.nope{border-radius:12px;padding:16px 18px;background:var(--zone)}.nope{border-left:4px solid var(--no)}.yes{border-left:4px solid var(--co2)}
+.today li{margin:8px 0}
+.never{background:#0b0b10;color:#fff}.never p{color:#cfd3e0}
+@media(max-width:900px){.board{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:600px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}.step{grid-template-columns:minmax(0,1fr)}.step .t{text-align:left}.col{min-height:0}
+table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+  <h1>Schede azienda: come ti muovi, passo per passo</h1>
+  <p>Il CRM trova l'azienda, il titolare e il problema del sito. Tu fai quattro cose sole: dici sì o no, scaldi, mandi il messaggio, segni la call. Al massimo 15 minuti al giorno.</p>
+  <a class="url" href="https://crm.karalisdemo.it/schede">Apri il CRM → Schede azienda</a>
+</div></header>
+
+<section class="band"><div class="wrap">
+  <h2>Quello che vedi: una fila di colonne</h2>
+  <p>Ogni azienda sta in una colonna sola e va solo avanti, da sinistra a destra. Dove c'è scritto «Tocca a te» c'è qualcosa da fare per te. Le altre colonne le muove il CRM da solo.</p>
+  <div class="board" id="board"></div>
+  <div class="legend"><span><i class="k"></i>tocca a te</span><span><i></i>lavora il CRM, tu non fai niente</span></div>
+  <p style="margin-top:14px;color:var(--mute);font-size:14px">Sotto la fila ci sono le aziende uscite: «Via BNI», «Scartata», «Chiusa». Non devi guardarle tutti i giorni.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap two">
+  <div class="box"><span class="who">Il CRM, da solo</span>
+    <p>Gira ogni ora nei giorni feriali, dalle 8 alle 18.</p>
+    <ul><li>trova aziende simili ai tuoi casi studio;</li><li>cerca il titolare (sito, Google, LinkedIn, registro);</li><li>legge il sito e trova il problema più concreto, con la frase copiata come prova;</li><li>scarta da solo chi non regge, e scrive il perché;</li><li>quando il titolare ti risponde, scrive la bozza del messaggio.</li></ul>
+  </div>
+  <div class="box"><span class="who">Tu</span>
+    <ul><li><b>approvi</b>: sì o no all'azienda (e, solo a volte, confermi il titolare);</li><li><b>scaldi</b>: mi piace e commenti ai suoi post, poi segni cosa hai fatto;</li><li><b>mandi</b>: copi la bozza e la mandi tu, dal tuo profilo;</li><li><b>segni</b> com'è andata: call fissata o rifiuto.</li></ul>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>I passi, uno alla volta</h2>
+
+  <div class="step"><div>
+    <h3>1. Apri la pagina</h3>
+    <ol><li>Vai su <a href="https://crm.karalisdemo.it/schede">crm.karalisdemo.it/schede</a> (dal menu: <b>Schede azienda</b>).</li>
+    <li>Guarda solo le colonne con «Tocca a te». Se sono vuote, oggi qui non c'è niente da fare.</li></ol>
+  </div><div class="t">10 s</div></div>
+
+  <div class="step"><div>
+    <h3>2. Titolare da verificare <span style="color:var(--mute);font-weight:500">(solo a volte)</span></h3>
+    <p>Succede quando il CRM ha trovato il nome del titolare in una fonte sola.</p>
+    <ol><li>Apri la scheda e, nella sezione <b>Titolare</b>, clicca il link del profilo.</li>
+    <li>È lui, ed è davvero il titolare? Premi <span class="btn p">Ho visto il profilo: è lui</span>.</li>
+    <li>Non è lui? Premi <span class="btn">Scarta</span> e scegli «titolare sbagliato».</li></ol>
+  </div><div class="t">1 min<small>a scheda</small></div></div>
+
+  <div class="step"><div>
+    <h3>3. Problema trovato: dici sì o no</h3>
+    <p>È la tua approvazione vera. In cima alla scheda trovi <b>perché contattarla</b>: il problema, la frase del sito che lo prova e il caso studio simile.</p>
+    <ol><li>Clicca il link della fonte e controlla che la frase ci sia davvero.</li>
+    <li>Ti convince? Premi <span class="btn p">Sì</span>. Il titolare entra nella lista delle persone da scaldare, anche in «Passi di oggi».</li>
+    <li>Non ti convince? Premi <span class="btn">No</span>, scegli il motivo e premi <span class="btn">Scarta</span>. Il motivo serve al CRM per sbagliare meno.</li></ol>
+  </div><div class="t">1 min<small>a scheda</small></div></div>
+
+  <div class="step"><div>
+    <h3>4. Da scaldare: prima guarda se pubblica</h3>
+    <p>Nella sezione <b>Titolare</b>, sotto ogni profilo social (suo o dell'azienda), ci sono due pulsanti.</p>
+    <ol><li>Apri il profilo. C'è un post negli ultimi 3 mesi? Premi <span class="btn">Pubblica</span>.</li>
+    <li>Niente da 3 mesi? Premi <span class="btn">Nessun post da 3 mesi</span>.</li>
+    <li>Se nessun profilo pubblica, la scheda va da sola in «Via BNI»: la porterai nei 121 a gennaio.</li></ol>
+  </div><div class="t">1 min<small>a profilo</small></div></div>
+
+  <div class="step"><div>
+    <h3>5. Da scaldare: commenta e segna</h3>
+    <p>Lo fai insieme agli altri commenti, in «Passi di oggi» o nella scheda, nella sezione <b>Riscaldamento del titolare</b>.</p>
+    <ol><li>Metti mi piace o scrivi un commento a un suo post (meglio una domanda).</li>
+    <li>Incolla il link del post e premi cosa hai fatto: <span class="btn">Ho messo mi piace</span> <span class="btn">Ho commentato</span> <span class="btn">Lo seguo</span> <span class="btn">Ho chiesto il collegamento</span>.</li>
+    <li>Quando lui fa qualcosa, premi il suo segno: <span class="btn">Mi ha risposto</span> <span class="btn">Mi ha messo mi piace</span> <span class="btn">Ha accettato il collegamento</span>. Basta il primo.</li>
+    <li>Se in 4 settimane non dà nessun segno, la scheda esce da sola.</li></ol>
+  </div><div class="t">2–3 min<small>a commento</small></div></div>
+
+  <div class="step"><div>
+    <h3>6. Ha risposto: mandi tu il messaggio</h3>
+    <p>Dopo il suo primo segno, il CRM scrive la bozza entro un'ora (giorni feriali, 8–18). La trovi nella sezione <b>Primo contatto</b> e anche in «Passi di oggi».</p>
+    <ol><li>Leggila e correggila se serve, poi premi <span class="btn">Salva la bozza</span>.</li>
+    <li>Premi <span class="btn">Copia</span> e mandala tu, dove ti ha risposto (LinkedIn o Instagram).</li>
+    <li>Torna nella scheda e premi <span class="btn p">Messaggio mandato</span>.</li></ol>
+  </div><div class="t">2 min</div></div>
+
+  <div class="step"><div>
+    <h3>7. Messaggio mandato: segni com'è andata</h3>
+    <ol><li>Ha prenotato dal calendario? Premi <span class="btn p">Call fissata</span>.</li>
+    <li>Ha detto di no? Premi <span class="btn">Ha rifiutato</span>.</li></ol>
+  </div><div class="t">10 s</div></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Cosa approvi, e come decidi</h2>
+  <p>Le approvazioni sono due: il <b>Sì / No</b> sul problema (passo 3) e, solo a volte, <b>«è lui»</b> sul titolare (passo 2). Tutto il resto non è un'approvazione: segni quello che hai fatto tu o che ha fatto lui.</p>
+  <div class="two" style="margin-top:12px">
+    <div class="yes"><h3 style="margin-bottom:8px">Dici sì se…</h3><ul style="margin:0;padding-left:20px">
+      <li>la frase del sito c'è davvero e il problema è vero;</li>
+      <li>è un problema che sapresti risolvere e che puoi dirgli senza offenderlo;</li>
+      <li>il titolare è una persona, non solo il nome della ditta;</li>
+      <li>è un'azienda che vorresti come cliente.</li></ul></div>
+    <div class="nope"><h3 style="margin-bottom:8px">Dici no se…</h3><ul style="margin:0;padding-left:20px">
+      <li>il problema non regge o è troppo debole;</li>
+      <li>è un amico, un ex cliente o un concorrente;</li>
+      <li>il titolare indicato è sbagliato;</li>
+      <li>non ti piace: va bene anche così, scegli «scartata da Alessio».</li></ul></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Il tuo impegno in un giorno</h2>
+  <table class="stack">
+    <thead><tr><th>Cosa</th><th>Quante, in media</th><th style="text-align:right">Tempo</th></tr></thead>
+    <tbody>
+      <tr><td>Guardare la fila</td><td>una volta</td><td class="n">10 s</td></tr>
+      <tr><td>Sì o no sulle nuove</td><td>2–3 schede</td><td class="n">3 min</td></tr>
+      <tr><td>Segnare se pubblica</td><td>1–2 profili</td><td class="n">2 min</td></tr>
+      <tr><td>Commenti e segni</td><td>2–3 commenti, insieme agli altri</td><td class="n">7 min</td></tr>
+      <tr><td>Mandare un messaggio</td><td>quando qualcuno risponde</td><td class="n">2 min</td></tr>
+    </tbody>
+    <tfoot><tr><td>Totale</td><td></td><td class="n">≈ 15 min</td></tr></tfoot>
+  </table>
+  <p style="margin-top:10px;color:var(--mute);font-size:14px">Le quantità sono una stima: dipendono da quante aziende il CRM porta fino al «Problema trovato». Oggi ce ne sono 3.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Oggi, per cominciare</h2>
+  <ol class="today">
+    <li><span class="col-name">Titolare da verificare</span> · <b>Sardarch Architettura</b>: il titolare sarebbe Matteo Lecis Cocco-Ortu. Guarda il profilo e conferma o scarta (passo 2).</li>
+    <li><span class="col-name">Problema trovato</span> · <b>Segnaletica Medda</b>: il sito è stato bucato e pubblica pagine di casinò. Attento: come titolare c'è «I.E. Medda», che sembra il nome della ditta, non una persona.</li>
+    <li><span class="col-name">Problema trovato</span> · <b>Di.Co. Edilizia</b>: numeri sul sito senza nessuna prova («126 Cantieri», «3125 Imprenditori»). Il titolare non si trova: si scalda la pagina dell'azienda.</li>
+    <li><span class="col-name">Problema trovato</span> · <b>Wap Style</b>: si presenta in tre modi diversi (impresa edile multiservizi, general contractor, chiavi in mano). Si scalda la sua pagina Instagram.</li>
+  </ol>
+  <p>Fai i passi 2 e 3 su queste quattro. Poi, su quelle a cui hai detto sì, il passo 4. Dimmi cosa vedi: se qualcosa non torna lo sistemo.</p>
+</div></section>
+
+<section class="band never"><div class="wrap">
+  <h2>Cosa il CRM non fa mai</h2>
+  <p>Non manda messaggi, non commenta, non mette mi piace, non chiede collegamenti. Scrive solo bozze. Ogni cosa che arriva al titolare parte da te.</p>
+</div></section>
+
+<script>{
+const C=[["Trovata","il CRM cerca il titolare",0],["Titolare da verificare","conferma il titolare",1],["Titolare trovato","il CRM cerca il problema",0],["Problema trovato","sì o no",1],["Da scaldare","scaldalo",1],["Ha risposto","manda il messaggio",1],["Messaggio mandato","segna la call",1],["Call fissata","fatto",0]];
+document.getElementById("board").innerHTML=C.map(([n,a,t])=>`<div class="col${t?" tu":""}"><b>${n}</b><small>${t?"Tocca a te: ":""}${a}</small><div class="card"></div>${t?"":'<div class="card" style="opacity:.6"></div>'}</div>`).join("");
+}</script>
+</body>
+</html>
