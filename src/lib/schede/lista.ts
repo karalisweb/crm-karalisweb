@@ -7,21 +7,23 @@ import type { CodiceScheda } from "./stato";
 
 export const MINUTI_AL_GIORNO = 15;
 
-export const TIPI_VOCE = ["MESSAGGIO", "SCALDARE", "APPROVARE", "VERIFICARE"] as const;
+export const TIPI_VOCE = ["MESSAGGIO", "SOCIALE", "SCALDARE", "APPROVARE", "VERIFICARE"] as const;
 export type TipoVoce = (typeof TIPI_VOCE)[number];
 
 export const NOMI_VOCE_LISTA: Record<TipoVoce, string> = {
   MESSAGGIO: "Messaggi di primo contatto da mandare",
+  SOCIALE: "Social fermi: messaggi con 3 idee di post",
   SCALDARE: "Titolari da scaldare",
   APPROVARE: "Schede nuove: sì o no",
   VERIFICARE: "Titolari da verificare su LinkedIn",
 };
 
 /** Minuti stimati per voce (da misurare in Fase 5). */
-export const MINUTI_VOCE: Record<TipoVoce, number> = { MESSAGGIO: 2, SCALDARE: 1, APPROVARE: 1, VERIFICARE: 1 };
+export const MINUTI_VOCE: Record<TipoVoce, number> = { MESSAGGIO: 2, SOCIALE: 2, SCALDARE: 1, APPROVARE: 1, VERIFICARE: 1 };
 
 const DA_STATO: Partial<Record<CodiceScheda, TipoVoce>> = {
   PRONTA_CONTATTO: "MESSAGGIO",
+  SOCIAL_FERMI: "SOCIALE",
   IN_RISCALDAMENTO: "SCALDARE",
   ANALIZZATA: "APPROVARE",
   DA_VERIFICARE: "VERIFICARE",
@@ -57,7 +59,7 @@ export function listaDelMattino(schede: SchedaPerLista[], massimo = MINUTI_AL_GI
   for (const s of schede) {
     const tipo = DA_STATO[s.stato];
     if (!tipo) continue;
-    if (tipo === "MESSAGGIO" && !s.haBozza) {
+    if ((tipo === "MESSAGGIO" || tipo === "SOCIALE") && !s.haBozza) {
       senzaBozza++;
       continue;
     }

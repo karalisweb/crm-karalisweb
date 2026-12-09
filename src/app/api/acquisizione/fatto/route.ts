@@ -20,6 +20,8 @@ export async function POST(req: NextRequest) {
         postUrl: b.postUrl ? String(b.postUrl) : null,
         testo: b.testo ? String(b.testo) : null,
         esito: b.esito ? String(b.esito) : null,
+        // v3.160: il social su cui Alessio ha mandato il messaggio (LinkedIn o Instagram), se la pagina lo sa.
+        ...(["linkedin", "instagram", "facebook", "email", "whatsapp"].includes(String(b.piattaforma ?? "")) && { piattaforma: String(b.piattaforma) }),
         registrataDa: "alessio",
       },
       gate.userId,

@@ -115,6 +115,18 @@ export function messaggioValido(testo: string, link: string): string | null {
   return null;
 }
 
+/**
+ * v3.160: il messaggio a chi ha i social fermi. Le regole di sempre (niente gratis, niente segnaposto) più: dentro le
+ * 3 idee di post numerate, e nessun link (il calendario arriva quando risponde).
+ */
+export function messaggioSocialValido(testo: string): string | null {
+  const no = messaggioValido(testo, "");
+  if (no) return no;
+  if (![1, 2, 3].every((n) => new RegExp(`^\\s*${n}[.)]\\s`, "m").test(testo))) return "mancano le 3 idee di post numerate";
+  if (/https?:\/\/|www\./i.test(testo)) return "contiene un link";
+  return null;
+}
+
 /** "Mario Rossi" → "Mario" (per il saluto). */
 export const nomeDiBattesimo = (nome: string) => nome.trim().split(/\s+/)[0];
 

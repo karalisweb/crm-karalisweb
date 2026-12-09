@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sezione } from "@/components/ui/sezione";
 import { chiama, coloreStato, ErroreBox, giorno, oggiIso, type Errore } from "@/components/schede/comuni";
-import { ESITI, MOTIVI_SCARTO, NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib/schede/stato";
+import { canaleSocialFermi, ESITI, MOTIVI_SCARTO, NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib/schede/stato";
 
 /**
  * Una scheda azienda (v3.143): ogni sezione con le sue fonti, i passi possibili nello stato in cui è, il riscaldamento
@@ -71,11 +71,12 @@ const TOCCA_A_TE: Record<string, string> = {
   DA_VERIFICARE: "Tocca a te: conferma il titolare",
   ANALIZZATA: "Tocca a te: sì o no",
   IN_RISCALDAMENTO: "Tocca a te: scaldalo",
+  SOCIAL_FERMI: "Tocca a te: mandagli il messaggio",
   PRONTA_CONTATTO: "Tocca a te: manda il messaggio",
   CONTATTATA: "Tocca a te: com'è andata?",
 };
 const PRIMA = ["TROVATA", "DA_VERIFICARE", "TITOLARE_TROVATO", "ANALIZZATA"];
-const DOPO = ["IN_RISCALDAMENTO", "VIA_BNI", "PRONTA_CONTATTO", "CONTATTATA", "CALL_FISSATA"];
+const DOPO = ["IN_RISCALDAMENTO", "SOCIAL_FERMI", "VIA_BNI", "PRONTA_CONTATTO", "CONTATTATA", "CALL_FISSATA"];
 const nomeMotivo = (m: string | null) => (m ? NOMI_MOTIVO_SCHEDA[m as keyof typeof NOMI_MOTIVO_SCHEDA] ?? m : "");
 const nomeVoce = (v: string) => NOMI_VOCE[v as keyof typeof NOMI_VOCE] ?? v;
 
@@ -120,6 +121,8 @@ function prossimo(s: Scheda): string {
       return "Tocca a te: sì o no. Con il sì il titolare va nella lista delle persone da commentare.";
     case "IN_RISCALDAMENTO":
       return "Commenta i suoi post (o quelli dell'azienda) con i commenti che ti prepara il CRM, finché dà un segno.";
+    case "SOCIAL_FERMI":
+      return "Non pubblica: niente da scaldare. Il messaggio dice che i social sono fermi e gli lascia 3 idee di post sul suo lavoro. Puoi correggerlo.";
     case "VIA_BNI":
       return "Né lui né l'azienda pubblicano: porta la scheda nei 121 con la domanda «conosci qualcuno in questa azienda?».";
     case "PRONTA_CONTATTO":
@@ -236,9 +239,10 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
               {s.titolareFonti.map((f) => <div key={f.url}><Link2 url={f.url} testo={`${f.cosa || "fonte"} →`} /></div>)}
             </CardContent></Card>
           )}
-          {s.stato.codice === "IN_RISCALDAMENTO" && (
+          {s.stato.codice === "SOCIAL_FERMI" && <GancioSocial s={s} />}
+          {(s.stato.codice === "IN_RISCALDAMENTO" || s.stato.codice === "SOCIAL_FERMI") && (
             <Card className="py-0"><CardContent className="p-3 space-y-2 text-sm">
-              <div className="font-medium">Prima guarda se pubblica (ultimi 3 mesi)</div>
+              <div className="font-medium">{s.stato.codice === "SOCIAL_FERMI" ? "Dove pubblica (ultimi 3 mesi)" : "Prima guarda se pubblica (ultimi 3 mesi)"}</div>
               <ProfiliSocial s={s} occupato={occupato} sezione={sezione} leggiPost={leggiPost} />
             </CardContent></Card>
           )}
@@ -598,6 +602,7 @@ function AzioniTitolare({ s, occupato, fai }: { s: Scheda; occupato: boolean; fa
   const c = s.stato.codice;
   if (c === "PRONTA_CONTATTO") return <div className="flex flex-wrap gap-2">{pulsante(ESITI_CONTATTO[0], true)}</div>;
   if (c === "CONTATTATA") return <div className="flex flex-wrap gap-2">{pulsante(ESITI_CONTATTO[1], true)}{pulsante(ESITI_CONTATTO[2])}</div>;
+  if (c === "SOCIAL_FERMI") return <MessaggioSocialFermi s={s} occupato={occupato} fai={fai} />;
   if (c !== "IN_RISCALDAMENTO") return null;
   return (
     <div className="space-y-2">
@@ -660,6 +665,74 @@ function CommentiPronti({ s, occupato, fai }: { s: Scheda; occupato: boolean; fa
           </div>
         ),
       )}
+    </div>
+  );
+}
+
+/** v3.160: a chi e dove si manda il messaggio di «Social fermi» (stessa regola del CRM, stato.ts). */
+function canaleDi(s: Scheda): { canale: "linkedin" | "instagram"; url: string } | null {
+  const social = s.titolareSocial.map((x) => ({ social: x.social, url: x.url, di: x.di === "azienda" ? ("azienda" as const) : ("titolare" as const), ultimoPost: null }));
+  const canale = canaleSocialFermi(social);
+  if (!canale) return null;
+  const p = canale === "linkedin" ? social.find((x) => x.social === "linkedin" && x.di !== "azienda" && /linkedin\.com\/in\//i.test(x.url)) : social.find((x) => x.social === "instagram");
+  return p ? { canale, url: p.url } : null;
+}
+
+/** Il gancio di chi non pubblica: i social fermi (v3.160, approvato da Alessio il 9/12). */
+function GancioSocial({ s }: { s: Scheda }) {
+  const dove = canaleDi(s);
+  const fermi = s.titolareSocial.filter((x) => x.controllato && !x.ultimo_post).map((x) => `${x.social === "linkedin" ? "LinkedIn" : x.social === "instagram" ? "Instagram" : "Facebook"}${x.di === "azienda" ? " dell'azienda" : " del titolare"}`);
+  return (
+    <Card className="py-0 border-emerald-500/40">
+      <CardContent className="p-3 space-y-2 text-sm">
+        <div className="font-medium">Perché contattarla</div>
+        <div className="break-words"><span className="text-muted-foreground">Il gancio: </span>i social sono fermi{fermi.length ? ` (nessun post da 3 mesi: ${fermi.join(", ")})` : ""}. Gli lasci 3 idee di post sul suo lavoro.</div>
+        {s.lead.category && <div className="break-words"><span className="text-muted-foreground">Il loro lavoro: </span>{s.lead.category}{s.lead.website ? <> · <Link2 url={s.lead.website} testo="sito" /></> : null}</div>}
+        <div className="break-words"><span className="text-muted-foreground">A chi: </span>{dove?.canale === "linkedin" ? `${s.titolareNome ?? "il titolare"}${s.titolareRuolo ? ` (${s.titolareRuolo})` : ""} · LinkedIn` : `la pagina Instagram dell'azienda${s.titolareNome ? `, all'attenzione di ${s.titolareNome}` : ""}`}</div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Il messaggio di «Social fermi»: lo scrive il CRM (3 idee di post), Alessio lo corregge, lo copia e lo manda su LinkedIn
+ * o Instagram, poi «Messaggio mandato». «Un altro» lo fa riscrivere con idee diverse.
+ */
+function MessaggioSocialFermi({ s, occupato, fai }: { s: Scheda; occupato: boolean; fai: Fai }) {
+  const [testo, setTesto] = useState(s.bozzaMessaggio ?? "");
+  const [scrive, setScrive] = useState(false);
+  const [visto, setVisto] = useState(s.bozzaMessaggio);
+  // Il CRM ha scritto (o riscritto) il messaggio: la casella prende il testo nuovo.
+  if (s.bozzaMessaggio !== visto) {
+    setVisto(s.bozzaMessaggio);
+    setTesto(s.bozzaMessaggio ?? "");
+  }
+  const dove = canaleDi(s);
+  const nome = dove?.canale === "instagram" ? "Instagram" : "LinkedIn";
+  const altro = async () => {
+    setScrive(true);
+    await fai(`/api/schede/${s.id}/messaggio`, "POST", {}, "Messaggio riscritto");
+    setScrive(false);
+  };
+  const salvaSeCambiato = async () => (testo.trim() && testo !== s.bozzaMessaggio ? fai(`/api/schede/${s.id}`, "PUT", { sezione: "contatto", dati: { bozza_messaggio: testo, social: dove?.canale ?? null } }, "Messaggio salvato") : true);
+  return (
+    <div className="space-y-2">
+      {s.bozzaMessaggio || testo ? (
+        <Textarea rows={14} value={testo} onChange={(e) => setTesto(e.target.value)} className="text-sm" />
+      ) : (
+        <p className="rounded-md border p-2 text-xs text-muted-foreground">{scrive ? "Il CRM sta leggendo il sito e scrivendo il messaggio…" : "Il CRM lo scrive entro un'ora. Se lo vuoi subito: «Scrivilo adesso»."}</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {testo && <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(testo).then(() => toast.success("Messaggio copiato"), () => toast.error("Non riesco a copiare: selezionalo e copialo a mano"))}><Copy className="h-3 w-3" /> Copia</Button>}
+        {dove && <Button size="sm" variant="outline" asChild><a href={dove.url} target="_blank" rel="noreferrer">Apri {nome} <ExternalLink className="h-3 w-3" /></a></Button>}
+        <Button size="sm" variant="outline" disabled={occupato || scrive} onClick={altro}>{scrive ? "Scrivo…" : testo ? "Un altro" : "Scrivilo adesso"}</Button>
+        {testo && testo !== s.bozzaMessaggio && <Button size="sm" variant="outline" disabled={occupato} onClick={salvaSeCambiato}>Salva</Button>}
+      </div>
+      <p className="text-xs text-muted-foreground">{dove?.canale === "instagram" ? "Su Instagram: mandalo in privato alla pagina dell'azienda." : "Su LinkedIn: chiedi il collegamento, poi mandalo appena accetta."}</p>
+      <Button size="sm" disabled={occupato || !testo.trim()} onClick={async () => {
+        if (!(await salvaSeCambiato())) return;
+        await fai("/api/acquisizione/fatto", "POST", { personaId: s.persona!.id, tipo: "RICHIESTA_CALL", testo, piattaforma: dove?.canale ?? null }, "Segnato: messaggio mandato");
+      }}>Messaggio mandato</Button>
     </div>
   );
 }

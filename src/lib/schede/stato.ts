@@ -79,6 +79,8 @@ export const STATI_SCHEDA = [
   { codice: "TITOLARE_TROVATO", nome: "Titolare trovato" },
   { codice: "ANALIZZATA", nome: "Problema trovato" },
   { codice: "IN_RISCALDAMENTO", nome: "Da scaldare" },
+  // v3.160 (Alessio, 9/12: "sono pochi quelli che postano"): chi non pubblica si contatta subito, con 3 idee di post.
+  { codice: "SOCIAL_FERMI", nome: "Social fermi" },
   { codice: "PRONTA_CONTATTO", nome: "Ha risposto" },
   { codice: "CONTATTATA", nome: "Messaggio mandato" },
   { codice: "CALL_FISSATA", nome: "Call fissata" },
@@ -86,7 +88,7 @@ export const STATI_SCHEDA = [
   { codice: "SCARTATA", nome: "Scartata" },
   { codice: "CHIUSA", nome: "Chiusa" },
 ] as const;
-/** "Approvata" non è uno stato in cui si resta: con il sì la scheda passa subito a In riscaldamento o Via BNI. */
+/** "Approvata" non è uno stato in cui si resta: con il sì la scheda passa subito a Da scaldare, Social fermi o Via BNI. */
 export type CodiceScheda = (typeof STATI_SCHEDA)[number]["codice"];
 
 export const GIORNI_SILENZIO_SCHEDA = 28;
@@ -154,6 +156,16 @@ export function titolareAttivo(social: SocialTitolare[], oggi: Date): boolean {
   });
 }
 
+/**
+ * v3.160: dove mandare il messaggio a chi non pubblica. Al titolare su LinkedIn (il suo profilo, non la pagina
+ * aziendale: a una pagina LinkedIn non si scrive); se no in privato su Instagram. Senza nessuno dei due: null (via BNI).
+ */
+export function canaleSocialFermi(social: SocialTitolare[]): "linkedin" | "instagram" | null {
+  if (social.some((s) => s.social === "linkedin" && s.di !== "azienda" && /linkedin\.com\/in\//i.test(s.url))) return "linkedin";
+  if (social.some((s) => s.social === "instagram" && !!s.url)) return "instagram";
+  return null;
+}
+
 const motivoScarto = (m: string | null | undefined): MotivoScarto =>
   (MOTIVI_SCARTO as readonly string[]).includes(m ?? "") ? (m as MotivoScarto) : "ALESSIO";
 
@@ -193,8 +205,10 @@ export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], inte
     if (oggi.getTime() - prima.quando.getTime() >= GIORNI_SILENZIO_SCHEDA * 86_400_000) return fai("CHIUSA", { ...extra, motivo: "SILENZIO" });
     return fai("IN_RISCALDAMENTO", { ...extra, silenzioDal: prima.quando });
   }
-  // Approvata, niente ancora fatto: attivo → si scalda; non attivo da nessuna parte → si porta nei 121.
-  return fai(attivo ? "IN_RISCALDAMENTO" : "VIA_BNI", extra);
+  // Approvata, niente ancora fatto: attivo → si scalda; fermo ovunque → messaggio con 3 idee di post su LinkedIn o
+  // Instagram (v3.160); senza né l'uno né l'altro → si porta nei 121.
+  if (attivo) return fai("IN_RISCALDAMENTO", extra);
+  return fai(canaleSocialFermi(social) ? "SOCIAL_FERMI" : "VIA_BNI", extra);
 }
 
 // ─── Le regole dei passi: cosa si può aggiungere e quando ───────────────────

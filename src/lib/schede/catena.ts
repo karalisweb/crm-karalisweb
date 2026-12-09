@@ -24,10 +24,11 @@ import { scaricaPagina, scaricaTesto } from "@/lib/agents/pagina";
 import { eAutomatica, filtroMittente, stessoMittente, testoRisposta } from "@/lib/agents/risposte-regole";
 import { caricaConfig, proponiBozza } from "@/lib/acquisizione/server";
 import { mezzanotteRoma } from "@/lib/agents/bni-regole";
-import { analizzaScheda, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
+import { analizzaScheda, leggiSito, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
 import { FILTRO_LIBERE } from "./serbatoio";
-import { emailNelleFonti, LIMITI_CATENA, messaggioValido, nomeDiBattesimo, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type Social } from "./catena-regole";
-import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda } from "./server";
+import { emailNelleFonti, LIMITI_CATENA, messaggioSocialValido, messaggioValido, nomeDiBattesimo, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type Social } from "./catena-regole";
+import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda, socialDi } from "./server";
+import { canaleSocialFermi } from "./stato";
 
 const AGENTE_INDAGINE = "investigatore_scheda";
 const AGENTE_MESSAGGIO = "bozza_messaggio_scheda";
@@ -379,6 +380,76 @@ export async function preparaMessaggio(schedaId: string, oggi = new Date()): Pro
   }
 }
 
+// ─── 6b. Il messaggio a chi ha i social fermi (v3.160) ──────────────────────
+
+const SISTEMA_SOCIAL = `${REGOLE_COMUNI}
+
+Scrivi il PRIMO messaggio privato di Alessio Loi a un'azienda che non si conoscono ancora. I loro social sono fermi: nessun post negli ultimi 3 mesi. Il messaggio lo manda Alessio, a mano. Scopo: una call di 20 minuti.
+Il gancio è dare valore subito: 3 idee di post sul LORO lavoro, che possono fare con le foto del telefono.
+Struttura (massimo 130 parole):
+1. Saluto con il nome di battesimo (o "Ciao" alla pagina dell'azienda) e chi è Alessio, in mezza riga.
+2. Un aggancio concreto al loro lavoro, preso dal sito (un servizio, un tipo di lavoro, la zona). Non inventare niente che non sia nel sito.
+3. I social sono fermi, detto con rispetto: capita, quasi nessuno sa cosa scrivere.
+4. Le 3 idee di post, su righe separate e numerate "1." "2." "3.", una riga ciascuna, concrete e legate a quello che fanno davvero.
+5. La proposta: se gli va, 20 minuti per raccontare come farle diventare richieste di clienti. Niente link.
+6. Firma: "Alessio".
+Forma: paragrafi brevi separati da una riga vuota. Al titolare dai del tu; alla pagina dell'azienda dai del voi.
+Vietato: offrire qualcosa di gratuito o "in regalo", "senza impegno", parole interne come "Documento Strategico" o "Metodo", toni da venditore, punti esclamativi, segnaposto tra parentesi, link.`;
+
+/**
+ * Scrive la bozza del messaggio di una scheda «Social fermi»: il loro lavoro dal sito e 3 idee di post. Non manda
+ * niente. Con `altro` ne scrive uno diverso da quello che c'è («Un altro» nella scheda).
+ */
+export async function preparaMessaggioSocial(schedaId: string, oggi = new Date(), altro = false): Promise<string> {
+  const s = await leggiScheda(schedaId, oggi);
+  if (s.stato.codice !== "SOCIAL_FERMI") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: questo messaggio è per chi ha i social fermi.`);
+  const canale = canaleSocialFermi(socialDi(s.titolareSocial));
+  if (!canale) throw new ErroreSchede(409, "Né LinkedIn del titolare né Instagram: la scheda va via BNI.");
+  const pagine = s.lead.website ? await leggiSito(s.lead.website).catch(() => []) : [];
+  const sito = pagine.map((p) => p.testo).join("\n").slice(0, 6000);
+  const aChi =
+    canale === "linkedin" && s.titolareNome
+      ? `A CHI: ${s.titolareNome} (saluto: ${nomeDiBattesimo(s.titolareNome)}), su LinkedIn. Dai del tu.`
+      : `A CHI: la pagina Instagram di ${nomePulito(s.lead.name)}, in privato. Saluto "Ciao" e dai del voi${s.titolareNome ? ` (il titolare è ${s.titolareNome})` : ""}.`;
+
+  const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_MESSAGGIO, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId, tipo: "social_fermi" } } });
+  let costo = 0;
+  try {
+    let motivo = "";
+    let testo = "";
+    for (let tentativo = 0; tentativo < 2; tentativo++) {
+      const ai = await chiediJSON<{ testo: string }>({
+        sistema: SISTEMA_SOCIAL,
+        testo: [
+          `AZIENDA: ${nomePulito(s.lead.name)}${s.lead.category ? ` (${s.lead.category})` : ""}${s.lead.address ? `, ${s.lead.address}` : ""}`,
+          aChi,
+          sito ? `IL LORO SITO (testo letto oggi):\n${sito}` : "Il sito non si legge: resta su quello che dice la categoria, senza inventare lavori precisi.",
+          altro && s.bozzaMessaggio ? `ATTENZIONE: Alessio vuole un messaggio diverso da questo, con 3 idee diverse:\n${s.bozzaMessaggio}` : null,
+          motivo ? `ATTENZIONE: la versione di prima era sbagliata (${motivo}). Correggi.` : null,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        schema: SCHEMA_MESSAGGIO,
+        maxTokens: 1200,
+      });
+      costo += ai.costCents;
+      testo = ai.dati.testo.trim();
+      const no = messaggioSocialValido(testo);
+      if (!no) break;
+      motivo = no;
+      testo = "";
+    }
+    if (!testo) throw new ErroreSchede(422, `Il messaggio non va bene neanche al secondo tentativo: ${motivo}.`);
+    await aggiornaScheda(schedaId, "contatto", { bozza_messaggio: testo, social: canale }, AGENTE_MESSAGGIO);
+    await db.agentRun.update({ where: { id: run.id }, data: { status: "FATTO", finishedAt: new Date(), costCents: costo } });
+    return testo;
+  } catch (err) {
+    const e = err instanceof Error ? err.message : String(err);
+    await db.agentRun.update({ where: { id: run.id }, data: { status: "FALLITO", finishedAt: new Date(), costCents: costo, error: e.slice(0, 500) } });
+    throw err;
+  }
+}
+
 // ─── 6. Risposte ────────────────────────────────────────────────────────────
 
 /** Le risposte alle mail del primo contatto: le segna sul titolare e avvisa Alessio. Sola lettura della posta. */
@@ -484,6 +555,13 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
     if (s.bozzaMessaggio) continue;
     const r = await passo("bozza del messaggio", id, () => preparaMessaggio(id, oggi));
     if (r) g.bozze.push(r);
+  }
+  // v3.160: chi ha i social fermi riceve subito il messaggio con 3 idee di post.
+  for (const id of await schedeIn("SOCIAL_FERMI", oggi, giaPreparate, 10)) {
+    const s = await leggiScheda(id, oggi);
+    if (s.bozzaMessaggio) continue;
+    const r = await passo("messaggio social fermi", id, () => preparaMessaggioSocial(id, oggi));
+    if (r) g.bozze.push({ scheda: id, azienda: s.lead.name, titolare: s.titolareNome, perche: "social fermi: 3 idee di post", caso: null, soluzione: null });
   }
 
   // Le risposte alle mail già mandate (solo quelle del primo giro del 8/12).

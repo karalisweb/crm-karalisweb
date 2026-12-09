@@ -58,7 +58,19 @@ describe("Stato della scheda — dopo l'approvazione", () => {
     expect(s.codice).toBe("IN_RISCALDAMENTO");
     expect(s.titolareAttivo).toBe(true);
   });
-  it("titolare fermo da 200 giorni: via BNI", () => expect(statoScheda(APPROVATA, FERMO, [], OGGI).codice).toBe("VIA_BNI"));
+  it("titolare fermo da 200 giorni con Instagram: social fermi (v3.160)", () => expect(statoScheda(APPROVATA, FERMO, [], OGGI).codice).toBe("SOCIAL_FERMI"));
+  it("fermo con il profilo LinkedIn del titolare: social fermi; solo pagina LinkedIn o Facebook: via BNI", () => {
+    const li: SocialTitolare[] = [{ social: "linkedin", url: "https://it.linkedin.com/in/mario", ultimoPost: null, controllato: true }];
+    expect(statoScheda(APPROVATA, li, [], OGGI).codice).toBe("SOCIAL_FERMI");
+    const pagine: SocialTitolare[] = [
+      { social: "linkedin", url: "https://linkedin.com/company/mario", di: "azienda", ultimoPost: null, controllato: true },
+      { social: "facebook", url: "https://facebook.com/mario", di: "azienda", ultimoPost: giorniFa(300) },
+    ];
+    expect(statoScheda(APPROVATA, pagine, [], OGGI).codice).toBe("VIA_BNI");
+  });
+  it("social fermi e messaggio mandato: messaggio mandato", () => expect(statoScheda(APPROVATA, FERMO, [i("RICHIESTA_CALL", 1)], OGGI).codice).toBe("CONTATTATA"));
+  it("profilo ancora da guardare: si scalda (prima si guarda)", () =>
+    expect(statoScheda(APPROVATA, [{ social: "instagram", url: "https://instagram.com/x", ultimoPost: null }], [], OGGI).codice).toBe("IN_RISCALDAMENTO"));
   it("nessun social: via BNI", () => expect(statoScheda(APPROVATA, [], [], OGGI).codice).toBe("VIA_BNI"));
   it("Alessio ha commentato, nessun segno: in riscaldamento, con la data da cui conta il silenzio", () => {
     const s = statoScheda(APPROVATA, ATTIVO, [i("COMMENTO", 5), i("MI_PIACE", 2)], OGGI);

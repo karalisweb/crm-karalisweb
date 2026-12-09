@@ -2344,6 +2344,12 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - **Soluzione**: colonna `soluzione` (TEXT) su `difetti_risolti` (cosa cambiare nel sito, dal caso studio) e su
   `schede_azienda` (su misura per l'azienda). Migrazione `20261208200000_soluzioni` (additiva, idempotente). Passa da
   `POST /api/schede/difetti`, dalla sezione `analisi` di `aggiorna_scheda` e da `leggi_scheda`/`difetti_risolti` nel connettore.
+- **Social fermi (v3.160)**: stato `SOCIAL_FERMI` in `stato.ts` (approvata, nessuna mossa, `titolareAttivo` falso e
+  `canaleSocialFermi()` = profilo LinkedIn `/in/` del titolare, se no Instagram; senza: `VIA_BNI`). La bozza la scrive
+  `preparaMessaggioSocial()` (`catena.ts`, `SISTEMA_SOCIAL`: sito letto con `leggiSito`, 3 idee numerate, niente link,
+  validata da `messaggioSocialValido` in `catena-regole.ts`) nel giro orario o con `POST /api/schede/[id]/messaggio`
+  («Un altro»). «Messaggio mandato» = `RICHIESTA_CALL` con `piattaforma` (`POST /api/acquisizione/fatto` ora la accetta)
+  → `CONTATTATA`. Lista del mattino: voce `SOCIALE` (`lista.ts`).
 - **Post e commenti (v3.158)**: `src/lib/schede/post-social.ts` (puro, test in `__tests__/post-social.test.ts`:
   `lettoreDi` sceglie l'attore Apify — `apify/instagram-post-scraper`, `apify/facebook-posts-scraper`,
   `harvestapi/linkedin-profile-posts` / `harvestapi/linkedin-company-posts`, senza login —, `postDaApify` uniforma le

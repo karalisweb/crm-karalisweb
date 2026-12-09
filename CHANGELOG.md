@@ -14,6 +14,17 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.160.0] - 2026-12-09
+
+### Added
+- **Aziende: «Social fermi»** (Alessio, 9/12: "sono veramente pochi quelli che postano"; schermate approvate). Chi non
+  pubblica da 3 mesi su nessun social non va più «via BNI»: passa subito a «Social fermi». Il CRM legge il suo sito e
+  scrive il primo messaggio: i social sono fermi, **3 idee di post sul suo lavoro**, 20 minuti se gli va (niente caso
+  studio, niente link). Lo mandi tu al titolare su LinkedIn (prima il collegamento) o, se non c'è, in privato alla pagina
+  Instagram dell'azienda; nella scheda «Copia», «Apri LinkedIn/Instagram», «Un altro» (lo riscrive con idee diverse),
+  «Messaggio mandato» (poi «Call fissata» o «Ha rifiutato»). In Aziende ha il suo gruppo in «Oggi tocca a te» e la sua
+  colonna nella bacheca. Senza né LinkedIn del titolare né Instagram resta «via BNI».
+
 ## [3.159.1] - 2026-12-09
 
 ### Fixed
