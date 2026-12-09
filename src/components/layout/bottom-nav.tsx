@@ -15,7 +15,7 @@ const links = [
   { name: "Oggi", href: "/", icon: Home },
   { name: "LinkedIn", href: "/sviluppo-linkedin", icon: ListChecks },
   { name: "Aziende", href: "/schede", icon: Building2 },
-  { name: "BNI", href: "/bni", icon: Handshake },
+  { name: "BNI", href: "/sviluppo-bni", icon: Handshake },
 ];
 
 export function BottomNav() {

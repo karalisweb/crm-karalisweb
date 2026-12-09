@@ -9,7 +9,6 @@ import {
   MessageCircle,
   Target,
   Bot,
-  Users,
   FileText,
   ListChecks,
   Building2,
@@ -49,8 +48,8 @@ export const navSections: NavSection[] = [
     // Il Motore 121 (PROGETTO-AGENTI.md): i 121 con i membri BNI.
     title: "SVILUPPO BNI",
     items: [
-      { href: "/bni", label: "Incontri BNI", icon: Handshake },
-      { href: "/bni/membri", label: "Rubrica BNI", icon: Users },
+      // v3.159 (schermate approvate da Alessio il 9/12): una voce sola; Incontri e Rubrica in «Tutto il resto».
+      { href: "/sviluppo-bni", label: "Sviluppo BNI", icon: Handshake },
       // v3.154: «Percorso» (v3.62, il vecchio sistema automatico) tolto dal menu: Alessio, 9/12, "non serve più a niente".
     ],
   },

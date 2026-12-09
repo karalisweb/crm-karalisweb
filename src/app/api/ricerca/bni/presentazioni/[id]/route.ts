@@ -8,7 +8,8 @@ const Schema = z.object({
   stato: z.enum(["DA_CHIEDERE", "CHIESTA", "PRESENTATO", "NO"]).optional(),
   /** Motore 121: "lo conosco bene" detto al 121. */
   confermata: z.boolean().nullable().optional(),
-  /** L'imbuto dopo la presentazione: true segna oggi, false toglie. */
+  /** L'imbuto dopo la presentazione: true segna oggi, false toglie. v3.159: anche «contattata». */
+  contattata: z.boolean().optional(),
   incontro: z.boolean().optional(),
   proposta: z.boolean().optional(),
   cliente: z.boolean().optional(),
@@ -35,6 +36,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       data: {
         ...(d.stato && d.stato !== "PRESENTATO" ? { stato: d.stato, ...(d.stato === "CHIESTA" ? { chiestaAt: ora } : {}) } : {}),
         ...(d.confermata !== undefined ? { confermata: d.confermata } : {}),
+        contattataAt: quando(d.contattata),
         incontroAt: quando(d.incontro),
         propostaAt: quando(d.proposta),
         clienteAt: quando(d.cliente),

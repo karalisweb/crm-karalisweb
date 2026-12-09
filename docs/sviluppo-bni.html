@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sviluppo BNI: 121 → referenze → call</title>
+<meta name="claude:search" content="Diagramma di flusso a corsie dello sviluppo BNI com'è oggi: si trovano membri di altri capitoli e si chiede un 121 su WhatsApp, si fa il 121, si chiedono referenze, dalla referenza arrivano il contatto, la call e la vendita. Gemello dei diagrammi Aziende e Sviluppo LinkedIn, in stile foglio tecnico.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: chiaro e pratico, come il foglio di istruzioni appeso in officina (gemello dei diagrammi Aziende e LinkedIn).
+   IDEA: un foglio a corsie (swimlane): il CRM, tu, loro; il percorso va a zig-zag tra te e loro.
+   PICTURE: il diagramma a tre corsie è la pagina.
+   COLOUR and TYPE: bianco, rosso BNI per il CRM, rosa per Alessio, verde per il membro e la referenza; Schibsted Grotesk.
+   LAYOUT: titolo breve, diagramma a tutta larghezza, una riga di legenda. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#040c16);--ink:light-dark(#0b1420,#e8eef6);--mute:light-dark(#4b5866,#9fb0c2);--crm:light-dark(#c8102e,#ff6b7d);--crmbg:light-dark(#fbe3e6,#3a0d15);--tu:light-dark(#c2185b,#ff8fb3);--tubg:light-dark(#ffd6e0,#3d1424);--lui:light-dark(#0a7a4b,#4fd39a);--luibg:light-dark(#dcf3e8,#0c2a1e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 10px;font-weight:800;text-wrap:balance}
+.lead{font-size:17px;color:var(--mute);margin:0;max-width:72ch}
+figure{margin:0}figure svg{width:100%;height:auto;display:block;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:10px}
+.corsia{stroke:none}.crm-c{fill:var(--crmbg);opacity:.55}.tu-c{fill:var(--tubg);opacity:.55}.lui-c{fill:var(--luibg);opacity:.6}
+.corsiat{font-size:17px;font-weight:800;fill:currentColor}
+.crm rect{fill:var(--bg);stroke:var(--crm);stroke-width:2}.tu rect{fill:var(--bg);stroke:var(--tu);stroke-width:2}.lui rect{fill:var(--bg);stroke:var(--lui);stroke-width:2;stroke-dasharray:4 3}
+.fine rect{fill:var(--lui);stroke:none}.fine text{fill:#fff}
+.num{fill:var(--tu)}.numt{fill:#fff;font-size:15px;font-weight:800}
+.t1{font-size:15px;font-weight:800;fill:currentColor}.t2{font-size:12px;fill:var(--mute)}.fine .t2{fill:#e8fff3}
+.fl{fill:none;stroke:currentColor;stroke-width:1.6}
+.et{font-size:12px;fill:var(--mute);font-style:italic}
+.scroll{overflow-x:auto}
+</style></head><body>
+<div class="band">
+<h1>Chiedi il 121 a membri di altri capitoli. Nel 121 chiedi referenze. Dalla referenza arrivano la call e la vendita.</h1>
+<p class="lead">Lo sviluppo BNI com'è oggi, in 4 passi. I nuovi 121 ripartono a gennaio.</p>
+</div>
+<div class="band" style="padding-top:0">
+<div class="scroll"><figure style="min-width:720px"><svg viewBox="0 0 1100 1100" role="img" aria-label="Il CRM trova membri BNI di altri capitoli con il cellulare e scrive la richiesta; Alessio chiede il 121 su WhatsApp; il membro accetta; Alessio fa il 121 e chiede referenze; il membro passa una referenza; Alessio contatta la referenza; la referenza accetta la call; Alessio fa la call; vendita.">
+<defs><marker id="pt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<rect x="35" y="16" width="330" height="1070" rx="18" class="corsia crm-c"/><text x="200" y="52" text-anchor="middle" class="corsiat">Il CRM</text>
+<rect x="395" y="16" width="330" height="1070" rx="18" class="corsia tu-c"/><text x="560" y="52" text-anchor="middle" class="corsiat">Tu</text>
+<rect x="755" y="16" width="320" height="1070" rx="18" class="corsia lui-c"/><text x="915" y="52" text-anchor="middle" class="corsiat">Il membro, poi la referenza</text>
+
+<g class="crm"><rect x="50" y="96" width="300" height="72" rx="14"/><text x="68" y="126" class="t1">Trova membri di altri capitoli</text><text x="68" y="148" class="t2">con il cellulare e la richiesta di 121</text></g>
+<g class="tu"><rect x="410" y="208" width="300" height="72" rx="14"/><circle cx="440" cy="244" r="16" class="num"/><text x="440" y="249" text-anchor="middle" class="numt">1</text><text x="466" y="238" class="t1">Chiedi il 121</text><text x="466" y="260" class="t2">su WhatsApp</text></g>
+<g class="lui"><rect x="770" y="320" width="290" height="72" rx="14"/><text x="788" y="350" class="t1">Accetta il 121</text><text x="788" y="372" class="t2">fissate il giorno</text></g>
+<g class="tu"><rect x="410" y="432" width="300" height="72" rx="14"/><circle cx="440" cy="468" r="16" class="num"/><text x="440" y="473" text-anchor="middle" class="numt">2</text><text x="466" y="462" class="t1">Fai il 121</text><text x="466" y="484" class="t2">vi conoscete</text></g>
+<g class="tu"><rect x="410" y="544" width="300" height="72" rx="14"/><circle cx="440" cy="580" r="16" class="num"/><text x="440" y="585" text-anchor="middle" class="numt">3</text><text x="466" y="574" class="t1">Chiedi referenze</text><text x="466" y="596" class="t2">aziende dei tuoi settori, chi conosce</text></g>
+<g class="lui"><rect x="770" y="656" width="290" height="72" rx="14"/><text x="788" y="686" class="t1">Ti passa una referenza</text><text x="788" y="708" class="t2">un'azienda o una persona</text></g>
+<g class="tu"><rect x="410" y="768" width="300" height="72" rx="14"/><circle cx="440" cy="804" r="16" class="num"/><text x="440" y="809" text-anchor="middle" class="numt">4</text><text x="466" y="798" class="t1">Contatti la referenza</text><text x="466" y="820" class="t2">e le proponi la call</text></g>
+<g class="lui"><rect x="770" y="880" width="290" height="72" rx="14"/><text x="788" y="910" class="t1">Fate la call</text><text x="788" y="932" class="t2">la referenza ti racconta cosa le serve</text></g>
+<g class="fine"><rect x="770" y="992" width="290" height="72" rx="14"/><text x="788" y="1022" class="t1">Vendita</text><text x="788" y="1044" class="t2">la referenza diventa cliente</text></g>
+
+<path d="M200,168 L200,188 L560,188 L560,208" class="fl" marker-end="url(#pt)"/>
+<path d="M560,280 L560,300 L915,300 L915,320" class="fl" marker-end="url(#pt)"/>
+<path d="M915,392 L915,412 L560,412 L560,432" class="fl" marker-end="url(#pt)"/>
+<path d="M560,504 L560,544" class="fl" marker-end="url(#pt)"/><text x="572" y="530" class="et">durante il 121</text>
+<path d="M560,616 L560,636 L915,636 L915,656" class="fl" marker-end="url(#pt)"/>
+<path d="M915,728 L915,748 L560,748 L560,768" class="fl" marker-end="url(#pt)"/>
+<path d="M560,840 L560,860 L915,860 L915,880" class="fl" marker-end="url(#pt)"/>
+<path d="M915,952 L915,992" class="fl" marker-end="url(#pt)"/>
+</svg>
+<figcaption>Rosso: lo fa il CRM. Rosa: lo fai tu. Verde tratteggiato: lo fanno loro (prima il membro, poi la referenza).</figcaption></figure></div>
+</div>
+</body></html>

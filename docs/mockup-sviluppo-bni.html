@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sviluppo BNI: schermate</title>
+<meta name="claude:search" content="Disegno da approvare della pagina Sviluppo BNI del CRM, versione computer e telefono. In alto le fasi con i numeri (121 chiesti, fissati, fatti, referenze, call, clienti); sotto «Tocca a te» nei 4 passi: chiedi il 121, fai il 121, segna le referenze, contatta la referenza. Sembra la pagina vera dell'app, in tema scuro.">
+<style>
+/* VOICE: the shipped CRM screen itself, calm and practical (twin of Sviluppo LinkedIn)
+   IDEA: the real app page, so Alessio approves exactly what he will see
+   PICTURE: the page in a desktop frame and a phone frame, both clickable
+   COLOUR and TYPE: the CRM dark theme; gold = tocca a te, green = done; Inter
+   LAYOUT: a note on what changes, then desktop, then phone */
+:root{color-scheme:dark;--bg:#0f131b;--card:#161d2a;--line:#2a3344;--ink:#e8ebf1;--mut:#8b93a3;--ok:#86efac;--okbg:#0f2a1b;--gold:#e9cf73;--goldbg:#2b2410}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#0a0d13;color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding:28px max(4vw,14px)}
+h1{font-size:28px;line-height:1.1;margin:0 0 8px}
+.note{max-width:880px;color:#c8ceda}.note li{margin:4px 0}.note b{color:#fff}
+.lbl{color:var(--mut);font-size:13px;margin:26px 0 8px}
+.desk{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:24px;max-width:1120px}
+.phone{width:390px;max-width:100%;background:var(--bg);border:10px solid #222a37;border-radius:36px;padding:18px 12px}
+.tit{font-size:22px;font-weight:700;margin:0}
+.sub{color:var(--mut);font-size:13px;margin:2px 0 14px}
+.fasi{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.fase{border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card);font-size:12px;color:var(--mut)}
+.fase b{display:block;font-size:18px;color:var(--ink)}
+.fase.tu{border-color:#8a7420;background:var(--goldbg)}.fase.tu b{color:var(--gold)}
+.fase.ferma b{color:var(--mut);font-size:14px}
+.freccia{align-self:center;color:var(--mut);font-size:12px}
+.grp{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:12px}
+.grp>summary{list-style:none;cursor:pointer;padding:12px 14px;font-weight:600;display:flex;gap:8px;align-items:center}
+.grp>summary::-webkit-details-marker{display:none}
+.grp>summary .n{background:var(--goldbg);color:var(--gold);border-radius:99px;padding:0 9px;font-size:13px}
+.grp>summary .num{background:#c2185b;color:#fff;border-radius:99px;width:22px;height:22px;display:inline-grid;place-items:center;font-size:12px;flex:none}
+.grp .corpo{padding:0 14px 12px}
+.spiega{color:var(--mut);font-size:13px;margin:0 0 8px}
+.riga{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:12px;align-items:center;border-top:1px solid var(--line);padding:10px 0}
+.phone .riga{grid-template-columns:minmax(0,1fr);gap:6px}
+.nome b{display:block}.nome span{color:var(--mut);font-size:12px}
+.tappe{display:flex;flex-wrap:wrap;gap:4px;font-size:12px}
+.tp{border-radius:6px;padding:1px 7px;background:#1b2331;color:var(--mut)}
+.tp.si{background:var(--okbg);color:var(--ok)}
+.tp.ora{background:var(--goldbg);color:var(--gold)}
+.az{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.phone .az{justify-content:flex-start}
+button{font:inherit;font-size:13px;color:var(--ink);background:#1b2331;border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:34px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:#4a566c}
+button.pri{background:#e9cf73;color:#1a1505;border-color:#e9cf73;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+.chiedi{grid-column:1/-1;background:#121925;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px}
+.chiedi ol{margin:4px 0 0 18px;padding:0}
+.form{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:6px}
+.phone .form{grid-template-columns:minmax(0,1fr)}
+input{width:100%;font:inherit;font-size:16px;color:var(--ink);background:#111722;border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+.es{font-size:11px;color:var(--gold);border:1px solid #8a7420;border-radius:5px;padding:0 5px;margin-left:6px}
+.pausa{background:var(--goldbg);border:1px solid #8a7420;color:#f3e2a6;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:8px}
+.rest{margin-top:14px;color:var(--mut);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px}
+.rest ul{margin:6px 0 0 18px;padding:0;font-size:13px}
+.vuoto{color:var(--mut);font-size:13px;border-top:1px solid var(--line);padding:10px 0}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Sviluppo BNI: le schermate</h1>
+  <ul class="note">
+    <li><b>Una pagina sola, come Sviluppo LinkedIn:</b> in alto le fasi con i numeri veri di oggi; sotto «Tocca a te» nei 4 passi del diagramma.</li>
+    <li><b>Per ogni membro</b> le tappe con la data: 121 chiesto, fissato, fatto e quante referenze ti ha dato. <b>Per ogni referenza</b>: contatto, call, vendita.</li>
+    <li><b>Dopo il 121</b> segni le referenze: nome, azienda, telefono. Oggi nel CRM non ce n'è nessuna, anche se hai fatto 50 121.</li>
+    <li>Rubrica, capitoli, calendario e numeri della settimana vanno in «Tutto il resto». Nel menu, Sviluppo BNI diventa una voce sola.</li>
+    <li>Le righe con <span class="es">esempio</span> sono inventate per farti vedere come sarà; le altre sono vere. Puoi cliccare tutto: è una prova, non salva niente.</li>
+  </ul>
+
+  <div class="lbl">Computer</div>
+  <div class="desk" id="d"></div>
+
+  <div class="lbl">Telefono</div>
+  <div class="phone" id="p"></div>
+</div>
+
+<script>
+{
+const S = {
+  fissati: [
+    { id: "f1", nome: "Alberto Piras", chi: "Dentista · Karalis", quando: "gio 10 dic, 9:30", chiesto: "", fatto: false, aperto: false },
+    { id: "f2", nome: "Antonio Cordeddu", chi: "Software · Karalis", quando: "lun 14 dic, 14:30", chiesto: "", fatto: false, aperto: false },
+    { id: "f3", nome: "Claudia Cannas", chi: "Agente immobiliare · Posidonia", quando: "mar 15 dic, 9:30", chiesto: "", fatto: false, aperto: false },
+    { id: "f4", nome: "Simona Atzori", chi: "Elettrodomestici · Golfo degli Angeli", quando: "gio 17 dic, 15:00", chiesto: "", fatto: false, aperto: false },
+  ],
+  fatti: [
+    { id: "m1", nome: "Alessandro Secci", chi: "Salute e benessere · Karalis", fatto: "4 dic", referenze: 0, form: false, nessuna: false },
+    { id: "m2", nome: "Alessandro Cocchi", chi: "Agente immobiliare · Golfo degli Angeli", fatto: "1 dic", referenze: 0, form: false, nessuna: false },
+    { id: "m3", nome: "Enrico Pudda", chi: "Business advisor · Saint Remy", fatto: "30 nov", referenze: 0, form: false, nessuna: false },
+    { id: "m4", nome: "Riccardo Casu", chi: "Web design · Karalis", fatto: "27 nov", referenze: 0, form: false, nessuna: false },
+    { id: "m5", nome: "Pietro Pusceddu", chi: "Agente immobiliare · Karalis", fatto: "26 nov", referenze: 0, form: false, nessuna: false },
+  ],
+  referenze: [
+    { id: "r1", nome: "Studio Melis Architetti", chi: "referenza di un membro", esempio: true, contatto: "", call: "", vendita: "" },
+  ],
+};
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const tp = (testo, stato) => `<span class="tp ${stato}">${esc(testo)}</span>`;
+
+function fasi() {
+  const daRef = S.fatti.filter((m) => !m.nessuna && !m.referenze).length;
+  const vere = S.referenze.filter((r) => !r.esempio);
+  const ref = vere.length, cont = vere.filter((r) => r.contatto).length, call = vere.filter((r) => r.call).length, cli = vere.filter((r) => r.vendita).length;
+  const f = [
+    ["Chiedi il 121", "in pausa", "ferma"], ["121 chiesti", 46, ""], ["121 fissati", S.fissati.filter((x) => !x.fatto).length, "tu"],
+    ["121 fatti", 50, ""], ["Segna le referenze", daRef, "tu"], ["Referenze", ref, ""], ["Da contattare", ref - cont, "tu"], ["Call", call, ""], ["Clienti", cli, ""],
+  ];
+  return `<div class="fasi">${f.map(([n, v, c], i) => `${i ? '<span class="freccia">›</span>' : ""}<div class="fase ${c}"><b>${v}</b>${n}</div>`).join("")}</div>`;
+}
+
+function gruppo(num, titolo, conta, spiega, righe, aperto = true) {
+  return `<details class="grp" ${aperto ? "open" : ""}><summary><span class="num">${num}</span>${titolo}${conta !== null ? ` <span class="n">${conta}</span>` : ""}</summary><div class="corpo"><p class="spiega">${spiega}</p>${righe}</div></details>`;
+}
+
+function g1() {
+  return gruppo(1, "Chiedi il 121", null, "I membri di altri capitoli che il CRM ha trovato, con il cellulare e il messaggio pronto.",
+    `<div class="pausa">In pausa fino a gennaio: qui non c'è niente da fare. A gennaio ritrovi qui le richieste di ogni giorno.</div>
+     <div class="riga"><div class="nome"><b>Maria Rossi <span class="es">esempio</span></b><span>Commercialista · Capitolo Karalis</span></div>
+     <div class="tappe">${tp("121 da chiedere", "ora")}</div><div class="tappe"></div>
+     <div class="az"><button>Copia il messaggio</button><button>Apri WhatsApp</button><button class="pri">121 chiesto</button></div></div>`, false);
+}
+
+function g2() {
+  const righe = S.fissati.map((m) => m.fatto
+    ? `<div class="riga"><div class="nome"><b>${esc(m.nome)}</b><span>${esc(m.chi)}</span></div><div class="tappe">${tp(m.chiesto ? `chiesto ${m.chiesto}` : "chiesto", "si")}${tp(`fissato ${m.quando}`, "si")}${tp("fatto oggi", "si")}</div><div class="tappe"></div><div class="az"><span class="tp si">✓ passa al 3</span></div></div>`
+    : `<div class="riga"><div class="nome"><b>${esc(m.nome)}</b><span>${esc(m.chi)}</span></div>
+      <div class="tappe">${tp(m.chiesto ? `chiesto ${m.chiesto}` : "chiesto", "si")}${tp(`fissato ${m.quando}`, "ora")}${tp("fatto —", "")}</div><div class="tappe"></div>
+      <div class="az"><button data-a="chiedi" data-id="${m.id}">Cosa chiedergli</button><button class="pri" data-a="fatto121" data-id="${m.id}">121 fatto</button></div>
+      ${m.aperto ? `<div class="chiedi"><b>Al 121 chiedigli chi conosce, in quest'ordine:</b><ol><li>colleghi del suo mestiere</li><li>chi lavora con le aziende (commercialisti, consulenti, banche)</li><li>aziende come quelle dei tuoi casi studio</li><li>aziende di casa, turismo e benessere</li></ol></div>` : ""}</div>`).join("");
+  return gruppo(2, "Fai il 121", S.fissati.filter((m) => !m.fatto).length, "I 121 in programma, dal più vicino. Prima di andare: cosa chiedergli.", righe);
+}
+
+function g3() {
+  const aperti = S.fatti.filter((m) => !m.nessuna);
+  const righe = aperti.map((m) => `<div class="riga"><div class="nome"><b>${esc(m.nome)}</b><span>${esc(m.chi)}</span></div>
+      <div class="tappe">${tp(`121 fatto ${m.fatto}`, "si")}</div>
+      <div class="tappe">${m.referenze ? tp(`${m.referenze} referenz${m.referenze === 1 ? "a" : "e"}`, "si") : tp("referenze: nessuna segnata", "ora")}</div>
+      <div class="az"><button class="pri" data-a="form" data-id="${m.id}">Aggiungi referenza</button>${m.referenze ? "" : `<button data-a="nessuna" data-id="${m.id}">Nessuna</button>`}</div>
+      ${m.form ? `<div class="form"><input placeholder="Nome e cognome" data-f="nome"><input placeholder="Azienda" data-f="azienda"><input placeholder="Telefono" data-f="tel"><button class="pri" data-a="salva" data-id="${m.id}">Salva</button></div>` : ""}</div>`).join("");
+  return gruppo(3, "Segna le referenze", aperti.filter((m) => !m.referenze).length, "Dopo il 121: chi ti ha passato, con nome, azienda e telefono. Se non ti ha dato niente, «Nessuna». Qui i 5 più recenti; gli altri 45 con «Mostra gli altri».",
+    righe + `<div class="vuoto"><button>Mostra gli altri 45</button></div>`);
+}
+
+function g4() {
+  const righe = S.referenze.map((r) => {
+    const prossimo = !r.contatto ? `<button>Copia il messaggio</button><button class="pri" data-a="contatto" data-id="${r.id}">Contattata</button>`
+      : !r.call ? `<button class="pri" data-a="call" data-id="${r.id}">Call fissata</button><button data-a="no" data-id="${r.id}">Non interessata</button>`
+      : !r.vendita ? `<button class="pri" data-a="vendita" data-id="${r.id}">È cliente</button><button data-a="no" data-id="${r.id}">Non ha comprato</button>`
+      : `<span class="tp si">✓ cliente</span>`;
+    return `<div class="riga"><div class="nome"><b>${esc(r.nome)}${r.esempio ? ' <span class="es">esempio</span>' : ""}</b><span>${esc(r.chi)}</span></div>
+      <div class="tappe">${tp(r.contatto ? `contatto ${r.contatto}` : "contatto —", r.contatto ? "si" : "ora")}${tp(r.call ? `call ${r.call}` : "call —", r.call ? "si" : r.contatto ? "ora" : "")}${tp(r.vendita ? `vendita ${r.vendita}` : "vendita —", r.vendita ? "si" : r.call ? "ora" : "")}</div><div class="tappe"></div>
+      <div class="az">${prossimo}</div></div>`;
+  }).join("");
+  return gruppo(4, "Contatta la referenza", S.referenze.filter((r) => !r.vendita).length, "Le referenze, dalla prima che ti hanno dato. Il messaggio dice chi te l'ha passata. Poi la call e la vendita.", righe || '<div class="vuoto">Nessuna referenza da contattare.</div>');
+}
+
+function pagina() {
+  return `<div class="tit">Sviluppo BNI</div><div class="sub">121 → referenze → call. I nuovi 121 ripartono a gennaio.</div>
+  ${fasi()}${g1()}${g2()}${g3()}${g4()}
+  <details class="rest"><summary>› Tutto il resto (rubrica, capitoli, calendario, la settimana)</summary>
+  <ul><li>Rubrica BNI: 1.382 membri da conoscere</li><li>Capitoli e copertura della Sardegna</li><li>Collegamento al calendario e numeri della settimana</li><li>Persone che ti fanno conoscere i membri</li></ul></details>`;
+}
+
+const d = document.getElementById("d"), p = document.getElementById("p");
+const draw = () => { d.innerHTML = pagina(); p.innerHTML = pagina(); };
+const trova = (id) => [...S.fissati, ...S.fatti, ...S.referenze].find((x) => x.id === id);
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const a = b.dataset.a, x = trova(b.dataset.id);
+  if (a === "chiedi") x.aperto = !x.aperto;
+  if (a === "fatto121") { x.fatto = true; S.fatti.unshift({ id: "m" + x.id, nome: x.nome, chi: x.chi, fatto: "oggi", referenze: 0, form: false, nessuna: false }); }
+  if (a === "form") x.form = !x.form;
+  if (a === "nessuna") x.nessuna = true;
+  if (a === "salva") {
+    const riga = b.closest(".form");
+    const v = (f) => riga.querySelector(`[data-f="${f}"]`).value.trim();
+    const nome = v("azienda") || v("nome") || "Nuova referenza";
+    S.referenze.push({ id: "r" + Date.now(), nome, chi: `referenza di ${x.nome}${v("tel") ? " · " + v("tel") : ""}`, contatto: "", call: "", vendita: "" });
+    x.referenze += 1; x.form = false;
+  }
+  if (a === "contatto") x.contatto = "oggi";
+  if (a === "call") x.call = "oggi";
+  if (a === "vendita") x.vendita = "oggi";
+  if (a === "no") S.referenze = S.referenze.filter((r) => r !== x);
+  draw();
+});
+draw();
+}
+</script>
+</body>
+</html>

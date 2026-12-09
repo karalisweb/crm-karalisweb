@@ -661,6 +661,8 @@ model OneToOne {
 
   // Esito 2: referenze ricevute (i Lead generati sono collegati via Lead.oneToOneId)
   referralsCount Int @default(0) @map("referrals_count")
+  // v3.159 Sviluppo BNI: Alessio ha finito di segnare le referenze di questo 121 (anche «Nessuna»).
+  referenzeChiuseAt DateTime? @map("referenze_chiuse_at")
 
   createdBy String?  @map("created_by")
   createdAt DateTime @default(now()) @map("created_at")
@@ -1647,6 +1649,10 @@ model BniPresentazione {
   propostaAt    DateTime? @map("proposta_at")
   clienteAt     DateTime? @map("cliente_at")
   esitoNote     String?   @map("esito_note")
+  // v3.159 Sviluppo BNI: la referenza come la segna Alessio dopo il 121, e quando l'ha contattata.
+  azienda       String?
+  telefono      String?
+  contattataAt  DateTime? @map("contattata_at")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 

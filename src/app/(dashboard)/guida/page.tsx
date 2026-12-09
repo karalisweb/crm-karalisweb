@@ -91,6 +91,16 @@ export default function GuidaPage() {
 
       <div className="space-y-3">
         {/* v3.139: acquisizione fuori BNI */}
+        <Section title="Sviluppo BNI: 121 → referenze → call" icon={Handshake}>
+          <p className="text-sm text-muted-foreground">
+            Una pagina sola, <strong>Sviluppo BNI</strong> nel menu. In alto le fasi con i numeri (in oro dove tocca a te), sotto i 4 passi.
+          </p>
+          <Step n={1}><strong>Chiedi il 121</strong>: i membri di altri capitoli che il CRM ha trovato, con il messaggio pronto. «Copia il messaggio» o «Apri WhatsApp», poi «121 chiesto». Chi non risponde in 72 ore: «Copia il follow-up» e «Follow-up mandato». Quando fissate il giorno lo scrivi in «Aspetto risposta» (o arriva dal calendario). I nuovi 121 ripartono a gennaio.</Step>
+          <Step n={2}><strong>Fai il 121</strong>: quelli in programma, dal più vicino. «Cosa chiedergli» ti ricorda chi chiedere, in ordine: chi lavora nel digitale, chi lavora con tante aziende, aziende come i tuoi casi studio, aziende di casa, turismo e benessere. Dopo: «121 fatto».</Step>
+          <Step n={3}><strong>Segna le referenze</strong>: per ogni 121 fatto, «Aggiungi referenza» con nome, azienda e telefono (l&apos;azienda entra nel CRM come opportunità BNI). «Nessuna» se non ti ha passato niente, «Finito» quando le hai segnate tutte.</Step>
+          <Step n={4}><strong>Contatta la referenza</strong>: «Copia il messaggio» (dice chi te l&apos;ha passata), «Contattata», poi «Call fissata» e «È cliente» (o «Non interessata»). Motore 121, capitoli e rubrica sono in «Tutto il resto».</Step>
+        </Section>
+
         <Section title="Outreach a freddo: Sviluppo LinkedIn" icon={ListChecks} defaultOpen={true}>
           <p>
             Fuori da BNI il CRM ti accompagna da una persona trovata fino alla call. <strong>Sui social clicchi solo tu</strong>

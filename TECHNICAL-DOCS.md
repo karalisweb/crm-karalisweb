@@ -1855,6 +1855,24 @@ devi dire". `src/lib/agents/avvisi-settore.ts`:
 - v3.115 `ORDINE_CANALI`, `canaliInOrdine()`, `paginaPreferita()` (rete-regole.ts, test): whatsapp > email > linkedin > pagina instagram > facebook > linkedin. `messaggioAllaPagina` usa `canaliAzienda()` (canaleDiretto(leadId, null) + pagina preferita) e salva `telefono`/`email`/`pagina`/`piattaforma`; `aggiornaCanaliPagina()` (in turnoRete) aggiorna le RETE_PAGINA in attesa (`canaliVersione: 1`). `raggiungibile()` sostituisce il controllo "ha pagine" in entrata e in `scartaSenzaStrade`. `canaleDiretto` ripulisce le email.
 - v3.116 `KIND_RETE_CASO = "RETE_CASO_STUDIO"` (in KINDS_RETE): `segnaRispostaCaso(leadId)` (attività RESPONSE_RECEIVED, follow-up in attesa scartati, `promemoriaAt` = ora, voce con canali e `casoId` del primo contatto); `POST /api/percorso/[leadId]/risposta`; `passoDi` stato `caso`; `decisioneRete` APPROVATO → CHIESTA, `chiestaAt` = ora, `promemoriaAt` null. `sendOutreachEmail(..., { allegati })`; `registraInvio` email di RETE_CASO_STUDIO allega `casoStudio.pdf`. Scheda: WhatsApp/LinkedIn/pagina aprono e chiedono conferma (`localStorage aperto:<voceId>`), `traccia()` solo al "Sì, mandato".
 
+## Sviluppo BNI (v3.159.0)
+
+Pagina `/sviluppo-bni` (menu SVILUPPO BNI, voce unica), approvata da Alessio il 9/12: 121 → referenze → call.
+- **Regole pure** `src/lib/bni/sviluppo.ts` (test `__tests__/sviluppo.test.ts`): `dividiRichieste` (da mandare, in attesa,
+  senza risposta dopo 72 ore dall'ultimo messaggio), `daSegnare` (ultimo 121 per membro con le referenze non chiuse),
+  `faseReferenza` / `referenzeAperte`, `messaggioReferenza`, `COSA_CHIEDERE` (ordine di `ORDINE_PERSONE`), `contaFasi`,
+  `RIPRESA_121` (pausa fino a gennaio 2027).
+- **Server** `src/lib/bni/sviluppo-server.ts`: `sviluppoBni()` legge `approval_items` MESSAGGIO_BNI (una richiesta per
+  membro, esclusi conosciuti e fissati), `bni_membri.next_121_at`, `one_to_ones` (ultimo per membro) e
+  `bni_presentazioni` PRESENTATO (= referenze ricevute); `aggiungiReferenza()` crea la presentazione PRESENTATO con
+  `azienda`/`telefono` e chiama `presentato()` (lead BNI); `chiudiReferenze()`.
+- **API**: `GET|POST /api/bni/sviluppo` (`{azione: referenza|chiudi}`); riusa `POST /api/cassetta/[id]` (121 chiesto),
+  `PATCH /api/ricerca/bni/richieste/[id]` (follow-up), `PATCH /api/ricerca/bni/membri/[id]` (giorno del 121),
+  `POST /api/ricerca/bni/membri/[id]/121` (121 fatto), `PATCH /api/ricerca/bni/presentazioni/[id]` (nuovo `contattata`,
+  `incontro`, `cliente`, `stato: NO`).
+- **Migrazione** `20261209120000_sviluppo_bni` (additiva): `bni_presentazioni.azienda|telefono|contattata_at`,
+  `one_to_ones.referenze_chiuse_at`.
+
 ## Motore 121 (v3.52.0)
 
 Processo deciso con Alessio il 2026-10-20: `PROGETTO-AGENTI.md` ("Il flusso, riprogettato") e lo schema

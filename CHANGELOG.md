@@ -14,6 +14,21 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.159.0] - 2026-12-09
+
+### Added
+- **Sviluppo BNI, una pagina sola** (diagramma e schermate approvati da Alessio il 9/12: 121 → referenze → call). In alto le
+  fasi con i numeri (chiedi il 121, chiesti, fissati, fatti, referenze da segnare, referenze, da contattare, call,
+  clienti); sotto «Tocca a te» nei 4 passi: **1. Chiedi il 121** (richieste con «Copia il messaggio», «Apri WhatsApp»,
+  «121 chiesto», il follow-up dopo 72 ore e il giorno quando fissate), **2. Fai il 121** («Cosa chiedergli» e «121
+  fatto»), **3. Segna le referenze** (nome, azienda, telefono: l'azienda entra nel CRM come opportunità BNI; «Nessuna» o
+  «Finito»), **4. Contatta la referenza** (messaggio che dice chi te l'ha passata, «Contattata», «Call fissata», «È
+  cliente»). Ogni riga ha le tappe con la data.
+
+### Changed
+- **Menu**: SVILUPPO BNI ha una voce sola, «Sviluppo BNI»; Incontri BNI (motore 121, capitoli, calendario) e Rubrica BNI
+  si aprono da «Tutto il resto». La barra in basso sul telefono porta a Sviluppo BNI.
+
 ## [3.158.1] - 2026-12-09
 
 ### Fixed
