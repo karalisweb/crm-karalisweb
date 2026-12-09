@@ -14,6 +14,7 @@ import {
   Footprints,
   ListChecks,
   Building2,
+  Settings,
 } from "lucide-react";
 
 // Badge types per colore
@@ -44,23 +45,23 @@ export const navSections: NavSection[] = [
       { href: "/", label: "Oggi", icon: Home },
     ],
   },
+  // v3.153 (Alessio, 9/12): il menu per tattica. Ogni tattica avrà un solo processo, sul modello di Aziende.
   {
-    // Il Motore 121 (PROGETTO-AGENTI.md): BNI per primo, poi i clienti dai casi studio.
-    title: "MOTORE 121",
+    // Il Motore 121 (PROGETTO-AGENTI.md): i 121 con i membri BNI.
+    title: "SVILUPPO BNI",
     items: [
-      // Il percorso (v3.62): le aziende nei 4 passi, una cosa da fare per ognuna.
-      { href: "/percorso", label: "Percorso", icon: Footprints },
       { href: "/bni", label: "Incontri BNI", icon: Handshake },
       { href: "/bni/membri", label: "Rubrica BNI", icon: Users },
-      { href: "/casi-studio", label: "Casi studio", icon: FileText },
+      // Il percorso (v3.62): le aziende nei 4 passi del vecchio sistema automatico.
+      { href: "/percorso", label: "Percorso", icon: Footprints },
     ],
   },
   {
-    // Acquisizione fuori BNI (v3.139): le persone sui social, fino alla call. PROGETTO-ACQUISIZIONE-FUORI-BNI.md
-    title: "FUORI BNI",
+    // Acquisizione fuori BNI: LinkedIn (v3.139, ex «Passi di oggi») e le schede azienda (v3.143).
+    title: "OUTREACH A FREDDO",
     items: [
-      { href: "/relazioni", label: "Relazioni", icon: ListChecks },
-      { href: "/schede", label: "Schede azienda", icon: Building2 },
+      { href: "/sviluppo-linkedin", label: "Sviluppo LinkedIn", icon: ListChecks },
+      { href: "/schede", label: "Aziende", icon: Building2 },
     ],
   },
   {
@@ -73,10 +74,13 @@ export const navSections: NavSection[] = [
     ],
   },
   {
-    title: "ALTRO",
+    // Le cose dell'agenzia, che servono a tutte le tattiche.
+    title: "AGENZIA",
     items: [
+      { href: "/casi-studio", label: "Casi studio", icon: FileText },
       { href: "/agenti", label: "Agenti", icon: Bot },
       { href: "/archivio", label: "Archivio", icon: Archive },
+      { href: "/settings", label: "Impostazioni", icon: Settings },
     ],
   },
 ];

@@ -226,7 +226,7 @@ export default function SchedePage() {
     <div className="min-w-0 space-y-4 p-4 max-w-6xl mx-auto">
       <div className="flex items-center gap-2">
         <Building2 className="h-6 w-6 text-primary" />
-        <h1 className="text-xl font-bold">Schede azienda</h1>
+        <h1 className="text-xl font-bold">Aziende</h1>
         {dati && <Badge variant="outline">{dati.totale}</Badge>}
       </div>
       <p className="text-sm text-muted-foreground">

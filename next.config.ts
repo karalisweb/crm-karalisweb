@@ -30,9 +30,12 @@ const nextConfig: NextConfig = {
     ],
   },
 
-  // v3.153: «Passi di oggi» si chiama «Relazioni» (scelta di Alessio, 9/12): i vecchi link continuano a funzionare.
+  // v3.152.2-v3.153 (Alessio, 9/12): «Passi di oggi» → «Relazioni» → «Sviluppo LinkedIn». I vecchi link funzionano.
   async redirects() {
-    return [{ source: "/passi", destination: "/relazioni", permanent: true }];
+    return [
+      { source: "/passi", destination: "/sviluppo-linkedin", permanent: true },
+      { source: "/relazioni", destination: "/sviluppo-linkedin", permanent: true },
+    ];
   },
 
   // Security headers

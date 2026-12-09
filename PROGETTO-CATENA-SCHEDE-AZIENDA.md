@@ -1,6 +1,6 @@
 # Progetto — Catena di agenti per la ricerca aziende (scheda azienda)
 
-> **Dal 2026-12-09 (v3.152.2) «Passi di oggi» si chiama «Relazioni»** (pagina `/relazioni`, `/passi` rimanda lì). Nel testo qui sotto il vecchio nome è storico.
+> **Dal 2026-12-09 (v3.153) il menu è per tattica**: «Passi di oggi» si chiama **Sviluppo LinkedIn** (pagina `/sviluppo-linkedin`; `/passi` e `/relazioni` rimandano lì) e «Schede azienda» si chiama **Aziende** (`/schede`), tutte e due sotto OUTREACH A FREDDO; BNI sotto SVILUPPO BNI; Casi studio sotto AGENZIA. Nel testo qui sotto i vecchi nomi sono storici.
 
 > Nasce dalla "Specifica tecnica — Catena di agenti per la ricerca aziende" di Alessio (PDF, 2026-12-08).
 > **Stato (2026-12-08): proposte su C1-C6 approvate da Alessio ("Sì, parti"). Fase 1 costruita (v3.143.0)**: tabelle,

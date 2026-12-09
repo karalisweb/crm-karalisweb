@@ -170,7 +170,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
 
   return (
     <div className="min-w-0 space-y-4 p-4 max-w-4xl mx-auto">
-      <Link href="/schede" className="inline-flex items-center gap-1 text-sm text-muted-foreground"><ArrowLeft className="h-4 w-4" /> Schede azienda</Link>
+      <Link href="/schede" className="inline-flex items-center gap-1 text-sm text-muted-foreground"><ArrowLeft className="h-4 w-4" /> Aziende</Link>
       <div className="space-y-1">
         <h1 className="text-xl font-bold break-words">{s.lead.name}</h1>
         <div className="flex flex-wrap items-center gap-2">

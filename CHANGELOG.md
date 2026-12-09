@@ -14,6 +14,17 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.153.0] - 2026-12-09
+
+### Changed
+- **Il menu è diviso per tattica** (scelta di Alessio):
+  - **Sviluppo BNI**: Incontri BNI, Rubrica BNI, Percorso;
+  - **Outreach a freddo**: **Sviluppo LinkedIn** (ex «Passi di oggi» / «Relazioni», ora su `/sviluppo-linkedin`; i vecchi
+    indirizzi portano lì) e **Aziende** (ex «Schede azienda»);
+  - **Vendita**, come prima;
+  - **Agenzia**: Casi studio (servono a tutte le tattiche), Agenti, Archivio, Impostazioni.
+- Sul telefono, la barra in basso porta a Oggi, LinkedIn, Aziende, BNI e Menu.
+
 ## [3.152.2] - 2026-12-09
 
 ### Changed

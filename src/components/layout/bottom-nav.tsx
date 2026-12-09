@@ -5,17 +5,17 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
   Home,
-  Footprints,
   Handshake,
-  Users,
+  ListChecks,
+  Building2,
   Menu,
 } from "lucide-react";
 
 const links = [
   { name: "Oggi", href: "/", icon: Home },
-  { name: "Percorso", href: "/percorso", icon: Footprints },
-  { name: "Incontri", href: "/bni", icon: Handshake },
-  { name: "Rubrica", href: "/bni/membri", icon: Users },
+  { name: "LinkedIn", href: "/sviluppo-linkedin", icon: ListChecks },
+  { name: "Aziende", href: "/schede", icon: Building2 },
+  { name: "BNI", href: "/bni", icon: Handshake },
 ];
 
 export function BottomNav() {

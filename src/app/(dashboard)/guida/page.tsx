@@ -91,7 +91,7 @@ export default function GuidaPage() {
 
       <div className="space-y-3">
         {/* v3.139: acquisizione fuori BNI */}
-        <Section title="Fuori BNI: Relazioni" icon={ListChecks} defaultOpen={true}>
+        <Section title="Outreach a freddo: Sviluppo LinkedIn" icon={ListChecks} defaultOpen={true}>
           <p>
             Fuori da BNI il CRM ti accompagna da una persona trovata fino alla call. <strong>Sui social clicchi solo tu</strong>
             (commenti, segui, collegamenti, messaggi); il CRM conta, ricorda e ti dice cosa fare. La pagina è <strong>Passi di
@@ -102,20 +102,20 @@ export default function GuidaPage() {
           <Step n={3}><strong>Aspettano una sua risposta</strong>: quando accetta, si iscrive, risponde, prenota o fai la call, lo segni lì (poi lo farà l&apos;agente che legge i social). Le call prenotate dal calendario le trova il CRM da solo. Call fatta con un bisogno: si apre la trattativa. 4 settimane senza nessun segno suo: esce da solo. Ogni voce ha <strong>Esci</strong> con il motivo.</Step>
           <Step n={4}><strong>Il contatore</strong> in alto: richieste di call della settimana su 10, risposte, call fissate, call fatte. Lo trovi anche nella mail delle 6.</Step>
           <Tip>I testi fissi (invito newsletter, richiesta di call, link al calendario) e i minuti al giorno si cambiano in fondo alla pagina, in <strong>Testi e limiti</strong>. Le persone nuove, finché l&apos;agente Ricerca non è acceso, le aggiungi tu in <strong>Aggiungi una persona</strong>.</Tip>
-          <Tip>Su LinkedIn il collegamento si chiede solo a chi ha risposto almeno a un tuo commento: finché non risponde, continui a commentare. L&apos;agente di claude.ai lavora nel CRM con il <strong>connettore</strong> (Collegamento con Claude, in fondo a Relazioni): legge, scrive bozze e risposte, ma non clicca mai al posto tuo.</Tip>
+          <Tip>Su LinkedIn il collegamento si chiede solo a chi ha risposto almeno a un tuo commento: finché non risponde, continui a commentare. L&apos;agente di claude.ai lavora nel CRM con il <strong>connettore</strong> (Collegamento con Claude, in fondo a Sviluppo LinkedIn): legge, scrive bozze e risposte, ma non clicca mai al posto tuo.</Tip>
         </Section>
 
         {/* v3.143: schede azienda */}
-        <Section title="Fuori BNI: Schede azienda" icon={ListChecks}>
+        <Section title="Outreach a freddo: Aziende" icon={ListChecks}>
           <p>
             Una scheda per ogni azienda simile ai tuoi casi studio. Gli agenti la riempiono (dalla Fase 2), tu approvi, clicchi
-            e mandi. Lo stato lo calcola il CRM: non si scrive mai a mano. La pagina è <strong>Schede azienda</strong>, nel menu FUORI BNI.
+            e mandi. Lo stato lo calcola il CRM: non si scrive mai a mano. La pagina è <strong>Aziende</strong>, nel menu OUTREACH A FREDDO.
           </p>
           <Step n={1}><strong>Prima di tutto</strong>: in fondo alla pagina, «Cosa hanno risolto i casi studio». Per ogni caso scrivi i difetti che hai risolto, la soluzione (cosa cambiare nel sito) e il risultato con il numero. Un difetto vale solo se è lì.</Step>
           <Step n={2}><strong>Trovata → Analizzata</strong>: osservazioni con la pagina da cui vengono e la data, il difetto in una frase, abbinato a un difetto risolto, e la soluzione su misura per il suo sito. Nessun difetto valido: si scarta con il motivo. L&apos;Analista (in prova) legge il sito e propone tutto questo con la frase copiata dal sito.</Step>
           <Step n={3}><strong>Il titolare</strong>: nome e fonti. Due pagine diverse che dicono lo stesso nome → trovato; una sola → «da verificare», guardi tu il profilo e confermi.</Step>
           <Step n={4}><strong>Sì o no</strong>: con il sì il titolare entra nel CRM. Se pubblica da qualche parte si scalda (mi piace, commenti come domande), se no va «via BNI». Al primo suo segno: il messaggio con il difetto, il caso simile e il link al calendario. Niente offerte gratuite.</Step>
-          <Tip>Cosa fa il CRM da solo, ogni ora nei feriali: trova le aziende simili ai casi studio (1), il titolare (2: se non si trova ma l&apos;azienda è su Facebook o Instagram si scalda la pagina dell&apos;azienda; se manca anche quella, l&apos;azienda esce) e il problema più concreto del sito (3). Tu dici sì o no (4), lo scaldi con mi piace e commenti, suoi o dell&apos;azienda (5: è nella stessa lista delle altre persone da commentare) e mandi il messaggio (6: il CRM te lo prepara al suo primo segno). Il CRM non approva e non manda niente da solo. La bacheca in Schede azienda mostra ogni azienda in una sola colonna.</Tip>
+          <Tip>Cosa fa il CRM da solo, ogni ora nei feriali: trova le aziende simili ai casi studio (1), il titolare (2: se non si trova ma l&apos;azienda è su Facebook o Instagram si scalda la pagina dell&apos;azienda; se manca anche quella, l&apos;azienda esce) e il problema più concreto del sito (3). Tu dici sì o no (4), lo scaldi con mi piace e commenti, suoi o dell&apos;azienda (5: è nella stessa lista delle altre persone da commentare) e mandi il messaggio (6: il CRM te lo prepara al suo primo segno). Il CRM non approva e non manda niente da solo. La bacheca in Aziende mostra ogni azienda in una sola colonna.</Tip>
           <Tip>Le schede scartate non si cancellano: restano con il motivo, così non tornano e i motivi si contano.</Tip>
         </Section>
 

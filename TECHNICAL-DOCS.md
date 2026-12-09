@@ -1,6 +1,6 @@
 # KW Sales CRM - Documentazione Tecnica
 
-> **Dal 2026-12-09 (v3.152.2) «Passi di oggi» si chiama «Relazioni»** (pagina `/relazioni`, `/passi` rimanda lì). Nel testo qui sotto il vecchio nome è storico.
+> **Dal 2026-12-09 (v3.153) il menu è per tattica**: «Passi di oggi» si chiama **Sviluppo LinkedIn** (pagina `/sviluppo-linkedin`; `/passi` e `/relazioni` rimandano lì) e «Schede azienda» si chiama **Aziende** (`/schede`), tutte e due sotto OUTREACH A FREDDO; BNI sotto SVILUPPO BNI; Casi studio sotto AGENZIA. Nel testo qui sotto i vecchi nomi sono storici.
 
 Versione: **3.43.0** | Ultimo aggiornamento: 2026-10-23
 
