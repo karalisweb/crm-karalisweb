@@ -14,6 +14,18 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.161.0] - 2026-12-13
+
+### Added
+- **Sviluppo LinkedIn: «Riscrivi»** (Alessio, 13/12). Chi ha ricevuto la richiesta di call e dopo **5 giorni** non ha
+  prenotato torna in «Tocca a te», ultimo gruppo, con un messaggio pronto da copiare: chiede prima un giorno comodo e
+  poi dà il link, così vale anche quando il calendario è pieno. «Ho riscritto» e poi si aspetta: si riscrive **una volta
+  sola**. Il testo si cambia in «Testi e limiti». Il messaggio lo manda Alessio. Le aziende delle schede sono escluse.
+
+### Changed
+- Chi ha ricevuto un messaggio per la call ha **almeno 14 giorni** per rispondere prima di uscire per silenzio, anche se
+  le 4 settimane scadono prima. Per tutti gli altri restano le 4 settimane.
+
 ## [3.160.1] - 2026-12-13
 
 ### Fixed

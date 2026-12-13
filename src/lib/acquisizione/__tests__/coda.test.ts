@@ -24,7 +24,7 @@ function persona(interazioni: ReturnType<typeof i>[] = [], extra: Partial<Person
   };
 }
 
-const TESTI = { invitoNewsletter: "Ti va di iscriverti a Mad Chef?", invitoBlog: "", richiestaCall: "Ci sentiamo? {link}", linkCalendario: "https://cal.example/alessio" };
+const TESTI = { invitoNewsletter: "Ti va di iscriverti a Mad Chef?", invitoBlog: "", richiestaCall: "Ci sentiamo? {link}", sollecitoCall: "Riprovo: {link}", linkCalendario: "https://cal.example/alessio" };
 const CONFIG = { testi: TESTI, limiti: LIMITI_DEFAULT };
 
 describe("Chi è nel flusso", () => {
@@ -212,8 +212,8 @@ describe("Il contatore della settimana", () => {
     );
     expect(c).toMatchObject({ richiesteCall: 2, messaggiAziende: 2 });
   });
-  it("gli usciti per silenzio: chi ha compiuto le 4 settimane questa settimana", () => {
-    const c = contaSettimana([], settimana, 10, [new Date("2026-11-04T10:00:00Z"), new Date("2026-10-01T10:00:00Z")]);
+  it("gli usciti per silenzio: chi è uscito questa settimana", () => {
+    const c = contaSettimana([], settimana, 10, [new Date("2026-12-02T10:00:00Z"), new Date("2026-10-29T10:00:00Z")]);
     expect(c.uscitiPerSilenzio).toBe(1);
   });
 });

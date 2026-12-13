@@ -98,7 +98,9 @@ describe("Stato della persona — percorso LinkedIn", () => {
 
   it("dalla richiesta di call alla call di vendita", () => {
     const pronto = [i("COMMENTO", 20), i("RISPOSTA_A_COMMENTO", 19), i("COMMENTO", 15), i("RISPOSTA_A_COMMENTO", 14), i("COLLEGAMENTO_ACCETTATO", 13), i("INVITO_MANDATO", 12), i("ISCRIZIONE", 11)];
-    expect(statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 10)], OGGI).codice).toBe("CALL_RICHIESTA");
+    expect(statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 4)], OGGI).codice).toBe("CALL_RICHIESTA");
+    expect(statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 10)], OGGI).codice).toBe("DA_RISCRIVERE");
+    expect(statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 10), i("SOLLECITO_CALL", 1)], OGGI).codice).toBe("CALL_RICHIESTA");
     expect(statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 10), i("CALL_PRENOTATA", 8)], OGGI).codice).toBe("CALL_FISSATA");
     const s = statoPersona(LINKEDIN, [...pronto, i("RICHIESTA_CALL", 10), i("CALL_PRENOTATA", 8), i("CALL_FATTA", 2, "BISOGNO")], OGGI);
     expect(s.codice).toBe("PRONTO_VENDITA");
@@ -142,6 +144,14 @@ describe("Uscite", () => {
   it("call richiesta e mai prenotata per 4 settimane: esce", () => {
     const s = statoPersona(LINKEDIN, [i("COMMENTO", 60), i("RISPOSTA_A_COMMENTO", 45), i("RISPOSTA_A_COMMENTO", 40), i("RICHIESTA_CALL", 39)], OGGI);
     expect(s.motivo).toBe("SILENZIO");
+  });
+
+  it("dopo un messaggio per la call ha 14 giorni per rispondere, anche se le 4 settimane sono passate (v3.161)", () => {
+    const prima = [i("COMMENTO", 60), i("RISPOSTA_A_COMMENTO", 30)];
+    expect(statoPersona(LINKEDIN, [...prima, i("RICHIESTA_CALL", 13)], OGGI).codice).toBe("DA_RISCRIVERE");
+    expect(statoPersona(LINKEDIN, [...prima, i("RICHIESTA_CALL", 14)], OGGI).motivo).toBe("SILENZIO");
+    expect(statoPersona(LINKEDIN, [...prima, i("RICHIESTA_CALL", 20), i("SOLLECITO_CALL", 13)], OGGI).codice).toBe("CALL_RICHIESTA");
+    expect(statoPersona(LINKEDIN, [...prima, i("RICHIESTA_CALL", 20), i("SOLLECITO_CALL", 14)], OGGI).motivo).toBe("SILENZIO");
   });
 
   it("call fissata: niente uscita per silenzio", () => {
@@ -205,6 +215,9 @@ describe("Titolare di una scheda azienda (v3.152): segue la regola della scheda"
   it("messaggio mandato e call: come gli altri", () => {
     expect(statoPersona(SCHEDA, [i("COMMENTO", 3), i("MI_PIACE_RICEVUTO", 2), i("RICHIESTA_CALL", 1)], OGGI).codice).toBe("CALL_RICHIESTA");
     expect(statoPersona(SCHEDA, [i("RICHIESTA_CALL", 2), i("CALL_PRENOTATA", 1)], OGGI).codice).toBe("CALL_FISSATA");
+  });
+  it("alle aziende non si riscrive (v3.161)", () => {
+    expect(statoPersona(SCHEDA, [i("RICHIESTA_CALL", 8)], OGGI).codice).toBe("CALL_RICHIESTA");
   });
   it("le altre persone restano con le loro regole (2 risposte per la call)", () => {
     expect(statoPersona(LINKEDIN, [i("COMMENTO", 3), i("RISPOSTA_A_COMMENTO", 1)], OGGI).codice).not.toBe("PRONTO_CALL");

@@ -31,7 +31,7 @@ interface PersonaT {
   risposte: number;
   collegamento: { gia: boolean; chiesto: D; accettato: D };
   newsletter: { invitato: D; iscritto: D; risposta: D };
-  call: { proposta: D; fissata: D; fatta: D; esito: string | null };
+  call: { proposta: D; riscritto: D; fissata: D; fatta: D; esito: string | null };
   testo: string | null;
   testoMancante: boolean;
   bozzaId: string | null;
@@ -169,6 +169,7 @@ function TestiELimiti({ testi, limiti, salvato, errore }: { testi: TestiAcquisiz
       {area("invitoNewsletter", "Invito alla newsletter Mad Chef (LinkedIn)", "Sempre uguale, mai personalizzato.")}
       {area("invitoBlog", "Invito al blog o a Substack (Facebook, Instagram)", "Vuoto finché non c'è l'iscrizione al blog (GetResponse, più avanti).")}
       {area("richiestaCall", "Richiesta di call", "Scrivi {link} dove va il link al calendario; se manca, il link va in fondo.")}
+      {area("sollecitoCall", "Riscrivi a chi non ha prenotato", "Si usa una volta sola, 5 giorni dopo la richiesta di call. {nome} e {link} come sopra.")}
       <label className="block space-y-1">
         <span className="text-sm font-medium">Link al calendario</span>
         <Input type="url" value={t.linkCalendario} onChange={(e) => setT({ ...t, linkCalendario: e.target.value })} />
@@ -275,8 +276,10 @@ function Pista({ p }: { p: PersonaT }) {
     ? { riga: `fatta il ${giorno(p.call.fatta)}`, come: "fatta" as const }
     : p.call.fissata
       ? { riga: `fissata per il ${giorno(p.call.fissata)}`, come: "fatta" as const }
+      : c === "DA_RISCRIVERE"
+        ? { riga: `proposta il ${giorno(p.call.proposta)}, non ha prenotato`, come: "oggi" as const }
       : p.call.proposta
-        ? { riga: `proposta il ${giorno(p.call.proposta)}, non ancora fissata`, come: "meta" as const }
+        ? { riga: `proposta il ${giorno(p.call.proposta)}${p.call.riscritto ? `, riscritto il ${giorno(p.call.riscritto)}` : ""}, non ancora fissata`, come: "meta" as const }
         : c === "PRONTO_CALL" ? { riga: "da proporre", come: "oggi" as const } : { riga: "—", come: "vuota" as const };
   return (
     <div className="grid grid-cols-3 gap-2">
@@ -292,6 +295,7 @@ const PASSO: Record<string, { tipo: string; label: string; copia?: string }> = {
   PRONTO_COLLEGAMENTO: { tipo: "COLLEGAMENTO_CHIESTO", label: "Collegamento chiesto" },
   PRONTO_INVITO: { tipo: "INVITO_MANDATO", label: "Invito mandato", copia: "Copia l'invito" },
   PRONTO_CALL: { tipo: "RICHIESTA_CALL", label: "Proposta mandata", copia: "Copia il messaggio" },
+  DA_RISCRIVERE: { tipo: "SOLLECITO_CALL", label: "Ho riscritto", copia: "Copia il messaggio" },
 };
 /** Cosa si segna a mano se il giro della sera non l'ha ancora visto. */
 const SEGNA: Record<string, { tipo: string; label: string; esito?: string }[]> = {
@@ -300,6 +304,7 @@ const SEGNA: Record<string, { tipo: string; label: string; esito?: string }[]> =
   COLLEGATO: [{ tipo: "RISPOSTA_A_COMMENTO", label: "Ha risposto a un commento" }],
   ATTESA_RISPOSTA: [{ tipo: "ISCRIZIONE", label: "Si è iscritto" }, { tipo: "RISPOSTA_INVITO", label: "Ha risposto" }],
   CALL_RICHIESTA: [{ tipo: "CALL_PRENOTATA", label: "Ha fissato la call" }, { tipo: "RIFIUTO", label: "Ha rifiutato" }],
+  DA_RISCRIVERE: [{ tipo: "CALL_PRENOTATA", label: "Ha fissato la call" }, { tipo: "RIFIUTO", label: "Ha rifiutato" }],
   CALL_FISSATA: [{ tipo: "CALL_FATTA", esito: "BISOGNO", label: "Call fatta: ha un bisogno" }, { tipo: "CALL_FATTA", esito: "NESSUN_BISOGNO", label: "Call fatta: nessun bisogno" }],
 };
 

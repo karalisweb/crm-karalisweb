@@ -24,6 +24,7 @@ export const FASI: Fase[] = [
   { codice: "ATTESA_RISPOSTA", nome: "Invitati" },
   { codice: "PRONTO_CALL", nome: "Proponi la call", tuoTurno: "3. Proponi la call · si è iscritto o ti ha risposto" },
   { codice: "CALL_RICHIESTA", nome: "Call proposte" },
+  { codice: "DA_RISCRIVERE", nome: "Riscrivi", tuoTurno: "4. Riscrivi · dopo 5 giorni non ha prenotato la call" },
   { codice: "CALL_FISSATA", nome: "Call fissate" },
   { codice: "PRONTO_VENDITA", nome: "Call fatte" },
 ];
@@ -40,7 +41,7 @@ export interface PersonaTracciata {
   ultimaRisposta: Date | null;
   collegamento: { gia: boolean; chiesto: Date | null; accettato: Date | null };
   newsletter: { invitato: Date | null; iscritto: Date | null; risposta: Date | null };
-  call: { proposta: Date | null; fissata: Date | null; fatta: Date | null; esito: string | null };
+  call: { proposta: Date | null; riscritto: Date | null; fissata: Date | null; fatta: Date | null; esito: string | null };
   /** Il testo da copiare per il passo di oggi (invito o proposta di call), se tocca a lui. */
   testo: string | null;
   testoMancante: boolean;
@@ -89,6 +90,9 @@ export function tracciaLinkedin(
       testo = (m ? personalizza(conIlLink(m.testo, testi.linkCalendario), p) : personalizza(testoRichiestaCall(testi), p)) || null;
       testoMancante = !m && (!testi.richiestaCall.trim() || !testi.linkCalendario.trim());
       bozzaId = m?.id ?? null;
+    } else if (s.codice === "DA_RISCRIVERE") {
+      testo = personalizza(conIlLink(testi.sollecitoCall, testi.linkCalendario), p);
+      testoMancante = testi.sollecitoCall.includes("{link}") && !testi.linkCalendario.trim();
     } else if (s.codice === "PRONTO_INVITO") {
       const m = messaggi.get(`INVITO:${p.id}`);
       testo = (m ? personalizza(m.testo, p) : (s.percorso === "linkedin" || !s.percorso ? testi.invitoNewsletter : testi.invitoBlog).trim()) || null;
@@ -108,7 +112,7 @@ export function tracciaLinkedin(
       ultimaRisposta: ultima("RISPOSTA_A_COMMENTO")?.quando ?? null,
       collegamento: { gia: p.gradoLinkedin === 1 && !prima("COLLEGAMENTO_ACCETTATO"), chiesto: prima("COLLEGAMENTO_CHIESTO"), accettato: prima("COLLEGAMENTO_ACCETTATO") },
       newsletter: { invitato: prima("INVITO_MANDATO"), iscritto: prima("ISCRIZIONE"), risposta: prima("RISPOSTA_INVITO") },
-      call: { proposta: ultima("RICHIESTA_CALL")?.quando ?? null, fissata: ultima("CALL_PRENOTATA")?.quando ?? null, fatta: fatta?.quando ?? null, esito: fatta?.esito ?? null },
+      call: { proposta: ultima("RICHIESTA_CALL")?.quando ?? null, riscritto: ultima("SOLLECITO_CALL")?.quando ?? null, fissata: ultima("CALL_PRENOTATA")?.quando ?? null, fatta: fatta?.quando ?? null, esito: fatta?.esito ?? null },
       testo,
       testoMancante,
       bozzaId,

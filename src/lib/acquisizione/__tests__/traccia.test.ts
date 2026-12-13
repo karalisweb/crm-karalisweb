@@ -11,14 +11,14 @@ const persona = (interazioni: ReturnType<typeof i>[], extra: Partial<PersonaDelF
   linkedinUrl: `https://www.linkedin.com/in/mario-${n}`, facebookUrl: null, instagramUrl: null, socialPrincipale: "linkedin", gradoLinkedin: 2,
   interazioni, ...extra,
 });
-const CONFIG = { testi: { invitoNewsletter: "Ti va Mad Chef?", invitoBlog: "", richiestaCall: "Ci sentiamo {nome}? {link}", linkCalendario: "https://cal.example" }, limiti: LIMITI_DEFAULT };
+const CONFIG = { testi: { invitoNewsletter: "Ti va Mad Chef?", invitoBlog: "", richiestaCall: "Ci sentiamo {nome}? {link}", sollecitoCall: "Ciao {nome}, riprovo: {link}", linkCalendario: "https://cal.example" }, limiti: LIMITI_DEFAULT };
 
 describe("Sviluppo LinkedIn: le tre tappe con la data (v3.157)", () => {
   it("le fasi sono in fila: collegamento, newsletter, call", () => {
     const k = FASI.map((f) => f.codice);
     expect(k.indexOf("PRONTO_COLLEGAMENTO")).toBeLessThan(k.indexOf("PRONTO_INVITO"));
     expect(k.indexOf("PRONTO_INVITO")).toBeLessThan(k.indexOf("PRONTO_CALL"));
-    expect(FASI.filter((f) => f.tuoTurno).map((f) => f.codice)).toEqual(["PRONTO_COLLEGAMENTO", "PRONTO_INVITO", "PRONTO_CALL"]);
+    expect(FASI.filter((f) => f.tuoTurno).map((f) => f.codice)).toEqual(["PRONTO_COLLEGAMENTO", "PRONTO_INVITO", "PRONTO_CALL", "DA_RISCRIVERE"]);
   });
 
   it("date di collegamento, newsletter e call; risposte contate", () => {
@@ -30,6 +30,17 @@ describe("Sviluppo LinkedIn: le tre tappe con la data (v3.157)", () => {
     expect(t.newsletter.invitato).toEqual(giorniFa(12));
     expect(t.newsletter.iscritto).toEqual(giorniFa(3));
     expect(t.testo).toBe("Ci sentiamo Mario? https://cal.example");
+  });
+
+  it("call proposta da 5 giorni e non prenotata: tocca a te riscrivere, poi si aspetta (v3.161)", () => {
+    const prima = [i("COMMENTO", 30), i("RISPOSTA_A_COMMENTO", 29), i("COLLEGAMENTO_ACCETTATO", 18), i("INVITO_MANDATO", 12), i("ISCRIZIONE", 10), i("RICHIESTA_CALL", 5)];
+    const t = tracciaLinkedin([persona(prima)], [], CONFIG, OGGI).persone[0];
+    expect(t.stato.codice).toBe("DA_RISCRIVERE");
+    expect(t.testo).toBe("Ciao Mario, riprovo: https://cal.example");
+    const dopo = tracciaLinkedin([persona([...prima, i("SOLLECITO_CALL", 0)])], [], CONFIG, OGGI).persone[0];
+    expect(dopo.stato.codice).toBe("CALL_RICHIESTA");
+    expect(dopo.call.riscritto).toEqual(OGGI);
+    expect(dopo.testo).toBeNull();
   });
 
   it("collegato da 2 giorni: invito fra 3 giorni, niente testo ancora", () => {

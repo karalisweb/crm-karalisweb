@@ -25,7 +25,7 @@ const KIND_MESSAGGI = ["RETE_DIRETTO", "RETE_CONTATTO", "RETE_PAGINA"];
  * del CRM, la copia della sera dell'artifact «Commenti LinkedIn», i giri degli agenti). Prima della v3.160.1 si contavano
  * solo quelli del CRM e i commenti non comparivano mai.
  */
-const PASSI_DI_ALESSIO = ["SEGUITO", "COMMENTO", "COLLEGAMENTO_CHIESTO", "INVITO_MANDATO", "RICHIESTA_CALL"] as const;
+const PASSI_DI_ALESSIO = ["SEGUITO", "COMMENTO", "COLLEGAMENTO_CHIESTO", "INVITO_MANDATO", "RICHIESTA_CALL", "SOLLECITO_CALL"] as const;
 
 /** Chi scrive nel CRM fatti che non sono un clic di Alessio di ieri. */
 const NON_DI_ALESSIO = ["crm", "calendario", "import"];

@@ -2350,6 +2350,12 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   validata da `messaggioSocialValido` in `catena-regole.ts`) nel giro orario o con `POST /api/schede/[id]/messaggio`
   («Un altro»). «Messaggio mandato» = `RICHIESTA_CALL` con `piattaforma` (`POST /api/acquisizione/fatto` ora la accetta)
   → `CONTATTATA`. Lista del mattino: voce `SOCIALE` (`lista.ts`).
+- **Riscrivi a chi non ha prenotato (v3.161)**: tipo `SOLLECITO_CALL` e stato calcolato `DA_RISCRIVERE` in
+  `acquisizione/stato.ts` (ultima `RICHIESTA_CALL` da `GIORNI_PRIMA_DI_RISCRIVERE` = 5 giorni, nessun `SOLLECITO_CALL`,
+  `fonte` diversa da `scheda`); dopo il sollecito torna `CALL_RICHIESTA`. `esceIl` = il maggiore fra 28 giorni dall'ultimo
+  segno e 14 giorni (`GIORNI_PER_RISPONDERE_ALLA_CALL`) dall'ultimo messaggio per la call; `contaSettimana()` riceve le
+  date `esceIl`. Testo: `testi.sollecitoCall` in `acquisizione_config` (vuoto = `SOLLECITO_CALL_DEFAULT`). Nessuna
+  migrazione: `tipo` è testo libero. `callDalCalendario()` riconosce la prenotazione anche da `DA_RISCRIVERE`.
 - **Conteggi del report (v3.160.1)**: `contaSettimana()` (`acquisizione/coda.ts`) riceve anche `fonte` della persona e
   `registrataDa`: `RICHIESTA_CALL` con `fonte: "scheda"` va in `messaggiAziende`, il resto in `richiesteCall`;
   `registrataDa: "crm"` non conta. `passiFuoriBni` (`daily-report.ts`) conta i passi di Alessio da ogni fonte tranne

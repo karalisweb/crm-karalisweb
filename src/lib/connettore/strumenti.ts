@@ -397,6 +397,7 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
         PRONTO_INVITO: "post nuovi; risposte ai commenti",
         ATTESA_RISPOSTA: "se si è iscritto alla newsletter o ha risposto all'invito; risposte ai commenti",
         CALL_RICHIESTA: "se ha risposto alla richiesta di call",
+        DA_RISCRIVERE: "se ha risposto alla richiesta di call (non ha prenotato: Alessio gli riscrive)",
       };
       const ultimo = (p: (typeof persone)[number], t: string) => [...p.interazioni].reverse().find((i) => i.tipo === t)?.quando ?? null;
       return {

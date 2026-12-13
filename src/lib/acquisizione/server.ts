@@ -94,7 +94,7 @@ export async function oggiAcquisizione(adesso = new Date()): Promise<OggiAcquisi
   const silenzi = persone
     .map((p) => statoPersona(p, p.interazioni, adesso))
     .filter((s) => s.codice === "USCITO" && s.motivo === "SILENZIO")
-    .map((s) => s.silenzioDal);
+    .map((s) => s.esceIl);
   const settimana = contaSettimana(persone.flatMap((p) => p.interazioni.map((i) => ({ ...i, fonte: p.fonte }))), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
   return { coda, settimana, testi: config.testi, limiti: config.limiti, persone: persone.length };
 }
@@ -122,7 +122,7 @@ export async function linkedinDiOggi(adesso = new Date()): Promise<LinkedinDiOgg
   const silenzi = persone
     .map((p) => statoPersona(p, p.interazioni, adesso))
     .filter((s) => s.codice === "USCITO" && s.motivo === "SILENZIO")
-    .map((s) => s.silenzioDal);
+    .map((s) => s.esceIl);
   const settimana = contaSettimana(persone.flatMap((p) => p.interazioni.map((i) => ({ ...i, fonte: p.fonte }))), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
   return { traccia: tracciaLinkedin(persone, bozze, config, adesso), settimana, testi: config.testi, limiti: config.limiti, copiaDel: copia?.createdAt ?? null };
 }
@@ -370,7 +370,7 @@ export async function callDalCalendario(appuntamenti: CalendarAppointment[], ade
     select: { id: true, nome: true, ruolo: true, aziendaNome: true, leadId: true, fonte: true, linkedinUrl: true, facebookUrl: true, instagramUrl: true, socialPrincipale: true, gradoLinkedin: true, interazioni: { select: { tipo: true, quando: true, esito: true }, orderBy: { quando: "asc" } } },
   });
   const persone = [...(await caricaFlusso()), ...titolari];
-  const candidati = persone.filter((p) => statoPersona(p, p.interazioni, adesso).codice === "CALL_RICHIESTA").map((p) => ({ id: p.id, nome: p.nome }));
+  const candidati = persone.filter((p) => ["CALL_RICHIESTA", "DA_RISCRIVERE"].includes(statoPersona(p, p.interazioni, adesso).codice)).map((p) => ({ id: p.id, nome: p.nome }));
   const registrate: string[] = [];
   for (const a of appuntamenti) {
     const id = chiHaPrenotato(a, candidati);

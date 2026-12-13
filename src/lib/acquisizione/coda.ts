@@ -14,7 +14,7 @@
  * Fanno eccezione le richieste di call minime e i commenti con la bozza dell'agente: quelli entrano sempre.
  */
 
-import { COMMENTI_PRIMA_DEL_PASSO, GIORNI_SILENZIO, percorsoDi, statoPersona, type InterazionePerStato, type Piattaforma, type StatoCalcolato, type Tipo } from "./stato";
+import { COMMENTI_PRIMA_DEL_PASSO, percorsoDi, statoPersona, type InterazionePerStato, type Piattaforma, type StatoCalcolato, type Tipo } from "./stato";
 
 // ─── Configurazione (Impostazioni → testi e limiti) ─────────────────────────
 
@@ -28,6 +28,8 @@ export interface TestiAcquisizione {
    * `{nome}` e `{azienda}` diventano quelli della persona.
    */
   richiestaCall: string;
+  /** v3.161: il messaggio a chi non ha prenotato. Stessi segnaposto della richiesta di call. */
+  sollecitoCall: string;
   linkCalendario: string;
 }
 
@@ -44,7 +46,11 @@ export interface LimitiAcquisizione {
   minuti: Record<TipoPasso, number>;
 }
 
-export const TESTI_DEFAULT: TestiAcquisizione = { invitoNewsletter: "", invitoBlog: "", richiestaCall: "", linkCalendario: "" };
+/** Chiede un giorno prima di dare il link: vale anche quando il calendario è pieno. */
+export const SOLLECITO_CALL_DEFAULT =
+  "Ciao {nome}, ti avevo proposto una chiacchierata per conoscerci meglio. So che il tempo è sempre poco, quindi nessuna fretta: se ti fa piacere, dimmi tu un giorno e un'ora comodi e mi organizzo io. Se preferisci, trovi i miei orari qui: {link}";
+
+export const TESTI_DEFAULT: TestiAcquisizione = { invitoNewsletter: "", invitoBlog: "", richiestaCall: "", sollecitoCall: SOLLECITO_CALL_DEFAULT, linkCalendario: "" };
 
 export const LIMITI_DEFAULT: LimitiAcquisizione = {
   minutiAlGiorno: 30,
@@ -72,6 +78,7 @@ export function normalizzaConfig(testiDb: unknown, limitiDb: unknown): { testi: 
       invitoNewsletter: testo(t.invitoNewsletter, ""),
       invitoBlog: testo(t.invitoBlog, ""),
       richiestaCall: testo(t.richiestaCall, ""),
+      sollecitoCall: testo(t.sollecitoCall, "").trim() ? testo(t.sollecitoCall, "") : SOLLECITO_CALL_DEFAULT,
       linkCalendario: testo(t.linkCalendario, ""),
     },
     limiti: {
@@ -231,7 +238,7 @@ function piuVicino(a: Passo, b: Passo): number {
 }
 
 const GIORNO = 86_400_000;
-const STATI_IN_ATTESA = ["COLLEGAMENTO_IN_ATTESA", "COLLEGATO", "ATTESA_RISPOSTA", "CALL_RICHIESTA", "CALL_FISSATA", "PRONTO_VENDITA"];
+const STATI_IN_ATTESA = ["COLLEGAMENTO_IN_ATTESA", "COLLEGATO", "ATTESA_RISPOSTA", "CALL_RICHIESTA", "DA_RISCRIVERE", "CALL_FISSATA", "PRONTO_VENDITA"];
 
 export function calcolaCoda(
   persone: PersonaDelFlusso[],
@@ -364,13 +371,13 @@ export function contaSettimana(
   interazioni: { tipo: string; quando: Date; fonte?: string | null; registrataDa?: string | null }[],
   settimana: { inizio: Date; fine: Date },
   obiettivo: number,
-  silenzioDal: (Date | null)[] = [],
+  usciteIl: (Date | null)[] = [],
 ): ContatoreSettimana {
   const dentro = (d: Date) => d >= settimana.inizio && d < settimana.fine;
   const n = (tipi: string[]) => interazioni.filter((i) => tipi.includes(i.tipo) && dentro(i.quando)).length;
   // Una richiesta partita in automatico dal CRM non l'ha fatta Alessio (la mail a Imedia dell'8/12).
   const chieste = interazioni.filter((i) => i.tipo === "RICHIESTA_CALL" && i.registrataDa !== "crm" && dentro(i.quando));
-  const uscitiPerSilenzio = silenzioDal.filter((d) => d && dentro(new Date(d.getTime() + GIORNI_SILENZIO * GIORNO))).length;
+  const uscitiPerSilenzio = usciteIl.filter((d) => d && dentro(d)).length;
   return {
     richiesteCall: chieste.filter((i) => i.fonte !== "scheda").length,
     obiettivo,

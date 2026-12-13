@@ -10,7 +10,8 @@
  * Percorso FB / IG:    2 commenti di Alessio → invito al blog o a Substack
  * Poi, su FB / IG:     2 risposte ai commenti, oppure risposta all'invito (l'iscrizione conta) → richiesta di call
  * Finché non risponde si continua a commentare (lavagna: "Non risponde: continui a commentare").
- * 4 settimane senza nessun segno suo → esce (silenzio). Vedi PROGETTO-ACQUISIZIONE-FUORI-BNI.md, cap. 4.
+ * Richiesta di call senza prenotazione per 5 giorni → Alessio gli riscrive, una volta sola (v3.161).
+ * 4 settimane senza nessun segno suo → esce (silenzio), ma mai prima di 14 giorni dall'ultimo messaggio per la call. Vedi PROGETTO-ACQUISIZIONE-FUORI-BNI.md, cap. 4.
  */
 
 export const TIPI = [
@@ -23,6 +24,7 @@ export const TIPI = [
   "ISCRIZIONE", // si è iscritto alla newsletter o al blog
   "RISPOSTA_INVITO", // ha risposto al messaggio d'invito
   "RICHIESTA_CALL", // Alessio gli ha mandato il link al calendario
+  "SOLLECITO_CALL", // v3.161: non aveva prenotato e Alessio gli ha riscritto (una volta sola)
   "CALL_PRENOTATA", // trovata nel calendario
   "CALL_FATTA", // esito: BISOGNO | NESSUN_BISOGNO
   "RIFIUTO", // ha rifiutato la call
@@ -60,6 +62,8 @@ export const STATI = [
   { codice: "ATTESA_RISPOSTA", numero: 4, nome: "Invito mandato: si aspetta una risposta" },
   { codice: "PRONTO_CALL", numero: 5, nome: "Pronto per la richiesta di call" },
   { codice: "CALL_RICHIESTA", numero: 6, nome: "Call richiesta" },
+  // v3.161: 5 giorni dopo la richiesta senza prenotazione tocca ad Alessio riscrivergli, una volta sola.
+  { codice: "DA_RISCRIVERE", numero: 6, nome: "Da riscrivere: non ha prenotato la call" },
   { codice: "CALL_FISSATA", numero: 7, nome: "Call fissata" },
   { codice: "PRONTO_VENDITA", numero: 8, nome: "Pronto per la call di vendita" },
   { codice: "USCITO", numero: 9, nome: "Uscito" },
@@ -75,6 +79,11 @@ export const RISPOSTE_PER_IL_COLLEGAMENTO = 2;
 export const GIORNI_PRIMA_DELL_INVITO = 5; // Alessio, 9/12: "dopo 5 giorni che ha accettato" (prima 4)
 /** Facebook e Instagram: 2 risposte ai commenti bastano per la call. */
 export const RISPOSTE_PER_LA_CALL = 2;
+
+/** Giorni dopo la richiesta di call senza prenotazione: poi gli si riscrive, una volta. */
+export const GIORNI_PRIMA_DI_RISCRIVERE = 5;
+/** Dopo una richiesta di call (o dopo avergli riscritto) ha almeno questi giorni per rispondere, prima di uscire per silenzio. */
+export const GIORNI_PER_RISPONDERE_ALLA_CALL = 14;
 
 /** I segni di vita suoi: fanno ripartire le 4 settimane. */
 const SEGNI_SUOI: Tipo[] = ["RISPOSTA_A_COMMENTO", "COLLEGAMENTO_ACCETTATO", "ISCRIZIONE", "RISPOSTA_INVITO", "CALL_PRENOTATA"];
@@ -109,6 +118,8 @@ export interface StatoCalcolato {
   daCommentare: boolean;
   /** Ultimo segno suo, o il primo commento di Alessio se non ha mai risposto: da qui contano le 4 settimane. */
   silenzioDal: Date | null;
+  /** Il giorno in cui esce per silenzio, se non dà nessun segno: 4 settimane, o 14 giorni dall'ultimo messaggio per la call. */
+  esceIl: Date | null;
   /** Solo per COLLEGATO: il giorno da cui si può mandare l'invito alla newsletter. */
   invitoDal?: Date | null;
 }
@@ -145,7 +156,13 @@ export function statoPersona(persona: PersonaPerStato, interazioni: InterazioneP
   const primoCommento = ordinate.find((i) => i.tipo === "COMMENTO") ?? null;
   const silenzioDal = segni.length ? segni[segni.length - 1].quando : primoCommento?.quando ?? null;
 
-  const base = { percorso, commenti, risposte, collegato, silenzioDal };
+  // Chi ha appena ricevuto la richiesta di call non esce prima di aver avuto il tempo di rispondere (v3.161).
+  const ultimoMessaggioCall = [ultima("RICHIESTA_CALL"), ultima("SOLLECITO_CALL")].reduce((m, i) => Math.max(m, i?.quando.getTime() ?? 0), 0);
+  const esceIl = silenzioDal
+    ? new Date(Math.max(silenzioDal.getTime() + GIORNI_SILENZIO * 86_400_000, ultimoMessaggioCall ? ultimoMessaggioCall + GIORNI_PER_RISPONDERE_ALLA_CALL * 86_400_000 : 0))
+    : null;
+
+  const base = { percorso, commenti, risposte, collegato, silenzioDal, esceIl };
   const fai = (codice: Codice, extra: { motivo?: MotivoUscita | null; daCommentare?: boolean; invitoDal?: Date | null } = {}): StatoCalcolato => {
     const s = STATI.find((x) => x.codice === codice)!;
     return { ...base, codice, numero: s.numero, nome: s.nome, motivo: extra.motivo ?? null, daCommentare: extra.daCommentare ?? false, invitoDal: extra.invitoDal ?? null };
@@ -161,9 +178,14 @@ export function statoPersona(persona: PersonaPerStato, interazioni: InterazioneP
   if (ha("CALL_PRENOTATA")) return fai("CALL_FISSATA");
 
   // 2. Prima della call: 4 settimane senza un segno suo → fuori.
-  if (silenzioDal && oggi.getTime() - silenzioDal.getTime() >= GIORNI_SILENZIO * 86_400_000) return fai("USCITO", { motivo: "SILENZIO" });
+  if (esceIl && oggi.getTime() >= esceIl.getTime()) return fai("USCITO", { motivo: "SILENZIO" });
 
-  if (ha("RICHIESTA_CALL")) return fai("CALL_RICHIESTA");
+  const richiesta = ultima("RICHIESTA_CALL");
+  if (richiesta) {
+    // I titolari delle schede azienda no: lì è un primo messaggio, non una relazione da riprendere.
+    const tardi = oggi.getTime() - richiesta.quando.getTime() >= GIORNI_PRIMA_DI_RISCRIVERE * 86_400_000;
+    return fai(tardi && !ha("SOLLECITO_CALL") && persona.fonte !== "scheda" ? "DA_RISCRIVERE" : "CALL_RICHIESTA");
+  }
 
   // v3.152: il titolare di una scheda azienda segue la regola della scheda: basta un suo segno (anche un mi piace) per
   // mandargli il messaggio; niente collegamento né invito alla newsletter. Prima si commenta e basta.
