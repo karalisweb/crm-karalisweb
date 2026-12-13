@@ -1,3 +1,4 @@
+import { conSegno } from "@/lib/giri";
 import { NextRequest, NextResponse } from "next/server";
 import { eseguiTurnoVendita } from "@/lib/vendita/trattative";
 
@@ -13,7 +14,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    const r = await eseguiTurnoVendita();
+    const r = await conSegno("vendita", () => eseguiTurnoVendita());
     console.log("[vendita] turno:", JSON.stringify(r));
     return NextResponse.json({ success: true, ...r });
   } catch (error) {

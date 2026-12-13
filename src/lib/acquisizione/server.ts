@@ -90,7 +90,8 @@ export interface OggiAcquisizione {
   persone: number;
 }
 
-export async function oggiAcquisizione(adesso = new Date()): Promise<OggiAcquisizione> {
+/** `settimanaDel` = un giorno della settimana da contare, se non è quella di adesso (la mail del lunedì). */
+export async function oggiAcquisizione(adesso = new Date(), settimanaDel = adesso): Promise<OggiAcquisizione> {
   const [persone, config] = await Promise.all([caricaFlusso(), caricaConfig()]);
   const bozze = await db.bozzaCommento.findMany({
     where: { stato: "DA_PUBBLICARE", personaId: { in: persone.map((p) => p.id) } },
@@ -101,7 +102,7 @@ export async function oggiAcquisizione(adesso = new Date()): Promise<OggiAcquisi
     .map((p) => statoPersona(p, p.interazioni, adesso, config.limiti.assenze))
     .filter((s) => s.codice === "USCITO" && s.motivo === "SILENZIO")
     .map((s) => s.esceIl);
-  const settimana = contaSettimana(persone.flatMap((p) => p.interazioni.map((i) => ({ ...i, fonte: p.fonte }))), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
+  const settimana = contaSettimana(persone.flatMap((p) => p.interazioni.map((i) => ({ ...i, fonte: p.fonte }))), settimanaDi(settimanaDel), config.limiti.obiettivoSettimana, silenzi);
   return { coda, settimana, testi: config.testi, limiti: config.limiti, persone: persone.length };
 }
 
@@ -134,8 +135,8 @@ export async function linkedinDiOggi(adesso = new Date()): Promise<LinkedinDiOgg
 }
 
 /** Solo il contatore (per il rapporto del mattino). */
-export async function contatoreSettimana(adesso = new Date()): Promise<ContatoreSettimana> {
-  const o = await oggiAcquisizione(adesso);
+export async function contatoreSettimana(adesso = new Date(), settimanaDel = adesso): Promise<ContatoreSettimana> {
+  const o = await oggiAcquisizione(adesso, settimanaDel);
   return o.settimana;
 }
 

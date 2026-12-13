@@ -1,3 +1,4 @@
+import { conSegno } from "@/lib/giri";
 import { NextRequest, NextResponse } from "next/server";
 import { eseguiTurnoRicerca } from "@/lib/ricerca/cercatore";
 
@@ -14,7 +15,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    const r = await eseguiTurnoRicerca();
+    const r = await conSegno("esploratore", () => eseguiTurnoRicerca());
     console.log("[ricerca]", JSON.stringify({ ...r, passi: r.passi.length }));
     return NextResponse.json({ success: true, ...r });
   } catch (error) {

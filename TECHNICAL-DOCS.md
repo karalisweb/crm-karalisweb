@@ -2350,6 +2350,13 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   validata da `messaggioSocialValido` in `catena-regole.ts`) nel giro orario o con `POST /api/schede/[id]/messaggio`
   («Un altro»). «Messaggio mandato» = `RICHIESTA_CALL` con `piattaforma` (`POST /api/acquisizione/fatto` ora la accetta)
   → `CONTATTATA`. Lista del mattino: voce `SOCIALE` (`lista.ts`).
+- **Giri saltati (v3.163)**: `lib/giri.ts` + `giri-regole.ts` (pure). `conSegno(nome, lavoro)` avvolge i cron `schede`,
+  `esploratore`, `vendita`, `sync-calendar` e tiene una riga al giorno in `agent_runs` (id `giro:<nome>:<giorno>`, sempre
+  `FATTO`, `input.riuscito`). `POST /api/agenti/browser/specchio` accetta `giri: [{giorno, mattina, pomeriggio}]` e
+  scrive `giro:copia:<giorno>`; vale come copia della sera solo se arrivata dopo le 16. I giri li ricava il task locale
+  `copia-artifact-crm` dal campo `giro` dei post di oggi (se non ce ne sono, dalle righe `- GG/MM mattina|pomeriggio` di
+  `config/regole.lezioni`). `giriSaltatiIeri()` → `DatiReport.giriSaltati`. Un lavoro del server mai visto nelle due
+  settimane prima non dà allarme. `contatoreSettimana(adesso, settimanaDel)`: il report passa ieri.
 - **Assenze di Alessio (v3.162)**: `acquisizione/assenze.ts` (pure): `scadenza(da, giorni, assenze)` salta i giorni di
   assenza (mezzanotte di Roma, estremi compresi), `situazioneAssenze()` = via adesso / prossima entro 14 giorni / rientro
   da meno di `GIORNI_RIENTRO` (7). Dati in `acquisizione_config.limiti.assenze` (`[{dal, al}]`; chiave assente =

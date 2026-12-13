@@ -1,3 +1,4 @@
+import { conSegno } from "@/lib/giri";
 import { NextRequest, NextResponse } from "next/server";
 import { giroSchede } from "@/lib/schede/catena";
 
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    const g = await giroSchede(new Date());
+    const g = await conSegno("schede", () => giroSchede(new Date()));
     console.log("[schede]", JSON.stringify({ nuove: g.nuoveSchede, analizzate: g.analizzate.length, titolari: g.titolari.length, bozze: g.bozze.length, risposte: g.risposte, errori: g.errori.length }));
     return NextResponse.json({ success: true, ...g });
   } catch (error) {

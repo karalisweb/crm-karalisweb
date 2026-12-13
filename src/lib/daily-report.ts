@@ -6,6 +6,7 @@ import { KIND_AVVISO_SETTORE, MESSAGGI_121_AL_GIORNO } from "@/lib/agents/avvisi
 import { promemoriaVendita } from "@/lib/vendita/config";
 import { caricaAssenze, contatoreSettimana } from "@/lib/acquisizione/server";
 import type { ContatoreSettimana } from "@/lib/acquisizione/coda";
+import { giriSaltatiIeri } from "@/lib/giri";
 import { giornoInParole, situazioneAssenze } from "@/lib/acquisizione/assenze";
 
 /**
@@ -62,6 +63,10 @@ export interface DatiReport {
   fuoriBni?: ContatoreSettimana | null;
   /** v3.162: Alessio è via fino a questo giorno (in parole), o null. */
   viaFinoAl?: string | null;
+  /** v3.163: i giri automatici che ieri non sono partiti, già in parole. */
+  giriSaltati?: string[];
+  /** Lunedì: la mail parla di ieri, quindi i numeri sono quelli della settimana appena finita. */
+  settimanaFinita?: boolean;
 }
 
 // Il punto delle migliaia anche sotto 10.000 (l'italiano di Intl lo toglie: "8000").
@@ -127,8 +132,9 @@ export function componiReport(d: DatiReport): { oggetto: string; testo: string; 
   const oggetto = "📅 Com'è andata ieri";
 
   const blocchi: [string, string[]][] = [
+    ...(d.giriSaltati?.length ? ([["⚠️ IERI NON È PARTITO", d.giriSaltati]] as [string, string[]][]) : []),
     ["📅 IERI", r.ieri],
-    ...(r.fuoriBni.length ? ([["🎯 FUORI BNI, QUESTA SETTIMANA", r.fuoriBni]] as [string, string[]][]) : []),
+    ...(r.fuoriBni.length ? ([[d.settimanaFinita ? "🎯 FUORI BNI, LA SETTIMANA SCORSA" : "🎯 FUORI BNI, QUESTA SETTIMANA", r.fuoriBni]] as [string, string[]][]) : []),
     ["💰 SOLDI", r.soldi],
   ];
 
@@ -182,11 +188,15 @@ export async function raccogliDati(adesso = new Date()): Promise<DatiReport> {
       db.approvalItem.count({ where: { status: "IN_ATTESA" } }),
     ]);
   const vendita = await promemoriaVendita(adesso).catch(() => []);
-  const fuoriBni = await contatoreSettimana(adesso).catch((err) => {
+  const fuoriBni = await contatoreSettimana(adesso, finestra.gte).catch((err) => {
     console.error("[daily-report] contatore fuori BNI:", err);
     return null;
   });
 
+  const saltati = await giriSaltatiIeri(adesso).catch((err) => {
+    console.error("[daily-report] giri saltati:", err);
+    return [];
+  });
   const via = await caricaAssenze().then((a) => situazioneAssenze(a, adesso).adesso).catch(() => null);
 
   return {
@@ -212,6 +222,8 @@ export async function raccogliDati(adesso = new Date()): Promise<DatiReport> {
     daSistemare: { presentazioniFerme: ferme, segnalazioni },
     cassettaTotale,
     fuoriBni,
+    giriSaltati: saltati,
+    settimanaFinita: adesso.toLocaleDateString("en-US", { timeZone: "Europe/Rome", weekday: "short" }) === "Mon",
     viaFinoAl: via ? giornoInParole(via.al) : null,
     url: (process.env.NEXTAUTH_URL || "https://crm.karalisdemo.it").replace(/\/$/, ""),
   };

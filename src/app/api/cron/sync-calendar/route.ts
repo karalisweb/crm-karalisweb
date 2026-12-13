@@ -1,3 +1,4 @@
+import { conSegno } from "@/lib/giri";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getRecentAppointments } from "@/lib/google-calendar";
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
   console.log("[calendario BNI]", JSON.stringify(incontriBni));
 
   try {
-    const appointments = await getRecentAppointments(24);
+    const appointments = await conSegno("calendario", () => getRecentAppointments(24));
 
     // Acquisizione fuori BNI (v3.139, D4): chi aveva la call richiesta e ha prenotato → CALL_PRENOTATA.
     let fuoriBni: { registrate: string[] } | { errore: string };

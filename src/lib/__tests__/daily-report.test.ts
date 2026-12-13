@@ -46,8 +46,21 @@ describe("report del mattino — fuori BNI (v3.139)", () => {
     expect(con).toContain("Primi messaggi ad aziende: 2");
     expect(componiReport({ ...base, fuoriBni: { ...f, messaggiAziende: 0 } }).testo).not.toContain("ad aziende");
   });
+  it("di lunedì i numeri sono della settimana scorsa (v3.163)", () => {
+    const f = { richiesteCall: 2, obiettivo: 10, risposte: 0, callFissate: 0, callFatte: 0, uscitiPerSilenzio: 0 };
+    expect(componiReport({ ...base, fuoriBni: f, settimanaFinita: true }).testo).toContain("LA SETTIMANA SCORSA");
+  });
   it("senza contatore il blocco non c'è", () => {
     expect(componiReport(base).testo).not.toContain("FUORI BNI");
+  });
+});
+
+describe("report del mattino — giri non partiti (v3.163)", () => {
+  it("in cima, solo se qualcosa non è partito", () => {
+    const t = componiReport({ ...base, giriSaltati: ["Commenti LinkedIn: il giro della mattina non risulta fatto"] }).testo;
+    expect(t.indexOf("IERI NON È PARTITO")).toBeGreaterThan(0);
+    expect(t.indexOf("IERI NON È PARTITO")).toBeLessThan(t.indexOf("121 fatti"));
+    expect(componiReport({ ...base, giriSaltati: [] }).testo).not.toContain("NON È PARTITO");
   });
 });
 

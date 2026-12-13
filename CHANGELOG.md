@@ -14,6 +14,16 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.163.0] - 2026-12-13
+
+### Added
+- **Mail delle 6: «Ieri non è partito»** (Alessio, 13/12: "Sì, avvisami"). In cima alla mail, solo se serve: il giro dei
+  commenti LinkedIn della mattina o del pomeriggio che non risulta fatto, la copia della sera non arrivata (Mac spento), i
+  lavori del server fermi o sempre in errore (aziende, ricerca, calendario, vendita). Senza dati certi non dice niente.
+
+### Fixed
+- La mail del lunedì mostrava a zero i numeri della settimana appena iniziata: ora mostra «La settimana scorsa».
+
 ## [3.162.0] - 2026-12-13
 
 ### Added
