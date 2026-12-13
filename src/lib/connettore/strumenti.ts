@@ -12,6 +12,7 @@ import {
   caricaIstruzioni,
   contatoreSettimana,
   ErroreAcquisizione,
+  caricaAssenze,
   oggiAcquisizione,
   proponiBozza,
   registraInterazione,
@@ -370,9 +371,9 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
     }
 
     case "profili_da_controllare": {
-      const persone = await caricaFlusso();
+      const [persone, assenze] = await Promise.all([caricaFlusso(), caricaAssenze()]);
       const vivi = persone
-        .map((p) => ({ p, stato: statoPersona(p, p.interazioni, adesso) }))
+        .map((p) => ({ p, stato: statoPersona(p, p.interazioni, adesso, assenze) }))
         // Chi non ha niente da far leggere (tocca ad Alessio, o la call è in calendario) non prende un posto dei 20.
         .filter((x) => !["USCITO", "CLIENTE", "PRONTO_CALL", "CALL_FISSATA", "PRONTO_VENDITA"].includes(x.stato.codice))
         .sort((a, b) => b.stato.numero - a.stato.numero || b.stato.risposte - a.stato.risposte || b.stato.commenti - a.stato.commenti || a.p.nome.localeCompare(b.p.nome));
@@ -461,6 +462,7 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
           interazioni: { select: { tipo: true, quando: true, esito: true } },
         },
       });
+      const assenze = await caricaAssenze();
       return {
         trovate: trovate.map((p) => ({
           persona_id: p.id,
@@ -471,14 +473,14 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
           instagram: p.instagramUrl,
           fonte: p.fonte,
           bni: !!p.bniMembroId || p.fonte === "bni",
-          stato: p.interazioni.length ? statoPersona(p, p.interazioni, adesso).nome : "nessuna interazione",
+          stato: p.interazioni.length ? statoPersona(p, p.interazioni, adesso, assenze).nome : "nessuna interazione",
         })),
       };
     }
 
     case "leggi_persona": {
       const p = await personaOErrore(arg.persona_id);
-      const stato = statoPersona(p, p.interazioni, adesso);
+      const stato = statoPersona(p, p.interazioni, adesso, await caricaAssenze());
       return {
         persona_id: p.id,
         nome: p.nome,
@@ -521,7 +523,7 @@ async function eseguiDentro(ctx: { userId: string }, nome: string, arg: Record<s
         ctx.userId,
       );
       const dopo = await personaOErrore(p.id);
-      return { ok: true, nuova: r.nuova, stato_ora: statoPersona(dopo, dopo.interazioni, adesso).nome };
+      return { ok: true, nuova: r.nuova, stato_ora: statoPersona(dopo, dopo.interazioni, adesso, await caricaAssenze()).nome };
     }
 
     case "esci": {

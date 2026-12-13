@@ -12,6 +12,7 @@ import { Check, ChevronRight, Copy, ExternalLink, ListChecks, LogOut, X } from "
 import type { ContatoreSettimana, LimitiAcquisizione, TestiAcquisizione } from "@/lib/acquisizione/coda";
 import { MOTIVI_USCITA, NOMI_MOTIVO } from "@/lib/acquisizione/stato";
 import { FASI } from "@/lib/acquisizione/traccia";
+import { giornoInParole, type Assenza, type SituazioneAssenze } from "@/lib/acquisizione/assenze";
 
 /**
  * Sviluppo LinkedIn (v3.157, schermate approvate da Alessio il 9/12; prima «Passi di oggi»): ogni persona con le sue
@@ -37,7 +38,7 @@ interface PersonaT {
   bozzaId: string | null;
 }
 interface Dati {
-  traccia: { persone: PersonaT[]; conteggi: Record<string, number>; usciti: number };
+  traccia: { persone: PersonaT[]; conteggi: Record<string, number>; usciti: number; assenza: SituazioneAssenze; ripartiDa: string[] };
   settimana: ContatoreSettimana;
   testi: TestiAcquisizione;
   limiti: LimitiAcquisizione;
@@ -180,8 +181,39 @@ function TestiELimiti({ testi, limiti, salvato, errore }: { testi: TestiAcquisiz
         {numero("richiesteCallMinime", "Richieste di call al giorno (minimo)")}
         {numero("giorniTraCommenti", "Giorni tra due commenti (senza bozza)")}
       </div>
+      <Assenze assenze={l.assenze} cambia={(assenze) => setL({ ...l, assenze })} />
       <Button size="sm" disabled={occupato} onClick={salva}>Salva</Button>
     </div>
+  );
+}
+
+/** v3.162: quando Alessio è via. Si salvano con il resto di «Testi e limiti». */
+function Assenze({ assenze, cambia }: { assenze: Assenza[]; cambia: (a: Assenza[]) => void }) {
+  const metti = (i: number, k: keyof Assenza, v: string) => cambia(assenze.map((a, j) => (j === i ? { ...a, [k]: v } : a)));
+  return (
+    <div className="space-y-2">
+      <div className="text-sm font-medium">Quando sei via</div>
+      <p className="text-xs text-muted-foreground">In questi giorni (compresi il primo e l&apos;ultimo) nessuno esce per silenzio.</p>
+      {assenze.map((a, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
+          <label className="flex items-center gap-1.5">dal <Input type="date" className="w-40" value={a.dal} max={a.al || undefined} onChange={(e) => metti(i, "dal", e.target.value)} /></label>
+          <label className="flex items-center gap-1.5">al <Input type="date" className="w-40" value={a.al} min={a.dal || undefined} onChange={(e) => metti(i, "al", e.target.value)} /></label>
+          <Button size="sm" variant="ghost" onClick={() => cambia(assenze.filter((_, j) => j !== i))}>Togli</Button>
+        </div>
+      ))}
+      <Button size="sm" variant="outline" onClick={() => cambia([...assenze, { dal: "", al: "" }])}>Aggiungi un periodo</Button>
+    </div>
+  );
+}
+
+/** La riga sulle assenze, solo quando serve: mentre è via o nelle due settimane prima. */
+function AvvisoAssenza({ a }: { a: SituazioneAssenze }) {
+  const p = a.adesso ?? a.prossima;
+  if (!p) return null;
+  return (
+    <p className="rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
+      {a.adesso ? <>Sei via fino al <b>{giornoInParole(p.al)}</b>: nessuno esce per silenzio. Al rientro trovi qui le persone da cui ripartire.</> : <>Dal <b>{giornoInParole(p.dal)}</b> al <b>{giornoInParole(p.al)}</b> sei via: in quei giorni nessuno esce per silenzio.</>}
+    </p>
   );
 }
 
@@ -370,6 +402,7 @@ export default function SviluppoLinkedinPage() {
   const [d, setD] = useState<Dati | null>(null);
   const [errore, setErrore] = useState<Errore | null>(null);
   const [fase, setFase] = useState<string>("TU");
+  const [tuttiAlRientro, setTuttiAlRientro] = useState(false);
 
   const carica = useCallback(async () => {
     try {
@@ -401,6 +434,7 @@ export default function SviluppoLinkedinPage() {
   );
 
   const persone = d?.traccia.persone ?? [];
+  const riparti = tuttiAlRientro ? [] : (d?.traccia.ripartiDa ?? []).flatMap((id) => persone.filter((p) => p.id === id));
   const tuoi = FASI.filter((f) => f.tuoTurno);
   const nTu = tuoi.reduce((n, f) => n + (d?.traccia.conteggi[f.codice] ?? 0), 0);
 
@@ -427,6 +461,7 @@ export default function SviluppoLinkedinPage() {
         <div className="space-y-2">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}</div>
       ) : (
         <>
+          <AvvisoAssenza a={d.traccia.assenza} />
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             <BottoneFase attiva={fase === "TU"} tuo onClick={() => setFase("TU")} nome="Tocca a te" n={nTu} />
             <span className="self-center px-1 text-muted-foreground/40">|</span>
@@ -436,6 +471,11 @@ export default function SviluppoLinkedinPage() {
           {fase === "TU" ? (
             nTu === 0 ? (
               <Card><CardContent className="p-4 text-sm text-muted-foreground">Oggi qui non c&apos;è niente da fare: i commenti li trovi in Commenti LinkedIn.</CardContent></Card>
+            ) : riparti.length ? (
+              <div className="space-y-2">
+                <Gruppo titolo="Riparti da qui · i più vicini alla call" persone={riparti} fai={fai} />
+                {nTu > riparti.length && <button className="text-sm text-muted-foreground underline" onClick={() => setTuttiAlRientro(true)}>Mostra tutti ({nTu})</button>}
+              </div>
             ) : (
               tuoi.map((f) => <Gruppo key={f.codice} titolo={f.tuoTurno!} persone={persone.filter((p) => p.stato.codice === f.codice)} fai={fai} />)
             )

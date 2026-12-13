@@ -5,6 +5,7 @@
  * Ordine delle tappe e dei gruppi "tocca a te": prima il collegamento, poi la newsletter, per ultima la call.
  */
 import { conIlLink, personalizza, profiloSu, testoRichiestaCall, type BozzaPerCoda, type LimitiAcquisizione, type PersonaDelFlusso, type TestiAcquisizione } from "./coda";
+import { QUANTI_AL_RIENTRO, situazioneAssenze, type SituazioneAssenze } from "./assenze";
 import { statoPersona, type Codice } from "./stato";
 
 export interface Fase {
@@ -52,7 +53,14 @@ export interface Traccia {
   persone: PersonaTracciata[];
   conteggi: Partial<Record<Codice, number>>;
   usciti: number;
+  /** v3.162: se Alessio è via, sta per andare o è appena rientrato. */
+  assenza: SituazioneAssenze;
+  /** Al rientro: gli id da cui ripartire, i più vicini alla call prima. Vuota negli altri giorni. */
+  ripartiDa: string[];
 }
+
+/** Al rientro si riparte da chi è più vicino alla call. */
+const ORDINE_RIENTRO: Codice[] = ["PRONTO_CALL", "DA_RISCRIVERE", "PRONTO_INVITO", "PRONTO_COLLEGAMENTO"];
 
 export function tracciaLinkedin(
   persone: PersonaDelFlusso[],
@@ -73,7 +81,7 @@ export function tracciaLinkedin(
   const conteggi: Partial<Record<Codice, number>> = {};
   let usciti = 0;
   for (const p of persone) {
-    const s = statoPersona(p, p.interazioni, oggi);
+    const s = statoPersona(p, p.interazioni, oggi, config.limiti.assenze);
     if (fuori.includes(s.codice)) {
       usciti++;
       continue;
@@ -120,5 +128,9 @@ export function tracciaLinkedin(
   }
   // Nello stesso gruppo prima chi ha risposto di più, poi chi ha risposto più di recente.
   out.sort((a, b) => b.risposte - a.risposte || (b.ultimaRisposta?.getTime() ?? 0) - (a.ultimaRisposta?.getTime() ?? 0) || a.nome.localeCompare(b.nome));
-  return { persone: out, conteggi, usciti };
+  const assenza = situazioneAssenze(config.limiti.assenze, oggi);
+  const ripartiDa = assenza.rientro
+    ? ORDINE_RIENTRO.flatMap((c) => out.filter((p) => p.stato.codice === c)).slice(0, QUANTI_AL_RIENTRO).map((p) => p.id)
+    : [];
+  return { persone: out, conteggi, usciti, assenza, ripartiDa };
 }

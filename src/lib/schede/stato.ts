@@ -8,6 +8,8 @@
  */
 
 /** La lista di controllo dell'Analista: sempre le stesse voci. */
+import { scadenza, type Assenza } from "@/lib/acquisizione/assenze";
+
 export const VOCI = [
   "sito_telefono", // si legge bene da telefono?
   "chiarezza_offerta", // si capisce cosa vendono e a chi?
@@ -133,6 +135,8 @@ export interface StatoScheda {
   titolareAttivo: boolean;
   /** Da quando contano le 4 settimane (solo in riscaldamento). */
   silenzioDal: Date | null;
+  /** Il giorno in cui esce senza un suo segno (solo in riscaldamento); le assenze di Alessio non contano (v3.162). */
+  esceIl: Date | null;
 }
 
 const fai = (codice: CodiceScheda, extra: Partial<Omit<StatoScheda, "codice" | "nome">> = {}): StatoScheda => ({
@@ -142,6 +146,7 @@ const fai = (codice: CodiceScheda, extra: Partial<Omit<StatoScheda, "codice" | "
   nota: extra.nota ?? null,
   titolareAttivo: extra.titolareAttivo ?? false,
   silenzioDal: extra.silenzioDal ?? null,
+  esceIl: extra.esceIl ?? null,
 });
 
 /**
@@ -169,7 +174,7 @@ export function canaleSocialFermi(social: SocialTitolare[]): "linkedin" | "insta
 const motivoScarto = (m: string | null | undefined): MotivoScarto =>
   (MOTIVI_SCARTO as readonly string[]).includes(m ?? "") ? (m as MotivoScarto) : "ALESSIO";
 
-export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], interazioni: InterazioneTitolare[], oggi: Date): StatoScheda {
+export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], interazioni: InterazioneTitolare[], oggi: Date, assenze: Assenza[] = []): StatoScheda {
   const ha = (t: Passo) => passi.some((p) => p.tipo === t);
   const attivo = titolareAttivo(social, oggi);
 
@@ -202,8 +207,9 @@ export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], inte
 
   const prima = ordinate.find((i) => MOSSE_DI_ALESSIO.includes(i.tipo)) ?? null;
   if (prima) {
-    if (oggi.getTime() - prima.quando.getTime() >= GIORNI_SILENZIO_SCHEDA * 86_400_000) return fai("CHIUSA", { ...extra, motivo: "SILENZIO" });
-    return fai("IN_RISCALDAMENTO", { ...extra, silenzioDal: prima.quando });
+    const esceIl = scadenza(prima.quando, GIORNI_SILENZIO_SCHEDA, assenze);
+    if (oggi.getTime() >= esceIl.getTime()) return fai("CHIUSA", { ...extra, motivo: "SILENZIO" });
+    return fai("IN_RISCALDAMENTO", { ...extra, silenzioDal: prima.quando, esceIl });
   }
   // Approvata, niente ancora fatto: attivo → si scalda; fermo ovunque → messaggio con 3 idee di post su LinkedIn o
   // Instagram (v3.160); senza né l'uno né l'altro → si porta nei 121.

@@ -11,8 +11,11 @@
  * Poi, su FB / IG:     2 risposte ai commenti, oppure risposta all'invito (l'iscrizione conta) → richiesta di call
  * Finché non risponde si continua a commentare (lavagna: "Non risponde: continui a commentare").
  * Richiesta di call senza prenotazione per 5 giorni → Alessio gli riscrive, una volta sola (v3.161).
+ * Mentre Alessio è via (assenze.ts) l'orologio del silenzio sta fermo.
  * 4 settimane senza nessun segno suo → esce (silenzio), ma mai prima di 14 giorni dall'ultimo messaggio per la call. Vedi PROGETTO-ACQUISIZIONE-FUORI-BNI.md, cap. 4.
  */
+
+import { scadenza, type Assenza } from "./assenze";
 
 export const TIPI = [
   "SEGUITO", // Alessio ha messo "segui"
@@ -140,7 +143,7 @@ export function percorsoDi(p: PersonaPerStato): Piattaforma | null {
 const motivoValido = (m: string | null | undefined): MotivoUscita =>
   (MOTIVI_USCITA as readonly string[]).includes(m ?? "") ? (m as MotivoUscita) : "ALTRO";
 
-export function statoPersona(persona: PersonaPerStato, interazioni: InterazionePerStato[], oggi: Date): StatoCalcolato {
+export function statoPersona(persona: PersonaPerStato, interazioni: InterazionePerStato[], oggi: Date, assenze: Assenza[] = []): StatoCalcolato {
   const ordinate = [...interazioni].sort((a, b) => a.quando.getTime() - b.quando.getTime());
   const conta = (t: Tipo) => ordinate.filter((i) => i.tipo === t).length;
   const ultima = (t: Tipo) => [...ordinate].reverse().find((i) => i.tipo === t) ?? null;
@@ -159,7 +162,12 @@ export function statoPersona(persona: PersonaPerStato, interazioni: InterazioneP
   // Chi ha appena ricevuto la richiesta di call non esce prima di aver avuto il tempo di rispondere (v3.161).
   const ultimoMessaggioCall = [ultima("RICHIESTA_CALL"), ultima("SOLLECITO_CALL")].reduce((m, i) => Math.max(m, i?.quando.getTime() ?? 0), 0);
   const esceIl = silenzioDal
-    ? new Date(Math.max(silenzioDal.getTime() + GIORNI_SILENZIO * 86_400_000, ultimoMessaggioCall ? ultimoMessaggioCall + GIORNI_PER_RISPONDERE_ALLA_CALL * 86_400_000 : 0))
+    ? new Date(
+        Math.max(
+          scadenza(silenzioDal, GIORNI_SILENZIO, assenze).getTime(),
+          ultimoMessaggioCall ? scadenza(new Date(ultimoMessaggioCall), GIORNI_PER_RISPONDERE_ALLA_CALL, assenze).getTime() : 0,
+        ),
+      )
     : null;
 
   const base = { percorso, commenti, risposte, collegato, silenzioDal, esceIl };

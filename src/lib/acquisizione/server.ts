@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { settimanaDi } from "@/lib/agents/bni-regole";
 import { creaTrattativa } from "@/lib/vendita/trattative";
 import type { CalendarAppointment } from "@/lib/google-calendar";
+import type { Assenza } from "./assenze";
 import { chiaveInterazione, MOTIVI_USCITA, statoPersona, TIPI, type Tipo } from "./stato";
 import {
   calcolaCoda,
@@ -35,6 +36,11 @@ export class ErroreAcquisizione extends Error {
 export async function caricaConfig(): Promise<{ testi: TestiAcquisizione; limiti: LimitiAcquisizione }> {
   const r = await db.acquisizioneConfig.findUnique({ where: { id: "default" } });
   return normalizzaConfig(r?.testi, r?.limiti);
+}
+
+/** Le assenze di Alessio, per chi calcola uno stato (v3.162). */
+export async function caricaAssenze(): Promise<Assenza[]> {
+  return (await caricaConfig()).limiti.assenze;
 }
 
 export async function salvaConfig(input: { testi?: unknown; limiti?: unknown }) {
@@ -92,7 +98,7 @@ export async function oggiAcquisizione(adesso = new Date()): Promise<OggiAcquisi
   });
   const coda = soloPassiDelCrm(calcolaCoda(persone, bozze, config, adesso));
   const silenzi = persone
-    .map((p) => statoPersona(p, p.interazioni, adesso))
+    .map((p) => statoPersona(p, p.interazioni, adesso, config.limiti.assenze))
     .filter((s) => s.codice === "USCITO" && s.motivo === "SILENZIO")
     .map((s) => s.esceIl);
   const settimana = contaSettimana(persone.flatMap((p) => p.interazioni.map((i) => ({ ...i, fonte: p.fonte }))), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
@@ -120,7 +126,7 @@ export async function linkedinDiOggi(adesso = new Date()): Promise<LinkedinDiOgg
     db.interazione.findFirst({ where: { registrataDa: "artifact" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
   ]);
   const silenzi = persone
-    .map((p) => statoPersona(p, p.interazioni, adesso))
+    .map((p) => statoPersona(p, p.interazioni, adesso, config.limiti.assenze))
     .filter((s) => s.codice === "USCITO" && s.motivo === "SILENZIO")
     .map((s) => s.esceIl);
   const settimana = contaSettimana(persone.flatMap((p) => p.interazioni.map((i) => ({ ...i, fonte: p.fonte }))), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
@@ -370,7 +376,8 @@ export async function callDalCalendario(appuntamenti: CalendarAppointment[], ade
     select: { id: true, nome: true, ruolo: true, aziendaNome: true, leadId: true, fonte: true, linkedinUrl: true, facebookUrl: true, instagramUrl: true, socialPrincipale: true, gradoLinkedin: true, interazioni: { select: { tipo: true, quando: true, esito: true }, orderBy: { quando: "asc" } } },
   });
   const persone = [...(await caricaFlusso()), ...titolari];
-  const candidati = persone.filter((p) => ["CALL_RICHIESTA", "DA_RISCRIVERE"].includes(statoPersona(p, p.interazioni, adesso).codice)).map((p) => ({ id: p.id, nome: p.nome }));
+  const assenze = await caricaAssenze();
+  const candidati = persone.filter((p) => ["CALL_RICHIESTA", "DA_RISCRIVERE"].includes(statoPersona(p, p.interazioni, adesso, assenze).codice)).map((p) => ({ id: p.id, nome: p.nome }));
   const registrate: string[] = [];
   for (const a of appuntamenti) {
     const id = chiHaPrenotato(a, candidati);

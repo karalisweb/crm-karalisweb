@@ -14,6 +14,7 @@
  * Fanno eccezione le richieste di call minime e i commenti con la bozza dell'agente: quelli entrano sempre.
  */
 
+import { ASSENZE_INIZIALI, normalizzaAssenze, type Assenza } from "./assenze";
 import { COMMENTI_PRIMA_DEL_PASSO, percorsoDi, statoPersona, type InterazionePerStato, type Piattaforma, type StatoCalcolato, type Tipo } from "./stato";
 
 // ─── Configurazione (Impostazioni → testi e limiti) ─────────────────────────
@@ -44,6 +45,8 @@ export interface LimitiAcquisizione {
   giorniTraCommenti: number;
   /** Minuti stimati per ogni passo. */
   minuti: Record<TipoPasso, number>;
+  /** v3.162: quando Alessio è via; in quei giorni nessuno esce per silenzio. */
+  assenze: Assenza[];
 }
 
 /** Chiede un giorno prima di dare il link: vale anche quando il calendario è pieno. */
@@ -58,6 +61,7 @@ export const LIMITI_DEFAULT: LimitiAcquisizione = {
   obiettivoSettimana: 10,
   giorniTraCommenti: 2,
   minuti: { CALL: 3, INVITO: 2, COLLEGAMENTO: 1, COMMENTO: 2, SEGUI: 1 },
+  assenze: ASSENZE_INIZIALI,
 };
 
 const testo = (v: unknown, d: string) => (typeof v === "string" ? v : d);
@@ -93,6 +97,7 @@ export function normalizzaConfig(testiDb: unknown, limitiDb: unknown): { testi: 
         COMMENTO: intero(m.COMMENTO, D.minuti.COMMENTO, 0, 30),
         SEGUI: intero(m.SEGUI, D.minuti.SEGUI, 0, 30),
       },
+      assenze: normalizzaAssenze(l.assenze),
     },
   };
 }
@@ -263,7 +268,7 @@ export function calcolaCoda(
   }
 
   for (const p of persone) {
-    const stato = statoPersona(p, p.interazioni, oggi);
+    const stato = statoPersona(p, p.interazioni, oggi, limiti.assenze);
     perStato[stato.codice] = (perStato[stato.codice] ?? 0) + 1;
     if (stato.codice === "USCITO" || stato.codice === "CLIENTE") continue;
     const piattaforma = stato.percorso ?? percorsoDi(p);

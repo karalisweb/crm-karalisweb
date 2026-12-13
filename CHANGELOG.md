@@ -14,6 +14,20 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.162.0] - 2026-12-13
+
+### Added
+- **Quando sei via** (Alessio, 13/12). Nei giorni di assenza l'orologio delle 4 settimane sta fermo: nessuno esce per
+  silenzio, né in Sviluppo LinkedIn né fra i titolari da scaldare in Aziende. Vale anche per i 14 giorni dopo un
+  messaggio per la call. Già inserite: 21 dicembre – 10 gennaio e 14 – 25 gennaio. Si cambiano in Sviluppo LinkedIn →
+  Tutto il resto → Testi e limiti → «Quando sei via».
+- **Riparti da qui**: per 7 giorni dopo il rientro «Tocca a te» mostra solo 10 persone, le più vicine alla call prima;
+  «Mostra tutti» apre il resto.
+- Un avviso in Sviluppo LinkedIn (da due settimane prima e mentre sei via) e una riga nella mail delle 6.
+
+### Changed
+- Mentre sei via il CRM non apre schede azienda nuove se almeno 30 sono già in attesa: al rientro la lista resta corta.
+
 ## [3.161.0] - 2026-12-13
 
 ### Added

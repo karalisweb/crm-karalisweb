@@ -62,7 +62,7 @@ interface Scheda {
   letture?: string[];
   osservazioni: { id: string; voce: string; esito: string; dettaglio: string | null; fonteUrl: string; lettoIl: string; agente: string }[];
   passi: { id: string; tipo: string; motivo: string | null; nota: string | null; chi: string; quando: string }[];
-  stato: { codice: string; nome: string; motivo: string | null; nota: string | null; titolareAttivo: boolean; silenzioDal: string | null };
+  stato: { codice: string; nome: string; motivo: string | null; nota: string | null; titolareAttivo: boolean; silenzioDal: string | null; esceIl: string | null };
 }
 interface Caso { id: string; titolo: string; difettiRisolti: { id: string; voce: string; difetto: string; risultato: string; attivo: boolean }[] }
 
@@ -610,7 +610,7 @@ function AzioniTitolare({ s, occupato, fai }: { s: Scheda; occupato: boolean; fa
       <CommentiPronti s={s} occupato={occupato} fai={fai} />
       <div className="border-t pt-2 text-xs text-muted-foreground">Un suo segno (basta il primo)</div>
       <div className="flex flex-wrap gap-2">{SEGNI.map((m) => pulsante(m))}</div>
-      {s.stato.silenzioDal && <p className="text-xs text-muted-foreground">Senza un suo segno esce il {giorno(new Date(new Date(s.stato.silenzioDal).getTime() + 28 * 86_400_000))}.</p>}
+      {s.stato.esceIl && <p className="text-xs text-muted-foreground">Senza un suo segno esce il {giorno(new Date(s.stato.esceIl))}.</p>}
     </div>
   );
 }

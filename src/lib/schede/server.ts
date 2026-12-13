@@ -8,6 +8,8 @@
 import type { Prisma } from "@prisma/client";
 import { lettureInCorso } from "./post-server";
 import { db } from "@/lib/db";
+import type { Assenza } from "@/lib/acquisizione/assenze";
+import { caricaAssenze } from "@/lib/acquisizione/server";
 import { salvaAzienda } from "@/lib/ricerca/cercatore";
 import {
   chiavePasso,
@@ -131,9 +133,12 @@ export function fontiDi(v: unknown): { url: string; cosa: string | null; lettoIl
     .map((x) => ({ url: String(x.url ?? ""), cosa: pulisci(x.cosa), lettoIl: pulisci(x.letto_il) ? new Date(String(x.letto_il)) : null }));
 }
 
-export function calcola(s: SchedaCaricata, oggi = new Date()): StatoScheda {
-  return statoScheda(s.passi, socialDi(s.titolareSocial), s.persona?.interazioni ?? [], oggi);
+export function calcola(s: SchedaCaricata, oggi: Date, assenze: Assenza[]): StatoScheda {
+  return statoScheda(s.passi, socialDi(s.titolareSocial), s.persona?.interazioni ?? [], oggi, assenze);
 }
+
+/** Lo stato di adesso, con le assenze di Alessio lette dalla configurazione. */
+const statoAdesso = async (s: SchedaCaricata, oggi = new Date()) => calcola(s, oggi, await caricaAssenze());
 
 async function carica(id: string): Promise<SchedaCaricata> {
   const s = await db.schedaAzienda.findUnique({ where: { id }, select: SELEZIONE });
@@ -143,13 +148,14 @@ async function carica(id: string): Promise<SchedaCaricata> {
 
 export async function leggiScheda(id: string, oggi = new Date()) {
   const s = await carica(id);
-  return { ...s, stato: calcola(s, oggi), letture: lettureInCorso(id) };
+  return { ...s, stato: await statoAdesso(s, oggi), letture: lettureInCorso(id) };
 }
 
 /** Tutte le schede con lo stato calcolato, raggruppate nell'ordine degli stati, con i conteggi. */
 export async function schedePerStato(oggi = new Date()) {
   const tutte = await db.schedaAzienda.findMany({ select: SELEZIONE, orderBy: { updatedAt: "desc" } });
-  const conStato = tutte.map((s) => ({ s, stato: calcola(s, oggi) }));
+  const assenze = await caricaAssenze();
+  const conStato = tutte.map((s) => ({ s, stato: calcola(s, oggi, assenze) }));
   const gruppi = STATI_SCHEDA.map((st) => ({ codice: st.codice as CodiceScheda, nome: st.nome, schede: conStato.filter((x) => x.stato.codice === st.codice) }));
   const motivi: Record<string, number> = {};
   for (const x of conStato) if (x.stato.motivo) motivi[x.stato.motivo] = (motivi[x.stato.motivo] ?? 0) + 1;
@@ -187,7 +193,7 @@ export async function creaScheda(n: NuovaScheda): Promise<{ id: string; nuova: b
 
   if (piva) {
     const gia = await db.schedaAzienda.findFirst({ where: { partitaIva: piva }, select: { id: true } });
-    if (gia) return { id: gia.id, nuova: false, stato: calcola(await carica(gia.id)) };
+    if (gia) return { id: gia.id, nuova: false, stato: await statoAdesso(await carica(gia.id)) };
   }
   if (n.casoStudioId && !(await db.casoStudio.findUnique({ where: { id: n.casoStudioId }, select: { id: true } }))) {
     throw new ErroreSchede(404, `Caso studio ${n.casoStudioId} non trovato.`);
@@ -212,7 +218,7 @@ export async function creaScheda(n: NuovaScheda): Promise<{ id: string; nuova: b
   if (!az.leadId) throw new ErroreSchede(400, "L'azienda non si può salvare (nome vuoto).");
 
   const gia = await db.schedaAzienda.findUnique({ where: { leadId: az.leadId }, select: { id: true } });
-  if (gia) return { id: gia.id, nuova: false, stato: calcola(await carica(gia.id)) };
+  if (gia) return { id: gia.id, nuova: false, stato: await statoAdesso(await carica(gia.id)) };
 
   const chi = n.chi ?? "alessio";
   const lead = await db.lead.findUnique({ where: { id: az.leadId }, select: { pipelineStage: true, notes: true } });
@@ -231,7 +237,7 @@ export async function creaScheda(n: NuovaScheda): Promise<{ id: string; nuova: b
       data: { schedaId: scheda.id, tipo: "SCARTATA", motivo: "FUORI_PROFILO", nota: lead.notes?.slice(0, 500) ?? "Fuori target nel CRM", chi: "regola", chiave: chiavePasso(scheda.id, "SCARTATA") },
     });
   }
-  return { id: scheda.id, nuova: true, stato: calcola(await carica(scheda.id)) };
+  return { id: scheda.id, nuova: true, stato: await statoAdesso(await carica(scheda.id)) };
 }
 
 // ─── Aggiornare una sezione ─────────────────────────────────────────────────
@@ -262,7 +268,7 @@ const CHIUSI: CodiceScheda[] = ["SCARTATA", "CHIUSA"];
  */
 export async function aggiornaScheda(id: string, sezione: string, d: Record<string, unknown>, chi = "alessio"): Promise<{ ok: true; stato: StatoScheda }> {
   const s = await carica(id);
-  const stato = calcola(s);
+  const stato = await statoAdesso(s);
   if (CHIUSI.includes(stato.codice)) throw new ErroreSchede(409, `La scheda è «${stato.nome}»: non si modifica più.`);
 
   switch (sezione as Sezione) {
@@ -373,7 +379,7 @@ export async function aggiornaScheda(id: string, sezione: string, d: Record<stri
     default:
       throw new ErroreSchede(400, `Sezione sconosciuta: ${sezione}. Sezioni: ${SEZIONI.join(", ")}.`);
   }
-  return { ok: true, stato: calcola(await carica(id)) };
+  return { ok: true, stato: await statoAdesso(await carica(id)) };
 }
 
 // ─── I passi e le decisioni ─────────────────────────────────────────────────
@@ -381,7 +387,7 @@ export async function aggiornaScheda(id: string, sezione: string, d: Record<stri
 /** Aggiunge un passo, solo se le regole lo ammettono (stato.ts → passoAmmesso). */
 export async function aggiungiPasso(id: string, tipo: string, opz: { motivo?: string | null; nota?: string | null; chi?: string } = {}): Promise<StatoScheda> {
   const s = await carica(id);
-  const stato = calcola(s);
+  const stato = await statoAdesso(s);
   const no = passoAmmesso(tipo, stato.codice, {
     difetto: s.difetto,
     difettoRisolto: s.difettoRisolto ? { voce: s.difettoRisolto.voce, risultato: s.difettoRisolto.risultato } : null,
@@ -394,7 +400,7 @@ export async function aggiungiPasso(id: string, tipo: string, opz: { motivo?: st
   await db.schedaPasso.create({
     data: { schedaId: id, tipo, motivo: opz.motivo ?? null, nota: pulisci(opz.nota), chi: opz.chi ?? "alessio", chiave: chiavePasso(id, tipo) },
   });
-  return calcola(await carica(id));
+  return await statoAdesso(await carica(id));
 }
 
 /**
@@ -447,7 +453,7 @@ export async function decidiScheda(id: string, si: boolean, opz: { motivo?: stri
     return aggiungiPasso(id, "SCARTATA", { motivo, nota: opz.nota, chi });
   }
   const s = await carica(id);
-  const stato = calcola(s);
+  const stato = await statoAdesso(s);
   if (stato.codice !== "ANALIZZATA") throw new ErroreSchede(409, `Si dice sì a una scheda con il titolare e il problema trovati; questa è «${stato.nome}».`);
   const personaId = await personaDelTitolare(s);
   await db.schedaAzienda.update({ where: { id }, data: { personaId } });
@@ -491,7 +497,8 @@ export async function elencoDifettiRisolti() {
 /** Le voci di Alessio di oggi sulle schede (lista.ts), con quello che serve per farle senza aprire altro. */
 export async function listaDelMattinoSchede(oggi = new Date(), massimo?: number) {
   const tutte = await db.schedaAzienda.findMany({ select: SELEZIONE });
-  const conStato = new Map(tutte.map((s) => [s.id, { s, stato: calcola(s, oggi) }]));
+  const assenze = await caricaAssenze();
+  const conStato = new Map(tutte.map((s) => [s.id, { s, stato: calcola(s, oggi, assenze) }]));
   const lista = listaDelMattino(
     [...conStato.values()].map(({ s, stato }) => ({ id: s.id, stato: stato.codice, haBozza: !!s.bozzaMessaggio, da: s.passi.at(-1)?.quando ?? s.createdAt })),
     massimo,

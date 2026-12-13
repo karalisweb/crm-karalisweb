@@ -4,8 +4,9 @@ import { TrattativaStadio } from "@prisma/client";
 import { mezzanotteRoma } from "@/lib/agents/bni-regole";
 import { KIND_AVVISO_SETTORE, MESSAGGI_121_AL_GIORNO } from "@/lib/agents/avvisi-settore";
 import { promemoriaVendita } from "@/lib/vendita/config";
-import { contatoreSettimana } from "@/lib/acquisizione/server";
+import { caricaAssenze, contatoreSettimana } from "@/lib/acquisizione/server";
 import type { ContatoreSettimana } from "@/lib/acquisizione/coda";
+import { giornoInParole, situazioneAssenze } from "@/lib/acquisizione/assenze";
 
 /**
  * Report del mattino (v3.92): tre blocchi, nell'ordine in cui servono ad Alessio.
@@ -59,6 +60,8 @@ export interface DatiReport {
   url: string;
   /** v3.139: il contatore della settimana dell'acquisizione fuori BNI (null se non si è potuto calcolare). */
   fuoriBni?: ContatoreSettimana | null;
+  /** v3.162: Alessio è via fino a questo giorno (in parole), o null. */
+  viaFinoAl?: string | null;
 }
 
 // Il punto delle migliaia anche sotto 10.000 (l'italiano di Intl lo toglie: "8000").
@@ -108,6 +111,7 @@ function righe(d: DatiReport) {
         ...(f.messaggiAziende ? [`Primi messaggi ad aziende: ${f.messaggiAziende}`] : []),
         `Risposte: ${f.risposte} · call fissate: ${f.callFissate} · call fatte: ${f.callFatte}`,
         ...(f.uscitiPerSilenzio ? [`${plur(f.uscitiPerSilenzio, "persona uscita", "persone uscite")} per 4 settimane di silenzio`] : []),
+        ...(d.viaFinoAl ? [`Sei via fino al ${d.viaFinoAl}: nessuno esce per silenzio`] : []),
       ]
     : [];
 
@@ -183,6 +187,8 @@ export async function raccogliDati(adesso = new Date()): Promise<DatiReport> {
     return null;
   });
 
+  const via = await caricaAssenze().then((a) => situazioneAssenze(a, adesso).adesso).catch(() => null);
+
   return {
     giorno: adesso.toLocaleDateString("it-IT", { timeZone: "Europe/Rome", weekday: "long", day: "numeric", month: "long" }),
     oggi: {
@@ -206,6 +212,7 @@ export async function raccogliDati(adesso = new Date()): Promise<DatiReport> {
     daSistemare: { presentazioniFerme: ferme, segnalazioni },
     cassettaTotale,
     fuoriBni,
+    viaFinoAl: via ? giornoInParole(via.al) : null,
     url: (process.env.NEXTAUTH_URL || "https://crm.karalisdemo.it").replace(/\/$/, ""),
   };
 }

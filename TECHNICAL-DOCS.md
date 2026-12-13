@@ -2350,6 +2350,13 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   validata da `messaggioSocialValido` in `catena-regole.ts`) nel giro orario o con `POST /api/schede/[id]/messaggio`
   («Un altro»). «Messaggio mandato» = `RICHIESTA_CALL` con `piattaforma` (`POST /api/acquisizione/fatto` ora la accetta)
   → `CONTATTATA`. Lista del mattino: voce `SOCIALE` (`lista.ts`).
+- **Assenze di Alessio (v3.162)**: `acquisizione/assenze.ts` (pure): `scadenza(da, giorni, assenze)` salta i giorni di
+  assenza (mezzanotte di Roma, estremi compresi), `situazioneAssenze()` = via adesso / prossima entro 14 giorni / rientro
+  da meno di `GIORNI_RIENTRO` (7). Dati in `acquisizione_config.limiti.assenze` (`[{dal, al}]`; chiave assente =
+  `ASSENZE_INIZIALI`, `[]` = nessuna); nessuna migrazione. `statoPersona()` e `statoScheda()` le ricevono come ultimo
+  argomento: **ogni nuovo chiamante deve passare `await caricaAssenze()`**, altrimenti calcola senza. `Traccia` ha
+  `assenza` e `ripartiDa` (10 id). `giroSchede()` salta il ricercatore durante un'assenza con almeno
+  `SCHEDE_IN_ATTESA_DURANTE_ASSENZA` (30) schede in attesa.
 - **Riscrivi a chi non ha prenotato (v3.161)**: tipo `SOLLECITO_CALL` e stato calcolato `DA_RISCRIVERE` in
   `acquisizione/stato.ts` (ultima `RICHIESTA_CALL` da `GIORNI_PRIMA_DI_RISCRIVERE` = 5 giorni, nessun `SOLLECITO_CALL`,
   `fonte` diversa da `scheda`); dopo il sollecito torna `CALL_RICHIESTA`. `esceIl` = il maggiore fra 28 giorni dall'ultimo

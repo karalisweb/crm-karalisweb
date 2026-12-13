@@ -22,12 +22,13 @@ import { cercaSuGoogle } from "@/lib/agents/chi-decide-server";
 import { nomePulito, type Fonte } from "@/lib/agents/chi-decide-regole";
 import { scaricaPagina, scaricaTesto } from "@/lib/agents/pagina";
 import { eAutomatica, filtroMittente, stessoMittente, testoRisposta } from "@/lib/agents/risposte-regole";
-import { caricaConfig, proponiBozza } from "@/lib/acquisizione/server";
+import { SCHEDE_IN_ATTESA_DURANTE_ASSENZA, situazioneAssenze } from "@/lib/acquisizione/assenze";
+import { caricaAssenze, caricaConfig, proponiBozza } from "@/lib/acquisizione/server";
 import { mezzanotteRoma } from "@/lib/agents/bni-regole";
 import { analizzaScheda, leggiSito, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
 import { FILTRO_LIBERE } from "./serbatoio";
 import { emailNelleFonti, LIMITI_CATENA, messaggioSocialValido, messaggioValido, nomeDiBattesimo, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type Social } from "./catena-regole";
-import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda, socialDi } from "./server";
+import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda, schedePerStato, socialDi } from "./server";
 import { canaleSocialFermi } from "./stato";
 
 const AGENTE_INDAGINE = "investigatore_scheda";
@@ -501,6 +502,12 @@ export async function risposteSchede(oggi = new Date()): Promise<number> {
 
 // ─── Il giro ────────────────────────────────────────────────────────────────
 
+/** Le schede che aspettano Alessio o che gli arriveranno a breve: trovate, in lavorazione, da verificare, da decidere. */
+async function inAttesaDiAlessio(oggi: Date): Promise<number> {
+  const { gruppi } = await schedePerStato(oggi);
+  return gruppi.filter((g) => ["TROVATA", "TITOLARE_TROVATO", "DA_VERIFICARE", "ANALIZZATA"].includes(g.codice)).reduce((n, g) => n + g.schede.length, 0);
+}
+
 /** Un giro della catena: i punti 1-3 e la bozza del punto 6. Decidere, scaldare e mandare restano ad Alessio. */
 export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolean } = {}): Promise<EsitoGiro> {
   const g: EsitoGiro = { nuoveSchede: 0, analizzate: [], titolari: [], bozze: [], risposte: 0, saltati: [], errori: [] };
@@ -518,7 +525,10 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
   }
 
   // 1. Trovare aziende simili
-  if (!opz.senzaRicerca) g.nuoveSchede = (await passo("ricercatore", undefined, () => ricercatore(oggi))) ?? 0;
+  // v3.162: mentre Alessio è via non si accumulano aziende da decidere oltre una lista che si legge in pochi minuti.
+  const pieno = situazioneAssenze(await caricaAssenze(), oggi).adesso ? await inAttesaDiAlessio(oggi) : 0;
+  if (pieno >= SCHEDE_IN_ATTESA_DURANTE_ASSENZA) g.saltati.push(`Alessio è via e ${pieno} aziende aspettano già il suo sì o no: niente aziende nuove`);
+  else if (!opz.senzaRicerca) g.nuoveSchede = (await passo("ricercatore", undefined, () => ricercatore(oggi))) ?? 0;
 
   // Sito morto o senza testo: per questa tattica l'azienda non serve, si scarta con il motivo (non torna).
   const scartaSeSitoMorto = async (id: string) => {
