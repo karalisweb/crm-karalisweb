@@ -14,6 +14,15 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.160.1] - 2026-12-13
+
+### Fixed
+- **Mail delle 6: numeri giusti.** «Richieste di call» conta solo quelle mandate da te alle persone con cui hai una
+  relazione sui social; i primi messaggi alle aziende hanno la loro riga («Primi messaggi ad aziende», solo se ce ne
+  sono) e ciò che è partito in automatico dal CRM (la mail a Imedia dell'8/12) non conta più. «Passi fatti sui social» ora
+  comprende anche commenti, collegamenti e inviti segnati nell'artifact «Commenti LinkedIn», che arrivano con la copia
+  delle 21:30: prima contava solo quelli segnati nel CRM. Valgono le stesse regole per «conteggi_settimana» nel connettore.
+
 ## [3.160.0] - 2026-12-09
 
 ### Added

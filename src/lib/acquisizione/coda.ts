@@ -161,7 +161,7 @@ export interface PersonaDelFlusso {
   instagramUrl: string | null;
   socialPrincipale: string | null;
   gradoLinkedin: number | null;
-  interazioni: (InterazionePerStato & { tipo: string })[];
+  interazioni: (InterazionePerStato & { tipo: string; registrataDa?: string | null })[];
 }
 
 export interface BozzaPerCoda {
@@ -347,6 +347,7 @@ export function soloPassiDelCrm(c: Coda): Coda {
 // ─── Il contatore della settimana ───────────────────────────────────────────
 
 export interface ContatoreSettimana {
+  /** Solo a persone della relazione (v3.160.1): i primi messaggi alle aziende delle schede stanno in `messaggiAziende`. */
   richiesteCall: number;
   obiettivo: number;
   risposte: number;
@@ -354,25 +355,30 @@ export interface ContatoreSettimana {
   callFatte: number;
   /** Persone uscite questa settimana per silenzio (calcolate, non scritte). */
   uscitiPerSilenzio: number;
+  /** Messaggi mandati da Alessio ai titolari e alle pagine delle schede azienda (quelli partiti dal CRM non contano). */
+  messaggiAziende?: number;
 }
 
 /** I fatti della settimana (lunedì 00:00 → lunedì dopo, ora di Roma). Le risposte: ai commenti, all'invito, iscrizioni. */
 export function contaSettimana(
-  interazioni: { tipo: string; quando: Date }[],
+  interazioni: { tipo: string; quando: Date; fonte?: string | null; registrataDa?: string | null }[],
   settimana: { inizio: Date; fine: Date },
   obiettivo: number,
   silenzioDal: (Date | null)[] = [],
 ): ContatoreSettimana {
   const dentro = (d: Date) => d >= settimana.inizio && d < settimana.fine;
   const n = (tipi: string[]) => interazioni.filter((i) => tipi.includes(i.tipo) && dentro(i.quando)).length;
+  // Una richiesta partita in automatico dal CRM non l'ha fatta Alessio (la mail a Imedia dell'8/12).
+  const chieste = interazioni.filter((i) => i.tipo === "RICHIESTA_CALL" && i.registrataDa !== "crm" && dentro(i.quando));
   const uscitiPerSilenzio = silenzioDal.filter((d) => d && dentro(new Date(d.getTime() + GIORNI_SILENZIO * GIORNO))).length;
   return {
-    richiesteCall: n(["RICHIESTA_CALL"]),
+    richiesteCall: chieste.filter((i) => i.fonte !== "scheda").length,
     obiettivo,
     risposte: n(["RISPOSTA_A_COMMENTO", "RISPOSTA_INVITO", "ISCRIZIONE"]),
     callFissate: n(["CALL_PRENOTATA"]),
     callFatte: n(["CALL_FATTA"]),
     uscitiPerSilenzio,
+    messaggiAziende: chieste.filter((i) => i.fonte === "scheda").length,
   };
 }
 

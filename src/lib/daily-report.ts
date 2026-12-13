@@ -20,8 +20,15 @@ import type { ContatoreSettimana } from "@/lib/acquisizione/coda";
 const CHIUSE: TrattativaStadio[] = [TrattativaStadio.INCARICO, TrattativaStadio.EXIT, TrattativaStadio.NURTURING];
 const SETTE_GIORNI = 7 * 24 * 3600_000;
 const KIND_MESSAGGI = ["RETE_DIRETTO", "RETE_CONTATTO", "RETE_PAGINA"];
-/** I passi che Alessio fa sui social nel flusso fuori BNI (i tasti "Fatto" di Passi di oggi). */
+/**
+ * I passi che Alessio fa sui social nel flusso fuori BNI: li clicca sempre lui, ovunque siano segnati (i tasti "Fatto"
+ * del CRM, la copia della sera dell'artifact «Commenti LinkedIn», i giri degli agenti). Prima della v3.160.1 si contavano
+ * solo quelli del CRM e i commenti non comparivano mai.
+ */
 const PASSI_DI_ALESSIO = ["SEGUITO", "COMMENTO", "COLLEGAMENTO_CHIESTO", "INVITO_MANDATO", "RICHIESTA_CALL"] as const;
+
+/** Chi scrive nel CRM fatti che non sono un clic di Alessio di ieri. */
+const NON_DI_ALESSIO = ["crm", "calendario", "import"];
 
 export interface DatiReport {
   giorno: string;
@@ -98,6 +105,7 @@ function righe(d: DatiReport) {
   const fuoriBni = f
     ? [
         `Richieste di call: ${f.richiesteCall}/${f.obiettivo}`,
+        ...(f.messaggiAziende ? [`Primi messaggi ad aziende: ${f.messaggiAziende}`] : []),
         `Risposte: ${f.risposte} · call fissate: ${f.callFissate} · call fatte: ${f.callFatte}`,
         ...(f.uscitiPerSilenzio ? [`${plur(f.uscitiPerSilenzio, "persona uscita", "persone uscite")} per 4 settimane di silenzio`] : []),
       ]
@@ -161,7 +169,7 @@ export async function raccogliDati(adesso = new Date()): Promise<DatiReport> {
       db.oneToOne.count({ where: { date: finestra } }),
       db.bniPresentazione.count({ where: { chiestaAt: finestra } }),
       db.bniPresentazione.count({ where: { presentatoAt: finestra } }),
-      db.interazione.count({ where: { registrataDa: "alessio", quando: finestra, tipo: { in: [...PASSI_DI_ALESSIO] } } }),
+      db.interazione.count({ where: { registrataDa: { notIn: NON_DI_ALESSIO }, quando: finestra, tipo: { in: [...PASSI_DI_ALESSIO] } } }),
       db.trattativa.count({ where: { createdAt: finestra, callAt: { not: null } } }),
       db.trattativa.aggregate({ where: { stadio: { notIn: CHIUSE } }, _count: { _all: true }, _sum: { valoreEuro: true } }),
       db.trattativa.aggregate({ where: { stadio: TrattativaStadio.INCARICO, chiusaAt: { gte: inizioMese } }, _count: { _all: true }, _sum: { valoreEuro: true } }),

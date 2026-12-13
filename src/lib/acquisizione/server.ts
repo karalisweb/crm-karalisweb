@@ -70,7 +70,7 @@ export async function caricaFlusso(): Promise<PersonaDelFlusso[]> {
       instagramUrl: true,
       socialPrincipale: true,
       gradoLinkedin: true,
-      interazioni: { select: { tipo: true, quando: true, esito: true }, orderBy: { quando: "asc" } },
+      interazioni: { select: { tipo: true, quando: true, esito: true, registrataDa: true }, orderBy: { quando: "asc" } },
     },
   });
   return persone;
@@ -95,7 +95,7 @@ export async function oggiAcquisizione(adesso = new Date()): Promise<OggiAcquisi
     .map((p) => statoPersona(p, p.interazioni, adesso))
     .filter((s) => s.codice === "USCITO" && s.motivo === "SILENZIO")
     .map((s) => s.silenzioDal);
-  const settimana = contaSettimana(persone.flatMap((p) => p.interazioni), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
+  const settimana = contaSettimana(persone.flatMap((p) => p.interazioni.map((i) => ({ ...i, fonte: p.fonte }))), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
   return { coda, settimana, testi: config.testi, limiti: config.limiti, persone: persone.length };
 }
 
@@ -123,7 +123,7 @@ export async function linkedinDiOggi(adesso = new Date()): Promise<LinkedinDiOgg
     .map((p) => statoPersona(p, p.interazioni, adesso))
     .filter((s) => s.codice === "USCITO" && s.motivo === "SILENZIO")
     .map((s) => s.silenzioDal);
-  const settimana = contaSettimana(persone.flatMap((p) => p.interazioni), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
+  const settimana = contaSettimana(persone.flatMap((p) => p.interazioni.map((i) => ({ ...i, fonte: p.fonte }))), settimanaDi(adesso), config.limiti.obiettivoSettimana, silenzi);
   return { traccia: tracciaLinkedin(persone, bozze, config, adesso), settimana, testi: config.testi, limiti: config.limiti, copiaDel: copia?.createdAt ?? null };
 }
 

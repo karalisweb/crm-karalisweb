@@ -39,6 +39,13 @@ describe("report del mattino — fuori BNI (v3.139)", () => {
     expect(r.testo).toContain("Richieste di call: 3/10");
     expect(r.testo).toContain("2 persone uscite per 4 settimane di silenzio");
   });
+  it("i messaggi alle aziende hanno la loro riga, solo se ce ne sono (v3.160.1)", () => {
+    const f = { richiesteCall: 2, obiettivo: 10, risposte: 0, callFissate: 0, callFatte: 0, uscitiPerSilenzio: 0 };
+    const con = componiReport({ ...base, fuoriBni: { ...f, messaggiAziende: 2 } }).testo;
+    expect(con).toContain("Richieste di call: 2/10");
+    expect(con).toContain("Primi messaggi ad aziende: 2");
+    expect(componiReport({ ...base, fuoriBni: { ...f, messaggiAziende: 0 } }).testo).not.toContain("ad aziende");
+  });
   it("senza contatore il blocco non c'è", () => {
     expect(componiReport(base).testo).not.toContain("FUORI BNI");
   });

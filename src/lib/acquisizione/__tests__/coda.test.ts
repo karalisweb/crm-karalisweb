@@ -202,6 +202,16 @@ describe("Il contatore della settimana", () => {
     );
     expect(c).toMatchObject({ richiesteCall: 1, obiettivo: 10, risposte: 2, callFissate: 1, callFatte: 0 });
   });
+  it("le aziende delle schede stanno a parte e ciò che parte dal CRM non conta (v3.160.1)", () => {
+    const quando = new Date("2026-12-01T10:00:00Z");
+    const r = (fonte: string, registrataDa: string) => ({ tipo: "RICHIESTA_CALL", quando, fonte, registrataDa });
+    const c = contaSettimana(
+      [r("prototipo", "alessio"), r("prototipo", "artifact"), r("scheda", "alessio"), r("scheda", "alessio"), r("scheda", "crm")],
+      settimana,
+      10,
+    );
+    expect(c).toMatchObject({ richiesteCall: 2, messaggiAziende: 2 });
+  });
   it("gli usciti per silenzio: chi ha compiuto le 4 settimane questa settimana", () => {
     const c = contaSettimana([], settimana, 10, [new Date("2026-11-04T10:00:00Z"), new Date("2026-10-01T10:00:00Z")]);
     expect(c.uscitiPerSilenzio).toBe(1);

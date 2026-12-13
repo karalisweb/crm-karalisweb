@@ -2350,6 +2350,10 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   validata da `messaggioSocialValido` in `catena-regole.ts`) nel giro orario o con `POST /api/schede/[id]/messaggio`
   («Un altro»). «Messaggio mandato» = `RICHIESTA_CALL` con `piattaforma` (`POST /api/acquisizione/fatto` ora la accetta)
   → `CONTATTATA`. Lista del mattino: voce `SOCIALE` (`lista.ts`).
+- **Conteggi del report (v3.160.1)**: `contaSettimana()` (`acquisizione/coda.ts`) riceve anche `fonte` della persona e
+  `registrataDa`: `RICHIESTA_CALL` con `fonte: "scheda"` va in `messaggiAziende`, il resto in `richiesteCall`;
+  `registrataDa: "crm"` non conta. `passiFuoriBni` (`daily-report.ts`) conta i passi di Alessio da ogni fonte tranne
+  `NON_DI_ALESSIO` (crm, calendario, import): quindi anche `artifact` (copia delle 21:30) e `agente`.
 - **Post e commenti (v3.158)**: `src/lib/schede/post-social.ts` (puro, test in `__tests__/post-social.test.ts`:
   `lettoreDi` sceglie l'attore Apify — `apify/instagram-post-scraper`, `apify/facebook-posts-scraper`,
   `harvestapi/linkedin-profile-posts` / `harvestapi/linkedin-company-posts`, senza login —, `postDaApify` uniforma le
