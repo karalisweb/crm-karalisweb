@@ -14,6 +14,13 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.165.1] - 2026-12-14
+
+### Changed
+- **La copia dall'artifact «Commenti LinkedIn» al CRM gira anche al mattino, alle 7:30** (Alessio, 14/12: "Sì, anche alle
+  7:30"): le risposte che Claude legge in chat alle 6:13 sono in Sviluppo LinkedIn dalle 8, non più solo la sera. La mail
+  delle 6 continua a guardare solo la copia della sera per dire quali giri non sono partiti.
+
 ## [3.165.0] - 2026-12-14
 
 ### Added

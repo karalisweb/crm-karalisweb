@@ -46,7 +46,7 @@ export const FASI: Fase[] = [
     codice: "ATTESA_RISPOSTA",
     nome: "Invitati",
     tu: "niente, aspetti. Se hai già visto una sua risposta, segnala in «Altro».",
-    controlla: "Claude guarda ogni mattina gli iscritti e le risposte in chat. Le vedi qui la sera.",
+    controlla: "Claude guarda ogni mattina gli iscritti e le risposte in chat. Le vedi qui dalle 8.",
   },
   {
     codice: "PRONTO_CALL",

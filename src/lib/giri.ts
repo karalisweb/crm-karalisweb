@@ -10,7 +10,7 @@ const COPIA = "copia";
 const agente = (nome: string) => `giro:${nome}`;
 const giornoRoma = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
 const DUE_SETTIMANE = 14 * 86_400_000;
-/** Prima di quest'ora una copia è quella in ritardo della sera prima: i giri di oggi non sono ancora finiti. */
+/** Prima di quest'ora una copia è quella delle 7:30, o quella in ritardo della sera prima: i giri di oggi non sono ancora finiti. */
 const ORA_DELLA_COPIA = 16;
 
 async function segna(nome: string, input: object, adesso: Date): Promise<void> {

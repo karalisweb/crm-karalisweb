@@ -17,7 +17,7 @@ import { giornoInParole, type Assenza, type SituazioneAssenze } from "@/lib/acqu
 /**
  * Sviluppo LinkedIn (v3.157, schermate approvate da Alessio il 9/12; prima «Passi di oggi»): ogni persona con le sue
  * risposte ai commenti e le tre tappe con la data — collegamento, newsletter, call — e il pulsante del passo dopo.
- * I commenti si fanno nell'artifact Commenti LinkedIn; ogni sera il CRM ne copia i fatti. Regole: src/lib/acquisizione.
+ * I commenti si fanno nell'artifact Commenti LinkedIn; mattina e sera il CRM ne copia i fatti. Regole: src/lib/acquisizione.
  */
 
 type D = string | null;
@@ -330,7 +330,7 @@ const PASSO: Record<string, { tipo: string; label: string; copia?: string }> = {
   PRONTO_CALL: { tipo: "RICHIESTA_CALL", label: "Proposta mandata", copia: "Copia il messaggio" },
   DA_RISCRIVERE: { tipo: "SOLLECITO_CALL", label: "Ho riscritto", copia: "Copia il messaggio" },
 };
-/** Cosa si segna a mano se il giro della sera non l'ha ancora visto. */
+/** Cosa si segna a mano se il giro del mattino non l'ha ancora visto. */
 const SEGNA: Record<string, { tipo: string; label: string; esito?: string }[]> = {
   DA_COMMENTARE: [{ tipo: "RISPOSTA_A_COMMENTO", label: "Ha risposto a un commento" }],
   COLLEGAMENTO_IN_ATTESA: [{ tipo: "COLLEGAMENTO_ACCETTATO", label: "Ha accettato" }],

@@ -2353,7 +2353,9 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - **Giri saltati (v3.163)**: `lib/giri.ts` + `giri-regole.ts` (pure). `conSegno(nome, lavoro)` avvolge i cron `schede`,
   `esploratore`, `vendita`, `sync-calendar` e tiene una riga al giorno in `agent_runs` (id `giro:<nome>:<giorno>`, sempre
   `FATTO`, `input.riuscito`). `POST /api/agenti/browser/specchio` accetta `giri: [{giorno, mattina, pomeriggio}]` e
-  scrive `giro:copia:<giorno>`; vale come copia della sera solo se arrivata dopo le 16. I giri li ricava il task locale
+  scrive `giro:copia:<giorno>`; vale come copia della sera solo se arrivata dopo le 16. Dalla v3.165.1 la copia gira due
+  volte (cron `17 7,21 * * *`, che con il ritardo fisso dell'app Claude parte alle 7:30 e alle 21:30): quella del mattino
+  non manda `giri`, e la sera sovrascrive la stessa riga. I giri li ricava il task locale
   `copia-artifact-crm` dal campo `giro` dei post di oggi (se non ce ne sono, dalle righe `- GG/MM mattina|pomeriggio` di
   `config/regole.lezioni`). `giriSaltatiIeri()` → `DatiReport.giriSaltati`. Un lavoro del server mai visto nelle due
   settimane prima non dà allarme. `contatoreSettimana(adesso, settimanaDel)`: il report passa ieri.
