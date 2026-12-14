@@ -45,8 +45,8 @@ export const FASI: Fase[] = [
   {
     codice: "ATTESA_RISPOSTA",
     nome: "Invitati",
-    tu: "se uno ti risponde in chat, premi «Altro» e poi «Ha risposto».",
-    controlla: "Claude guarda ogni mattina l'elenco degli iscritti. Le risposte in chat le vedi solo tu.",
+    tu: "niente, aspetti. Se hai già visto una sua risposta, segnala in «Altro».",
+    controlla: "Claude guarda ogni mattina gli iscritti e le risposte in chat. Le vedi qui la sera.",
   },
   {
     codice: "PRONTO_CALL",
@@ -58,15 +58,15 @@ export const FASI: Fase[] = [
   {
     codice: "CALL_RICHIESTA",
     nome: "Call proposte",
-    tu: "se uno ti risponde in chat, premi «Altro» e segna cosa ha detto.",
-    controlla: "il CRM guarda il calendario. Dopo 5 giorni senza prenotazione la persona passa a «Riscrivi».",
+    tu: "niente, aspetti. Se hai già visto una sua risposta, segnala in «Altro».",
+    controlla: "il CRM guarda il calendario, Claude ogni mattina le risposte in chat. Chi ti risponde, o non prenota in 5 giorni, passa a «Riscrivi».",
   },
   {
     codice: "DA_RISCRIVERE",
     nome: "Riscrivi",
     tuoTurno: "4. Riscrivi",
     tu: "leggi cosa ti ha risposto, scrivigli in chat e premi «Ho riscritto».",
-    controlla: "il CRM guarda il calendario. Qui c'è chi non ha prenotato dopo 5 giorni, o ti ha risposto e aspetta te.",
+    controlla: "il CRM guarda il calendario, Claude ogni mattina le risposte in chat. Qui c'è chi non ha prenotato dopo 5 giorni, o ti ha risposto e aspetta te.",
   },
   { codice: "CALL_FISSATA", nome: "Call fissate", tu: "dopo la call, premi «Altro» e segna com'è andata.", controlla: "il CRM legge la data dal calendario." },
   { codice: "PRONTO_VENDITA", nome: "Call fatte", tu: "continui da Vendita.", controlla: "nessuno: è già una trattativa." },

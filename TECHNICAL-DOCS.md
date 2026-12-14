@@ -2369,8 +2369,9 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   `COLLEGAMENTO_IN_ATTESA`, non `PRONTO_CALL`. Tipo nuovo `RISPOSTA_CALL` (testo = le sue parole, `esito` = `AAAA-MM-GG` da
   cui risentirsi, validato da `giornoDaRisentire()`): se viene dopo l'ultimo messaggio di Alessio → `DA_RISCRIVERE`, o
   `CALL_RICHIESTA` fino a quel giorno; sposta anche `esceIl`. Testo: `RIPRESA_CALL` (`coda.ts`). `FASI` (`traccia.ts`) ha
-  `tu` e `controlla`. `specchio.ts` legge anche `passi.rispostaInvito`, `passi.rispostaCall` (+ `rispostaCallTesto`,
-  `passi.risentire`) e `passi.rifiuto`, se i giri li scrivono, e aggiorna `gradoLinkedin` di chi c'è già. Nessuna migrazione.
+  `tu` e `controlla`. `specchio.ts` legge anche `passi.rispostaInvito`, `passi.rispostaCall`, `passi.rifiuto` e i campi
+  `rispostaCallTesto` e `risentire` della scheda (v3.165: li scrive il giro del mattino, regola «RISPOSTE IN CHAT» in
+  `config/regole.procedura` dell'artifact; la copia sceglie anche chi ha `chatLetta` recente), e aggiorna `gradoLinkedin` di chi c'è già. Nessuna migrazione.
 - **Riscrivi a chi non ha prenotato (v3.161)**: tipo `SOLLECITO_CALL` e stato calcolato `DA_RISCRIVERE` in
   `acquisizione/stato.ts` (ultima `RICHIESTA_CALL` da `GIORNI_PRIMA_DI_RISCRIVERE` = 5 giorni, nessun `SOLLECITO_CALL`,
   `fonte` diversa da `scheda`); dopo il sollecito torna `CALL_RICHIESTA`. `esceIl` = il maggiore fra 28 giorni dall'ultimo

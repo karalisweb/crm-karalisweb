@@ -97,15 +97,15 @@ export function fattiDellaPersona(p: Doc, post: Doc[], conns: Map<string, string
   if (invito) fatti.push({ tipo: "INVITO_MANDATO", quando: invito, testo: "Invito alla newsletter" });
   const iscritto = data(passi.iscritto, oggi) ?? (invito && subs.has(slug) ? invito : null);
   if (iscritto) fatti.push({ tipo: "ISCRIZIONE", quando: iscritto });
-  // v3.164: le risposte in chat, se il giro le segna (rispostaInvito, rispostaCall, rifiuto). «risentire» = AAAA-MM-GG.
+  // v3.164: le risposte in chat, che il giro del mattino legge (v3.165) (passi.rispostaInvito, passi.rispostaCall, passi.rifiuto). `risentire` = AAAA-MM-GG.
   const rispostaInvito = data(passi.rispostaInvito, oggi);
   if (rispostaInvito) fatti.push({ tipo: "RISPOSTA_INVITO", quando: rispostaInvito });
   const proposta = data(passi.proposta, oggi);
   if (proposta) fatti.push({ tipo: "RICHIESTA_CALL", quando: proposta });
   const rispostaCall = data(passi.rispostaCall, oggi, 23); // a fine giornata: viene dopo la proposta dello stesso giorno
-  if (rispostaCall) fatti.push({ tipo: "RISPOSTA_CALL", quando: rispostaCall, testo: s(p.rispostaCallTesto), esito: giornoDaRisentire(s(passi.risentire)) ? s(passi.risentire) : null });
+  if (rispostaCall) fatti.push({ tipo: "RISPOSTA_CALL", quando: rispostaCall, testo: s(p.rispostaCallTesto), esito: giornoDaRisentire(s(p.risentire)) ? s(p.risentire) : null });
   const rifiuto = data(passi.rifiuto, oggi);
-  if (rifiuto) fatti.push({ tipo: "RIFIUTO", quando: rifiuto });
+  if (rifiuto) fatti.push({ tipo: "RIFIUTO", quando: rifiuto, testo: s(p.rispostaCallTesto) });
   const prenotata = (p.prenotata ?? {}) as Record<string, string>;
   for (const [quale, giorno] of Object.entries(prenotata)) {
     fatti.push({ tipo: "CALL_PRENOTATA", postUrl: `prototipo:${quale}`, quando: proposta ?? data(p.aggiornato, oggi) ?? oggi, testo: `Call (${quale}) il ${giorno}` });

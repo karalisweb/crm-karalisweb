@@ -14,6 +14,14 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.165.0] - 2026-12-14
+
+### Added
+- **Claude legge anche le risposte in chat** (Alessio, 14/12: "Sì, aggiungilo"). Ogni mattina il giro dei commenti guarda
+  chi ha risposto all'invito alla newsletter o alla proposta di call e lo segna, con le sue parole; la sera la copia lo
+  porta in Sviluppo LinkedIn. Non apre mai le conversazioni non lette, così restano da leggere per Alessio, e non scrive a
+  nessuno. Le istruzioni stanno nell'artifact «Commenti LinkedIn» (config/regole, «RISPOSTE IN CHAT»).
+
 ## [3.164.0] - 2026-12-14
 
 ### Fixed
