@@ -25,12 +25,13 @@ import { eAutomatica, filtroMittente, stessoMittente, testoRisposta } from "@/li
 import { SCHEDE_IN_ATTESA_DURANTE_ASSENZA, situazioneAssenze } from "@/lib/acquisizione/assenze";
 import { caricaAssenze, caricaConfig, proponiBozza } from "@/lib/acquisizione/server";
 import { mezzanotteRoma } from "@/lib/agents/bni-regole";
-import { analizzaScheda, leggiSito, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
+import { analizzaScheda, cercaAltriDifetti, leggiSito, misuraSito, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
 import { FILTRO_LIBERE } from "./serbatoio";
 import { componiMessaggio, emailNelleFonti, LIMITI_CATENA, messaggioSocialValido, messaggioValido, nomeDiBattesimo, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
 import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda, schedePerStato, socialDi } from "./server";
 import { canaleSocialFermi } from "./stato";
-import { problemiDi, vociSocial, type Problema } from "./social-regole";
+import { problemiDi, voceDelDifetto, vociSocial, type Problema } from "./social-regole";
+import { componiMail, difettiMailDi, mailNonValida, QUANTI_DIFETTI, scegliDifetti, type DifettoMail, type PezziMail } from "./mail-regole";
 
 const AGENTE_INDAGINE = "investigatore_scheda";
 const AGENTE_MESSAGGIO = "bozza_messaggio_scheda";
@@ -240,10 +241,9 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
 
     // L'indirizzo email dal sito: serve al primo contatto.
     const email = sceltaEmail(emailNelleFonti(sito.map((f) => f.testo)), s.lead.website, t?.nome ?? null);
-    if (email) {
-      const l = await db.lead.findUnique({ where: { id: s.leadId }, select: { email: true } });
-      if (!l?.email) await db.lead.update({ where: { id: s.leadId }, data: { email } });
-    }
+    const emailDiPrima = (await db.lead.findUnique({ where: { id: s.leadId }, select: { email: true } }))?.email?.trim() || null;
+    if (email && !emailDiPrima) await db.lead.update({ where: { id: s.leadId }, data: { email } });
+    const haEmail = !!(emailDiPrima ?? email);
 
     let esito: string;
     if (!t && socialAzienda.some((x) => x.social !== "linkedin")) {
@@ -253,13 +253,18 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
       await aggiornaScheda(schedaId, "social", { social: socialAzienda.map((x) => ({ social: x.social, url: x.url, di: "azienda", letto_il: letto })) }, "investigatore");
       await aggiungiPasso(schedaId, "SOLO_AZIENDA", { chi: "investigatore", nota: `Chi decide non si trova (sito, Google, LinkedIn): si scalda la pagina dell'azienda (${socialAzienda.map((x) => x.social).join(", ")}).` });
       esito = "titolare non trovato: si scalda la pagina dell'azienda";
+    } else if (!t && haEmail) {
+      // v3.167 (Alessio, 14/12): niente LinkedIn e niente social → non si molla, gli si scrive una mail con 3 difetti.
+      if (socialAzienda.length) await aggiornaScheda(schedaId, "social", { social: socialAzienda.map((x) => ({ social: x.social, url: x.url, di: "azienda", letto_il: oggi.toISOString() })) }, "investigatore");
+      await aggiungiPasso(schedaId, "SOLO_AZIENDA", { chi: "investigatore", nota: `Chi decide non si trova (sito, Google, LinkedIn) e l'azienda non è su Facebook o Instagram: si scrive una mail all'azienda.` });
+      esito = "titolare e social non trovati: si scrive una mail";
     } else if (!t) {
       // Né il titolare né una pagina dell'azienda da scaldare: non c'è relazione possibile ("senza relazione molla").
       esito = "titolare non trovato e azienda non sui social";
       await aggiungiPasso(schedaId, "SCARTATA", {
         chi: "investigatore",
         motivo: "SENZA_TITOLARE",
-        nota: `Cercato sul sito (${sito.length} pagine) e su Google e LinkedIn: nessun titolare con una fonte, e il sito non porta a Facebook o Instagram.`,
+        nota: `Cercato sul sito (${sito.length} pagine) e su Google e LinkedIn: nessun titolare con una fonte, il sito non porta a Facebook o Instagram e non ha un indirizzo email.`,
       });
     } else {
       const letto = oggi.toISOString();
@@ -286,12 +291,12 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
         }
       }
     }
-    // v3.150: titolare trovato ma né lui né l'azienda sui social → non si può scaldare, si scarta subito (prima di
-    // spendere per l'analisi del sito).
-    if (t && !t.linkedin && !socialAzienda.length) {
+    // v3.150: titolare trovato ma né lui né l'azienda sui social → non si può scaldare: dal v3.167 gli si scrive una mail;
+    // senza neanche un indirizzo si scarta subito (prima di spendere per l'analisi del sito).
+    if (t && !t.linkedin && !socialAzienda.length && !haEmail) {
       const st = (await leggiScheda(schedaId, oggi)).stato.codice;
       if (st === "TITOLARE_TROVATO" || st === "DA_VERIFICARE") {
-        await aggiungiPasso(schedaId, "SCARTATA", { chi: "investigatore", motivo: "SENZA_SOCIAL", nota: `${t.nome}: nessun profilo LinkedIn trovato e il sito non porta a pagine social dell'azienda.` });
+        await aggiungiPasso(schedaId, "SCARTATA", { chi: "investigatore", motivo: "SENZA_SOCIAL", nota: `${t.nome}: nessun profilo LinkedIn trovato e il sito non porta a pagine social dell'azienda e non ha un indirizzo email.` });
         esito += " · nessun social: scartata";
       }
     }
@@ -477,12 +482,115 @@ export async function preparaMessaggioSocial(schedaId: string, oggi = new Date()
   }
 }
 
+// ─── 6c. La mail a chi non ha né LinkedIn né social vivi (v3.167) ───────────
+
+const SISTEMA_MAIL = `${REGOLE_COMUNI}
+
+Scrivi la PRIMA mail di Alessio Loi a un'azienda che non lo conosce. Non ha social attivi né un titolare su LinkedIn: la mail è l'unica strada. La manda Alessio, a mano. Scopo: sentirsi venti minuti.
+La mail mostra i difetti che fanno scappare i clienti e, per ognuno, come si risolve. La scrivi a pezzi, il CRM li mette in fila e aggiunge saluto e firma. Dai del voi. In tutto massimo 230 parole.
+- oggetto: massimo 60 caratteri, concreto, legato a quello che fanno e a quello che il cliente non trova. Niente promesse, niente toni da pubblicità.
+- apertura: chi è Alessio e cosa ha fatto: ha guardato il loro sito (e i social, se tra i fatti ci sono) come farebbe un cliente che ha bisogno di un loro lavoro preciso, nominato (es. "chi deve rifare il tetto"). Due frasi corte al massimo.
+- difetti: uno per ogni FATTO ricevuto, nello stesso ordine, nessuno in più e nessuno in meno.
+  - titolo: il difetto in 3-8 parole.
+  - problema: il fatto, con il dettaglio che lo dimostra (le parole tra «» copiate alla lettera), e subito cosa fa il cliente. Due o tre frasi corte.
+  - soluzione: cosa si cambia, in una frase concreta, presa da COME SI RISOLVE.
+- proposta: una domanda sola e naturale per sentirsi venti minuti, sempre con il voi ("Ci sentiamo venti minuti?").
+${PROBLEMA_VIVIDO}
+Vietato: offrire qualcosa di gratuito, "senza impegno", "in regalo", link, parole interne come "Documento Strategico" o "Metodo", toni da venditore, punti esclamativi, segnaposto tra parentesi, dire che Karalisweb ha già risolto questi problemi per altri.`;
+
+const SCHEMA_MAIL: Schema = {
+  type: "object",
+  required: ["oggetto", "apertura", "difetti", "proposta"],
+  properties: {
+    oggetto: testoBreve("L'oggetto della mail"),
+    apertura: testoBreve("Chi è Alessio e cosa ha guardato, senza saluto"),
+    difetti: { type: "array", items: { type: "object", required: ["titolo", "problema", "soluzione"], properties: { titolo: testoBreve("Senza numero davanti"), problema: testoBreve("Il fatto e cosa fa il cliente"), soluzione: testoBreve("Cosa si cambia") } } },
+    proposta: testoBreve("La domanda per sentirsi venti minuti, senza firma"),
+  },
+};
+
+/** I difetti in più del sito, misurati e letti, salvati nella scheda (profilo.difetti_mail): si cercano una volta sola. */
+async function trovaDifettiMail(s: Awaited<ReturnType<typeof leggiScheda>>): Promise<{ difetti: DifettoMail[]; costo: number }> {
+  const gia = difettiMailDi(s.profilo);
+  if (gia.length || !s.lead.website) return { difetti: gia, costo: 0 };
+  const pagine = await leggiSito(s.lead.website);
+  const misurati = await misuraSito({ ...s.lead, website: s.lead.website }, pagine);
+  const az = { nome: s.lead.name, categoria: s.lead.category, titolare: s.titolareNome };
+  const noti = [...(s.difetto ? [s.difetto] : []), ...misurati.map((m) => m.fatto)];
+  const primo = await cercaAltriDifetti(az, pagine, noti);
+  const letti = [...primo.difetti];
+  let costo = primo.costCents;
+  // Prima i difetti tecnici gravi (lucchetto, telefono, testi finti, poche recensioni), poi quelli letti nei testi, poi titolo e anno vecchio.
+  const gravi = misurati.filter((m) => ["modo_contatto", "sito_telefono", "prove_visibili", "recensioni"].includes(m.voce));
+  const scegli = () => scegliDifetti([...gravi, ...letti, ...misurati.filter((m) => !gravi.includes(m))], s.difetto ? voceDelDifetto(s.osservazioni) : null, s.difetto);
+  let difetti = scegli();
+  // Con quello della scheda ne servono 3: se mancano, una seconda passata sola, dicendo all'AI quali prove non reggevano.
+  if (difetti.length + (s.difetto ? 1 : 0) < QUANTI_DIFETTI) {
+    const secondo = await cercaAltriDifetti(az, pagine, [...noti, ...letti.map((x) => x.fatto)], primo.scartati);
+    letti.push(...secondo.difetti);
+    costo += secondo.costCents;
+    difetti = scegli();
+  }
+  if (difetti.length) {
+    const ora = await db.schedaAzienda.findUnique({ where: { id: s.id }, select: { profilo: true } });
+    await db.schedaAzienda.update({ where: { id: s.id }, data: { profilo: JSON.parse(JSON.stringify({ ...((ora?.profilo ?? {}) as object), difetti_mail: difetti })) } });
+  }
+  return { difetti, costo };
+}
+
+/**
+ * Scrive la mail di una scheda «Da scrivere per mail»: i difetti provati (fino a 3) con le soluzioni. Non manda niente.
+ * Se i difetti provati sono meno di 3 la mail ne dice meno: non se ne inventano.
+ */
+export async function preparaMail(schedaId: string, oggi = new Date(), altro = false): Promise<string> {
+  const s = await leggiScheda(schedaId, oggi);
+  if (s.stato.codice !== "DA_SCRIVERE") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: la mail è per chi non ha né LinkedIn né social attivi.`);
+  const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_MESSAGGIO, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId, tipo: "mail" } } });
+  let costo = 0;
+  try {
+    const trovati = await trovaDifettiMail(s);
+    costo += trovati.costo;
+    const problemi = problemiDi({ social: vociSocial(s.titolareSocial), difetto: s.difetto, soluzione: s.soluzione ?? s.difettoRisolto?.soluzione ?? null, osservazioni: s.osservazioni, altri: trovati.difetti }).slice(0, QUANTI_DIFETTI);
+    if (!problemi.length) throw new ErroreSchede(422, "Nessun difetto provato: la mail non si scrive.");
+    let motivo = "";
+    let testo = "";
+    for (let tentativo = 0; tentativo < 2; tentativo++) {
+      const ai = await chiediJSON<PezziMail>({
+        sistema: SISTEMA_MAIL,
+        testo: [
+          `AZIENDA: ${nomePulito(s.lead.name)}${s.lead.category ? ` (${s.lead.category})` : ""}${s.lead.address ? `, ${s.lead.address}` : ""}`,
+          `I FATTI (${problemi.length}):\n${righeProblemi(problemi)}`,
+          altro && s.bozzaMessaggio && s.messaggioSocial === "email" ? `ATTENZIONE: Alessio vuole una mail diversa da questa: stessi fatti, altre scene e altre parole:\n${s.bozzaMessaggio}` : null,
+          motivo ? `ATTENZIONE: la versione di prima era sbagliata (${motivo}). Correggi.` : null,
+        ].filter(Boolean).join("\n\n"),
+        schema: SCHEMA_MAIL,
+        maxTokens: 2000,
+      });
+      costo += ai.costCents;
+      const no = mailNonValida(ai.dati, problemi.length);
+      if (!no) {
+        testo = componiMail(ai.dati, s.titolareNome ? nomeDiBattesimo(s.titolareNome) : null);
+        break;
+      }
+      motivo = no;
+    }
+    if (!testo) throw new ErroreSchede(422, `La mail non va bene neanche al secondo tentativo: ${motivo}.`);
+    await aggiornaScheda(schedaId, "contatto", { bozza_messaggio: testo, social: "email" }, AGENTE_MESSAGGIO);
+    await db.agentRun.update({ where: { id: run.id }, data: { status: "FATTO", finishedAt: new Date(), costCents: costo } });
+    return testo;
+  } catch (err) {
+    const e = err instanceof Error ? err.message : String(err);
+    await db.agentRun.update({ where: { id: run.id }, data: { status: "FALLITO", finishedAt: new Date(), costCents: costo, error: e.slice(0, 500) } });
+    throw err;
+  }
+}
+
 // ─── 6. Risposte ────────────────────────────────────────────────────────────
 
 /** Le risposte alle mail del primo contatto: le segna sul titolare e avvisa Alessio. Sola lettura della posta. */
 export async function risposteSchede(oggi = new Date()): Promise<number> {
   const inviate = await db.interazione.findMany({
-    where: { tipo: "RICHIESTA_CALL", piattaforma: "email", registrataDa: "crm", quando: { gte: new Date(oggi.getTime() - giorni(45)) }, persona: { fonte: "scheda" } },
+    where: { tipo: "RICHIESTA_CALL", piattaforma: "email", quando: { gte: new Date(oggi.getTime() - giorni(45)) }, persona: { fonte: "scheda" } },
     select: { personaId: true, quando: true, persona: { select: { nome: true, aziendaNome: true, leadId: true, lead: { select: { email: true } }, interazioni: { where: { tipo: "RISPOSTA_MAIL" }, select: { chiave: true } } } } },
   });
   if (!inviate.length) return 0;
@@ -514,7 +622,7 @@ export async function risposteSchede(oggi = new Date()): Promise<number> {
         if (i.persona.leadId) await db.activity.create({ data: { leadId: i.persona.leadId, type: "RESPONSE_RECEIVED", notes: `[Schede] Ha risposto via mail (${mittente}): ${testo.replace(/\s+/g, " ").slice(0, 300)}`, createdBy: "crm_auto" } });
         await sendInternalEmail(
           `${i.persona.aziendaNome ?? i.persona.nome} ti ha risposto`,
-          `${i.persona.nome} (${i.persona.aziendaNome ?? ""}) ha risposto alla mail del primo contatto:\n\n${testo.slice(0, 1500)}\n\nLa trovi nella tua posta, attaccata alla mail mandata dal CRM.`,
+          `${i.persona.nome} (${i.persona.aziendaNome ?? ""}) ha risposto alla mail del primo contatto:\n\n${testo.slice(0, 1500)}\n\nLa trovi nella tua posta, attaccata alla mail che gli hai mandato.`,
         ).catch(() => false);
         trovate++;
         break;
@@ -587,7 +695,8 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
   // 4-5: decide e scalda Alessio. 6: la bozza al primo segno del titolare (la manda lui).
   // v3.166: si saltano quelle che il messaggio ce l'hanno (non quelle che l'hanno avuto: se Alessio segna una pagina
   // sbagliata il messaggio si cancella e va riscritto) e quelle fallite da poco.
-  const giaPreparate = await tentateDiRecente(AGENTE_MESSAGGIO, oggi, true);
+  const falliteDaPoco = await tentateDiRecente(AGENTE_MESSAGGIO, oggi, true);
+  const giaPreparate = new Set(falliteDaPoco);
   for (const x of await db.schedaAzienda.findMany({ where: { bozzaMessaggio: { not: null } }, select: { id: true } })) giaPreparate.add(x.id);
   for (const id of await schedeIn("PRONTA_CONTATTO", oggi, giaPreparate, 10)) {
     const s = await leggiScheda(id, oggi);
@@ -603,7 +712,18 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
     if (r) g.bozze.push({ scheda: id, azienda: s.lead.name, titolare: s.titolareNome, perche: "social fermi: 3 idee di post", caso: null, soluzione: null });
   }
 
-  // Le risposte alle mail già mandate (solo quelle del primo giro del 8/12).
+  // v3.167: né LinkedIn né social vivi → la mail con 3 difetti e 3 soluzioni. Un messaggio scritto per Instagram non vale.
+  const conMail = new Set(falliteDaPoco);
+  for (const x of await db.schedaAzienda.findMany({ where: { bozzaMessaggio: { not: null }, messaggioSocial: "email" }, select: { id: true } })) conMail.add(x.id);
+  for (const id of await schedeIn("DA_SCRIVERE", oggi, conMail, 10)) {
+    const r = await passo("mail con i difetti", id, () => preparaMail(id, oggi));
+    if (r) {
+      const s = await leggiScheda(id, oggi);
+      g.bozze.push({ scheda: id, azienda: s.lead.name, titolare: s.titolareNome, perche: "né LinkedIn né social: mail con i difetti", caso: null, soluzione: null });
+    }
+  }
+
+  // Le risposte alle mail già mandate.
   g.risposte = (await passo("risposte", undefined, () => risposteSchede(oggi))) ?? 0;
 
   await db.agentRun.create({

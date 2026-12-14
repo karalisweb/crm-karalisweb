@@ -24,7 +24,7 @@ export async function GET() {
           azienda: s.lead.name,
           sito: s.lead.website,
           settore: s.lead.category,
-          titolare: s.titolareNome ?? (s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? "titolare non trovato: si scalda la pagina dell'azienda" : null),
+          titolare: s.titolareNome ?? (s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? (stato.codice === "DA_SCRIVERE" ? "titolare non trovato: si scrive una mail" : "titolare non trovato: si scalda la pagina dell'azienda") : null),
           difetto: s.difetto,
           motivo: stato.motivo,
           nota: stato.nota,

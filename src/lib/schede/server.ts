@@ -25,6 +25,7 @@ import {
   type StatoScheda,
 } from "./stato";
 import { listaDelMattino, NOMI_VOCE_LISTA } from "./lista";
+import { emailValida } from "./mail-regole";
 import { chiaveProfilo, eDelSocial, NOMI_SOCIAL, unisciSocial, vale, vociSocial, type VoceSocial } from "./social-regole";
 
 export class ErroreSchede extends Error {
@@ -137,7 +138,7 @@ export function fontiDi(v: unknown): { url: string; cosa: string | null; lettoIl
 }
 
 export function calcola(s: SchedaCaricata, oggi: Date, assenze: Assenza[]): StatoScheda {
-  return statoScheda(s.passi, socialDi(s.titolareSocial), s.persona?.interazioni ?? [], oggi, assenze);
+  return statoScheda(s.passi, socialDi(s.titolareSocial), s.persona?.interazioni ?? [], oggi, assenze, !!pulisci(s.lead.email));
 }
 
 /** Lo stato di adesso, con le assenze di Alessio lette dalla configurazione. */
@@ -270,10 +271,10 @@ function socialValido(x: Record<string, unknown> | undefined, i: number, daAless
  * quelli sbagliati, dentro quelli giusti; i commenti pronti sui post di una pagina sbagliata si scartano.
  */
 async function allineaPersona(personaId: string, voci: VoceSocial[]): Promise<void> {
-  const p = await db.persona.findUnique({ where: { id: personaId }, select: { fonte: true, nome: true, linkedinUrl: true, instagramUrl: true, facebookUrl: true } });
+  const p = await db.persona.findUnique({ where: { id: personaId }, select: { fonte: true, ruolo: true, linkedinUrl: true, instagramUrl: true, facebookUrl: true } });
   if (!p || p.fonte !== "scheda") return;
   const sbagliate = voci.filter((v) => v.sbagliato === true);
-  const soloAzienda = p.nome.startsWith("Pagina di ");
+  const soloAzienda = !!p.ruolo?.startsWith("titolare non trovato");
   const dati: { linkedinUrl?: string | null; instagramUrl?: string | null; facebookUrl?: string | null } = {};
   for (const [social, campo] of [["linkedin", "linkedinUrl"], ["instagram", "instagramUrl"], ["facebook", "facebookUrl"]] as const) {
     const ora = p[campo];
@@ -313,13 +314,17 @@ export async function aggiornaScheda(id: string, sezione: string, d: Record<stri
         if (altra) throw new ErroreSchede(409, `Doppione: la P.IVA ${norm} è già nella scheda ${altra.id}. Scarta questa con DOPPIONE.`);
       }
       const casoStudioId = pulisci(d.caso_studio_id);
+      // v3.167: l'indirizzo della mail, trovato o corretto a mano.
+      const email = pulisci(d.email)?.toLowerCase() ?? null;
+      if (email && !emailValida(email)) throw new ErroreSchede(400, `Indirizzo email non valido: ${email}`);
+      if (email) await db.lead.update({ where: { id: s.leadId }, data: { email } });
       if (casoStudioId && !(await db.casoStudio.findUnique({ where: { id: casoStudioId }, select: { id: true } }))) throw new ErroreSchede(404, "Caso studio non trovato.");
       await db.schedaAzienda.update({
         where: { id },
         data: {
           ...(piva !== null && { partitaIva: norm }),
           ...(casoStudioId && { casoStudioId }),
-          ...(d.profilo && typeof d.profilo === "object" ? { profilo: d.profilo as Prisma.InputJsonValue } : {}),
+          ...(d.profilo && typeof d.profilo === "object" ? { profilo: { ...((s.profilo ?? {}) as Record<string, unknown>), ...(d.profilo as Record<string, unknown>) } as Prisma.InputJsonValue } : {}),
         },
       });
       break;
@@ -401,9 +406,9 @@ export async function aggiornaScheda(id: string, sezione: string, d: Record<stri
       }
       // Il messaggio di «Social fermi» parla di quelle pagine: se una era sbagliata, non c'è, o adesso pubblicano, va
       // riscritto. Quello già mandato non si tocca.
-      if (s.bozzaMessaggio && s.messaggioSocial && ["SOCIAL_FERMI", "VIA_BNI"].includes(stato.codice)) {
+      if (s.bozzaMessaggio && s.messaggioSocial && ["SOCIAL_FERMI", "DA_SCRIVERE", "VIA_BNI"].includes(stato.codice)) {
         const dopo = await statoAdesso(await carica(id));
-        if (dopo.codice !== "SOCIAL_FERMI" || nuovi.some((n) => n.sbagliato === true || n.assente === true)) {
+        if (dopo.codice !== stato.codice || nuovi.some((n) => n.sbagliato === true || n.assente === true)) {
           await db.schedaAzienda.update({ where: { id }, data: { bozzaMessaggio: null, messaggioSocial: null } });
         }
       }
@@ -470,8 +475,8 @@ async function personaDelTitolare(s: SchedaCaricata): Promise<string> {
   const principale = [...social].sort((a, b) => (b.ultimoPost?.getTime() ?? 0) - (a.ultimoPost?.getTime() ?? 0))[0]?.social ?? null;
   const p = await db.persona.create({
     data: {
-      nome: s.titolareNome ?? `Pagina di ${s.lead.name}`.slice(0, 200),
-      ruolo: s.titolareNome ? s.titolareRuolo : "titolare non trovato: si scalda la pagina dell'azienda",
+      nome: s.titolareNome ?? (social.length ? `Pagina di ${s.lead.name}` : s.lead.name).slice(0, 200),
+      ruolo: s.titolareNome ? s.titolareRuolo : social.length ? "titolare non trovato: si scalda la pagina dell'azienda" : "titolare non trovato: si scrive una mail all'azienda",
       aziendaNome: s.lead.name,
       leadId: s.leadId,
       linkedinUrl,
@@ -543,7 +548,7 @@ export async function listaDelMattinoSchede(oggi = new Date(), massimo?: number)
   const assenze = await caricaAssenze();
   const conStato = new Map(tutte.map((s) => [s.id, { s, stato: calcola(s, oggi, assenze) }]));
   const lista = listaDelMattino(
-    [...conStato.values()].map(({ s, stato }) => ({ id: s.id, stato: stato.codice, haBozza: !!s.bozzaMessaggio, da: s.passi.at(-1)?.quando ?? s.createdAt })),
+    [...conStato.values()].map(({ s, stato }) => ({ id: s.id, stato: stato.codice, haBozza: !!s.bozzaMessaggio && (stato.codice !== "DA_SCRIVERE" || s.messaggioSocial === "email"), da: s.passi.at(-1)?.quando ?? s.createdAt })),
     massimo,
   );
   return {
@@ -557,12 +562,12 @@ export async function listaDelMattinoSchede(oggi = new Date(), massimo?: number)
         azienda: s.lead.name,
         sito: s.lead.website,
         stato: stato.nome,
-        titolare: s.titolareNome ?? (s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? "pagina dell'azienda" : null),
+        titolare: s.titolareNome ?? (s.passi.some((x) => x.tipo === "SOLO_AZIENDA") ? (stato.codice === "DA_SCRIVERE" ? s.lead.email : "pagina dell'azienda") : null),
         social: social.map((x) => ({ social: x.social, url: x.url, ultimo_post: x.ultimoPost?.toISOString().slice(0, 10) ?? null })),
         fonti_titolare: fontiDi(s.titolareFonti).map((f) => f.url),
         difetto: s.difetto,
         caso_studio: s.difettoRisolto ? `${s.difettoRisolto.casoStudio.titolo}: ${s.difettoRisolto.risultato}` : null,
-        bozza_messaggio: v.tipo === "MESSAGGIO" ? s.bozzaMessaggio : null,
+        bozza_messaggio: v.tipo === "MESSAGGIO" || v.tipo === "MAIL" ? s.bozzaMessaggio : null,
         persona_id: s.personaId,
       };
     }),

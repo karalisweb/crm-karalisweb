@@ -161,7 +161,8 @@ async function main() {
         { social: "facebook", url: "https://www.facebook.com/provascenario3", di: "azienda", controllato: true, letto_il: ieri },
       ],
     }, "commenti");
-    await stato(id, "VIA_BNI", "5. Guardati i profili: LinkedIn fermo da 8 mesi, Facebook senza post");
+    // v3.160: con il LinkedIn di chi decide gli si scrive lì.
+    await stato(id, "SOCIAL_FERMI", "5. Guardati i profili: LinkedIn fermo da 8 mesi, Facebook senza post → messaggio su LinkedIn");
   }
 
   // ── D. Titolare che non posta, ma la sua azienda sì: si commentano i post dell'azienda ──

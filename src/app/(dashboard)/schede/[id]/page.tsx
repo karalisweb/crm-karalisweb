@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Sezione } from "@/components/ui/sezione";
 import { chiama, coloreStato, ErroreBox, giorno, oggiIso, type Errore } from "@/components/schede/comuni";
 import { canaleSocialFermi, ESITI, MOTIVI_SCARTO, NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib/schede/stato";
+import { dividiMail, difettiMailDi, linkMail, QUANTI_DIFETTI, unisciMail } from "@/lib/schede/mail-regole";
 import { diChiE, NOMI_SOCIAL, problemiDi, vale } from "@/lib/schede/social-regole";
 
 /**
@@ -56,6 +57,7 @@ interface Scheda {
   titolareSocial: Social[];
   personaId: string | null;
   bozzaMessaggio: string | null;
+  profilo: unknown;
   messaggioSocial: string | null;
   createdAt: string;
   lead: { name: string; website: string | null; email: string | null; address: string | null; category: string | null; phone: string | null; googleMapsUrl: string | null; googleRating: number | null; googleReviewsCount: number | null };
@@ -76,11 +78,12 @@ const TOCCA_A_TE: Record<string, string> = {
   ANALIZZATA: "Tocca a te: sì o no",
   IN_RISCALDAMENTO: "Tocca a te: scaldalo",
   SOCIAL_FERMI: "Tocca a te: mandagli il messaggio",
+  DA_SCRIVERE: "Tocca a te: manda la mail",
   PRONTA_CONTATTO: "Tocca a te: manda il messaggio",
   CONTATTATA: "Tocca a te: com'è andata?",
 };
 const PRIMA = ["TROVATA", "DA_VERIFICARE", "TITOLARE_TROVATO", "ANALIZZATA"];
-const DOPO = ["IN_RISCALDAMENTO", "SOCIAL_FERMI", "VIA_BNI", "PRONTA_CONTATTO", "CONTATTATA", "CALL_FISSATA"];
+const DOPO = ["IN_RISCALDAMENTO", "SOCIAL_FERMI", "DA_SCRIVERE", "VIA_BNI", "PRONTA_CONTATTO", "CONTATTATA", "CALL_FISSATA"];
 const nomeMotivo = (m: string | null) => (m ? NOMI_MOTIVO_SCHEDA[m as keyof typeof NOMI_MOTIVO_SCHEDA] ?? m : "");
 const nomeVoce = (v: string) => NOMI_VOCE[v as keyof typeof NOMI_VOCE] ?? v;
 
@@ -89,7 +92,7 @@ const nomeVoce = (v: string) => NOMI_VOCE[v as keyof typeof NOMI_VOCE] ?? v;
  * problema il fatto, cosa succede al cliente che li cerca e come si risolve. Sono gli stessi che finiscono nel messaggio.
  */
 function Problemi({ s }: { s: Scheda }) {
-  const problemi = problemiDi({ social: s.titolareSocial, difetto: s.difetto, soluzione: s.soluzione ?? s.difettoRisolto?.soluzione ?? null, osservazioni: s.osservazioni });
+  const problemi = problemiDi({ social: s.titolareSocial, difetto: s.difetto, soluzione: s.soluzione ?? s.difettoRisolto?.soluzione ?? null, osservazioni: s.osservazioni, altri: difettiMailDi(s.profilo) }).slice(0, QUANTI_DIFETTI);
   return (
     <div className="space-y-2">
       {problemi.map((p) => (
@@ -114,7 +117,7 @@ function PercheContattarla({ s }: { s: Scheda }) {
         <div className="font-medium">Perché contattarla</div>
         <Problemi s={s} />
         {s.difettoRisolto && <div className="break-words"><span className="text-muted-foreground">Già risolto per: </span>{s.difettoRisolto.casoStudio.titolo}</div>}
-        {!s.titolareNome && s.passi.some((x) => x.tipo === "SOLO_AZIENDA") && <div className="break-words"><span className="text-muted-foreground">A chi: </span>alla pagina dell&apos;azienda (il titolare non si trova), all&apos;attenzione del titolare</div>}
+        {!s.titolareNome && s.passi.some((x) => x.tipo === "SOLO_AZIENDA") && <div className="break-words"><span className="text-muted-foreground">A chi: </span>{s.stato.codice === "DA_SCRIVERE" ? <>all&apos;azienda, {s.lead.email} (il titolare non si trova)</> : <>alla pagina dell&apos;azienda (il titolare non si trova), all&apos;attenzione del titolare</>}</div>}
         {s.titolareNome && <div className="break-words"><span className="text-muted-foreground">A chi: </span>{s.titolareNome}{s.titolareRuolo ? ` (${s.titolareRuolo})` : ""}{s.lead.email ? ` · ${s.lead.email}` : " · nessuna email sul sito"}</div>}
         {mandata ? (
           <details className="rounded-md border p-2">
@@ -143,8 +146,10 @@ function prossimo(s: Scheda): string {
       return "Commenta i suoi post (o quelli dell'azienda) con i commenti che ti prepara il CRM, finché dà un segno.";
     case "SOCIAL_FERMI":
       return "Non pubblica: niente da scaldare. Il messaggio gli fa vedere cosa perde con i social fermi, come si risolve, e gli lascia 3 idee di post. Puoi correggerlo.";
+    case "DA_SCRIVERE":
+      return "Chi decide non è su LinkedIn e i social non ci sono o sono fermi: gli scrivi una mail con i difetti e come si risolvono. La manda la tua posta, non il CRM.";
     case "VIA_BNI":
-      return "Né lui né l'azienda pubblicano: porta la scheda nei 121 con la domanda «conosci qualcuno in questa azienda?». Se una pagina era sbagliata, incolla quella giusta e riparte.";
+      return "Né lui né l'azienda pubblicano: porta la scheda nei 121 con la domanda «conosci qualcuno in questa azienda?». Se una pagina era sbagliata, incolla quella giusta e riparte. Se trovi un indirizzo email, scrivilo qui sotto: il CRM ti prepara la mail.";
     case "PRONTA_CONTATTO":
       return "Ha risposto: il CRM ti prepara il messaggio. Mandalo tu e premi «Messaggio mandato».";
     case "CONTATTATA":
@@ -252,7 +257,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
       {/* v3.155 (approvato da Alessio il 9/12): sul telefono una colonna; sul computer il perché a sinistra e «Tocca a te» a destra. */}
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_320px] md:items-start">
         <div className="min-w-0 space-y-4">
-          {s.difetto && ["ANALIZZATA", "IN_RISCALDAMENTO", "PRONTA_CONTATTO", "CONTATTATA"].includes(s.stato.codice) && <PercheContattarla s={s} />}
+          {s.difetto && ["ANALIZZATA", "IN_RISCALDAMENTO", "DA_SCRIVERE", "PRONTA_CONTATTO", "CONTATTATA"].includes(s.stato.codice) && <PercheContattarla s={s} />}
           {s.stato.codice === "DA_VERIFICARE" && (
             <Card className="py-0"><CardContent className="p-3 space-y-1 text-sm">
               <div><span className="text-muted-foreground">Il titolare sarebbe: </span><span className="font-medium">{s.titolareNome}</span>{s.titolareRuolo && ` · ${s.titolareRuolo}`}</div>
@@ -260,7 +265,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
             </CardContent></Card>
           )}
           {s.stato.codice === "SOCIAL_FERMI" && <GancioSocial s={s} />}
-          {["IN_RISCALDAMENTO", "SOCIAL_FERMI", "VIA_BNI"].includes(s.stato.codice) && (
+          {["IN_RISCALDAMENTO", "SOCIAL_FERMI", "DA_SCRIVERE", "VIA_BNI"].includes(s.stato.codice) && (
             <Card className="py-0"><CardContent className="p-3 space-y-2 text-sm">
               <div className="font-medium">{s.stato.codice === "IN_RISCALDAMENTO" ? "Prima guarda se pubblica (ultimi 3 mesi)" : "Dove pubblica (ultimi 3 mesi)"}</div>
               <ProfiliSocial s={s} occupato={occupato} sezione={sezione} leggiPost={leggiPost} />
@@ -273,6 +278,8 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
             <div className="font-semibold">{TOCCA_A_TE[s.stato.codice] ?? "Prossimo passo"}</div>
             <p className="text-muted-foreground">{prossimo(s)}</p>
             <Decisioni s={s} occupato={occupato} passo={passo} />
+            {s.stato.codice === "VIA_BNI" && <IndirizzoMail s={s} occupato={occupato} sezione={sezione} />}
+            {s.stato.codice === "DA_SCRIVERE" && s.persona && <MailDifetti key={s.bozzaMessaggio ?? ""} s={s} occupato={occupato} fai={fai} sezione={sezione} />}
             {s.persona && <AzioniTitolare s={s} occupato={occupato} fai={fai} />}
           </CardContent></Card>
         )}
@@ -765,6 +772,59 @@ function MessaggioSocialFermi({ s, occupato, fai }: { s: Scheda; occupato: boole
         if (!(await salvaSeCambiato())) return;
         await fai("/api/acquisizione/fatto", "POST", { personaId: s.persona!.id, tipo: "RICHIESTA_CALL", testo, piattaforma: dove?.canale ?? null }, "Segnato: messaggio mandato");
       }}>Messaggio mandato</Button>
+    </div>
+  );
+}
+
+/** v3.167: l'indirizzo a cui scrivere, trovato dal CRM sul sito; si corregge a mano. */
+function IndirizzoMail({ s, occupato, sezione }: { s: Scheda; occupato: boolean; sezione: Sez }) {
+  const [email, setEmail] = useState(s.lead.email ?? "");
+  const cambiato = email.trim() && email.trim().toLowerCase() !== (s.lead.email ?? "");
+  return (
+    <div className="flex flex-wrap items-end gap-1">
+      <div className="min-w-40 flex-1"><Campo etichetta="A"><Input className="h-8" type="email" placeholder="info@azienda.it" value={email} onChange={(e) => setEmail(e.target.value)} /></Campo></div>
+      {cambiato && <Button size="sm" variant="outline" disabled={occupato} onClick={() => sezione("azienda", { email }, "Indirizzo salvato")}>Salva</Button>}
+    </div>
+  );
+}
+
+/**
+ * v3.167 (Alessio, 14/12: "se non trovo nulla né social né LinkedIn mando mail con 3 difetti e 3 soluzioni"): la scrive il
+ * CRM, Alessio la corregge, la apre nella sua posta e la manda lui, poi «Mail mandata».
+ */
+function MailDifetti({ s, occupato, fai, sezione }: { s: Scheda; occupato: boolean; fai: Fai; sezione: Sez }) {
+  const bozza = s.messaggioSocial === "email" ? s.bozzaMessaggio : null;
+  const [m, setM] = useState(() => dividiMail(bozza ?? ""));
+  const [scrive, setScrive] = useState(false);
+  const pronta = !!m.testo.trim();
+  const intera = unisciMail(m);
+  const cambiata = pronta && intera !== bozza;
+  const quanti = (m.testo.match(/^Come si risolve:/gm) ?? []).length;
+  const altra = async () => {
+    setScrive(true);
+    await fai(`/api/schede/${s.id}/messaggio`, "POST", {}, "Mail scritta");
+    setScrive(false);
+  };
+  const salva = () => sezione("contatto", { bozza_messaggio: intera, social: "email" }, "Mail salvata");
+  return (
+    <div className="space-y-2">
+      <IndirizzoMail key={s.lead.email ?? ""} s={s} occupato={occupato} sezione={sezione} />
+      {pronta ? (
+        <>
+          <Campo etichetta="Oggetto"><Input className="h-8" value={m.oggetto} onChange={(e) => setM({ ...m, oggetto: e.target.value })} /></Campo>
+          <Textarea rows={18} value={m.testo} onChange={(e) => setM({ ...m, testo: e.target.value })} className="text-sm" />
+          {quanti > 0 && quanti < QUANTI_DIFETTI && <p className="text-xs text-amber-600 dark:text-amber-400">{quanti === 1 ? "C'è un difetto solo" : `Ci sono ${quanti} difetti`}: gli altri non si potevano provare sul sito, e il CRM non li inventa.</p>}
+        </>
+      ) : (
+        <p className="rounded-md border p-2 text-xs text-muted-foreground">{scrive ? "Il CRM sta leggendo il sito e scrivendo la mail…" : "Il CRM la scrive entro un'ora. Se la vuoi subito: «Scrivila adesso»."}</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {pronta && s.lead.email && <Button size="sm" variant="outline" asChild><a href={linkMail(s.lead.email, m)}>Apri nella posta <ExternalLink className="h-3 w-3" /></a></Button>}
+        {pronta && <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(m.testo).then(() => toast.success("Testo copiato"), () => toast.error("Non riesco a copiare: selezionalo e copialo a mano"))}><Copy className="h-3 w-3" /> Copia</Button>}
+        <Button size="sm" variant="outline" disabled={occupato || scrive} onClick={altra}>{scrive ? "Scrivo…" : pronta ? "Un'altra" : "Scrivila adesso"}</Button>
+        {cambiata && <Button size="sm" variant="outline" disabled={occupato} onClick={salva}>Salva</Button>}
+      </div>
+      <Button size="sm" disabled={occupato || !pronta} onClick={() => fai("/api/acquisizione/fatto", "POST", { personaId: s.persona!.id, tipo: "RICHIESTA_CALL", testo: intera, piattaforma: "email" }, "Segnato: mail mandata")}>Mail mandata</Button>
     </div>
   );
 }

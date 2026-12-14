@@ -2350,6 +2350,15 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   validata da `messaggioSocialValido` in `catena-regole.ts`) nel giro orario o con `POST /api/schede/[id]/messaggio`
   («Un altro»). «Messaggio mandato» = `RICHIESTA_CALL` con `piattaforma` (`POST /api/acquisizione/fatto` ora la accetta)
   → `CONTATTATA`. Lista del mattino: voce `SOCIALE` (`lista.ts`).
+- **Mail con i difetti (v3.167)**: stato `DA_SCRIVERE` (`stradaSenzaPost()` in `stato.ts`: LinkedIn `/in/` → `SOCIAL_FERMI`;
+  `lead.email` → `DA_SCRIVERE`; Instagram → `SOCIAL_FERMI`; se no `VIA_BNI`; `statoScheda` riceve `haEmail`). Regole pure in
+  `mail-regole.ts`: `difettiMisurati`, `difettoDaiTestiNo`, `scegliDifetti`, `componiMail`, `mailNonValida`, `linkMail`.
+  `preparaMail()` (`catena.ts`) cerca i difetti una volta (`misuraSito` + `cercaAltriDifetti`, seconda passata se meno di 3),
+  li salva in `schede_azienda.profilo.difetti_mail` (nessuna colonna nuova; la sezione `azienda` ora unisce `profilo`) e
+  scrive la bozza con `messaggioSocial = "email"` e l'oggetto nella prima riga («Oggetto: …», `dividiMail`). Nel giro orario
+  o con `POST /api/schede/[id]/messaggio`. Indirizzo: sezione `azienda`, campo `email`. «Mail mandata» = `RICHIESTA_CALL`
+  con `piattaforma: "email"`; `risposteSchede()` legge le risposte (anche a quelle mandate da Alessio). `analizzaScheda` usa
+  `misuraSito` prima di `NESSUN_DIFETTO`.
 - **Pagine sbagliate e problemi (v3.166)**: `social-regole.ts` (pure). In `titolareSocial` due voci nuove, senza colonne:
   `sbagliato: true` (resta scritta: un agente non la rimette) e `assente: true` (senza `url`); le scrive solo `chi ===
   "alessio"`, `assente: false` annulla. `unisciSocial()` unisce, `vale()` filtra: `socialDi()` le esclude, quindi non contano

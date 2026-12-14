@@ -89,9 +89,17 @@ export interface DatiProblemi {
   difetto: string | null;
   soluzione: string | null;
   osservazioni: { voce: string; esito: string; fonteUrl: string | null }[];
+  /** v3.167: i difetti in più trovati per la mail (mail-regole.ts). */
+  altri?: { voce: Voce; fatto: string; soluzione: string; prova: string; succede?: string }[];
 }
 
-/** I problemi di un'azienda in ordine: i social fermi, il difetto trovato sul sito, i social dove non c'è. */
+/** La voce del difetto principale: quella dell'ultima osservazione che lo mostra. */
+export function voceDelDifetto(osservazioni: DatiProblemi["osservazioni"]): Voce | null {
+  const o = osservazioni.filter((x) => x.esito === "difetto" && x.fonteUrl).at(-1);
+  return o && (VOCI as readonly string[]).includes(o.voce) ? (o.voce as Voce) : null;
+}
+
+/** I problemi di un'azienda in ordine: i social fermi, il difetto trovato sul sito, gli altri del sito, i social dove non c'è. */
 export function problemiDi(d: DatiProblemi): Problema[] {
   const out: Problema[] = [];
   const buoni = d.social.filter((x) => vale(x) && x.di === "azienda");
@@ -109,13 +117,16 @@ export function problemiDi(d: DatiProblemi): Problema[] {
   }
   if (d.difetto) {
     const o = d.osservazioni.filter((x) => x.esito === "difetto" && x.fonteUrl).at(-1) ?? null;
-    const voce = o && (VOCI as readonly string[]).includes(o.voce) ? (o.voce as Voce) : null;
+    const voce = voceDelDifetto(d.osservazioni);
     out.push({
       fatto: d.difetto,
       succede: voce ? COSA_SUCCEDE[voce] : "Chi sta scegliendo a chi chiedere un preventivo resta con il dubbio, e chiama un altro.",
       soluzione: d.soluzione,
       prova: o?.fonteUrl ?? null,
     });
+  }
+  for (const a of d.altri ?? []) {
+    if (a.fatto !== d.difetto) out.push({ fatto: a.fatto, succede: a.succede ?? COSA_SUCCEDE[a.voce] ?? COSA_SUCCEDE.chiarezza_offerta, soluzione: a.soluzione, prova: a.prova });
   }
   const assenti = [...new Set(d.social.filter((x) => x.assente === true).map((x) => NOMI_SOCIAL[x.social] ?? x.social))];
   if (assenti.length) {

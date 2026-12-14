@@ -160,13 +160,14 @@ function DifettiDelCaso({ caso, salvato, errore }: { caso: Caso; salvato: () => 
 }
 
 /** Le colonne della bacheca, in fila: un'azienda sta in una sola colonna e va solo avanti (v3.150). */
-const FILA = ["TROVATA", "DA_VERIFICARE", "TITOLARE_TROVATO", "ANALIZZATA", "IN_RISCALDAMENTO", "SOCIAL_FERMI", "PRONTA_CONTATTO", "CONTATTATA", "CALL_FISSATA"];
+const FILA = ["TROVATA", "DA_VERIFICARE", "TITOLARE_TROVATO", "ANALIZZATA", "IN_RISCALDAMENTO", "SOCIAL_FERMI", "DA_SCRIVERE", "PRONTA_CONTATTO", "CONTATTATA", "CALL_FISSATA"];
 /** Dove tocca ad Alessio fare qualcosa. */
 const TOCCA_A_TE: Record<string, string> = {
   DA_VERIFICARE: "verifica il titolare",
   ANALIZZATA: "sì o no",
   IN_RISCALDAMENTO: "scaldalo",
   SOCIAL_FERMI: "manda il messaggio con 3 idee",
+  DA_SCRIVERE: "manda la mail",
   PRONTA_CONTATTO: "manda il messaggio",
   CONTATTATA: "segna la call",
 };
@@ -175,6 +176,7 @@ const USCITE = ["VIA_BNI", "SCARTATA", "CHIUSA"];
 const TIPI_OGGI = [
   { tipo: "MESSAGGIO", titolo: "Ti hanno risposto: manda il messaggio" },
   { tipo: "SOCIALE", titolo: "Social fermi: manda il messaggio con 3 idee di post" },
+  { tipo: "MAIL", titolo: "Né LinkedIn né social: manda la mail con 3 difetti e 3 soluzioni" },
   { tipo: "SCALDARE", titolo: "Da scaldare: commenta e segna" },
   { tipo: "APPROVARE", titolo: "Problema trovato: dici sì o no" },
   { tipo: "VERIFICARE", titolo: "Titolare da verificare: guarda il profilo" },

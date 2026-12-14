@@ -14,6 +14,24 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.167.0] - 2026-12-14
+
+### Added
+- **La mail con 3 difetti e 3 soluzioni** (Alessio, 14/12: "se non trovo nulla né social, perché inesistenti o fermi, né
+  LinkedIn, mando mail con 3 difetti e 3 soluzioni"). Dopo il sì, se chi decide non è su LinkedIn e i social non ci sono o
+  sono fermi, la scheda va in «Da scrivere per mail»: il CRM trova i difetti, scrive la mail con la scena del cliente e
+  come si risolve, e Alessio la corregge, la apre nella sua posta e preme «Mail mandata». Il CRM non manda niente da solo.
+- I difetti sono solo quelli che si possono far vedere sul sito: oltre a quelli letti nei testi (con la frase copiata), si
+  misurano sito senza lucchetto, non adatto al telefono, testi finti rimasti online, titolo «Home», poche recensioni,
+  anno vecchio in fondo alla pagina. Se ne trova meno di 3, la mail ne dice meno e la scheda lo scrive.
+
+### Changed
+- Le aziende senza titolare né social ma con un indirizzo email non si scartano più: si analizzano e arrivano al sì o no.
+- Chi ha solo Instagram fermo e un indirizzo email riceve la mail al posto del messaggio su Instagram; senza indirizzo resta
+  Instagram. In «Via BNI» restano solo le aziende senza nessuna strada; se si scrive un indirizzo a mano, ripartono.
+- Prima di scartare un'azienda perché «nessun problema dimostrabile» si guardano anche i difetti misurati.
+- Le risposte alle mail mandate da Alessio vengono riconosciute nella sua posta, come quelle del primo giro dell'8/12.
+
 ## [3.166.0] - 2026-12-14
 
 ### Added

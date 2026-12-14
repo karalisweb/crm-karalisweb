@@ -83,6 +83,8 @@ export const STATI_SCHEDA = [
   { codice: "IN_RISCALDAMENTO", nome: "Da scaldare" },
   // v3.160 (Alessio, 9/12: "sono pochi quelli che postano"): chi non pubblica si contatta subito, con 3 idee di post.
   { codice: "SOCIAL_FERMI", nome: "Social fermi" },
+  // v3.167 (Alessio, 14/12): niente LinkedIn di chi decide e social inesistenti o fermi → mail con 3 difetti e 3 soluzioni.
+  { codice: "DA_SCRIVERE", nome: "Da scrivere per mail" },
   { codice: "PRONTA_CONTATTO", nome: "Ha risposto" },
   { codice: "CONTATTATA", nome: "Messaggio mandato" },
   { codice: "CALL_FISSATA", nome: "Call fissata" },
@@ -90,7 +92,7 @@ export const STATI_SCHEDA = [
   { codice: "SCARTATA", nome: "Scartata" },
   { codice: "CHIUSA", nome: "Chiusa" },
 ] as const;
-/** "Approvata" non è uno stato in cui si resta: con il sì la scheda passa subito a Da scaldare, Social fermi o Via BNI. */
+/** "Approvata" non è uno stato in cui si resta: con il sì la scheda passa subito a Da scaldare, Social fermi, Da scrivere per mail o Via BNI. */
 export type CodiceScheda = (typeof STATI_SCHEDA)[number]["codice"];
 
 export const GIORNI_SILENZIO_SCHEDA = 28;
@@ -162,6 +164,17 @@ export function titolareAttivo(social: SocialTitolare[], oggi: Date): boolean {
 }
 
 /**
+ * v3.167: la strada di un'azienda approvata dove non c'è niente da scaldare. LinkedIn di chi decide → messaggio lì; se no
+ * la mail; senza un indirizzo, in privato su Instagram; senza niente, via BNI.
+ */
+export function stradaSenzaPost(social: SocialTitolare[], haEmail: boolean): "SOCIAL_FERMI" | "DA_SCRIVERE" | "VIA_BNI" {
+  const canale = canaleSocialFermi(social);
+  if (canale === "linkedin") return "SOCIAL_FERMI";
+  if (haEmail) return "DA_SCRIVERE";
+  return canale ? "SOCIAL_FERMI" : "VIA_BNI";
+}
+
+/**
  * v3.160: dove mandare il messaggio a chi non pubblica. Al titolare su LinkedIn (il suo profilo, non la pagina
  * aziendale: a una pagina LinkedIn non si scrive); se no in privato su Instagram. Senza nessuno dei due: null (via BNI).
  */
@@ -174,7 +187,7 @@ export function canaleSocialFermi(social: SocialTitolare[]): "linkedin" | "insta
 const motivoScarto = (m: string | null | undefined): MotivoScarto =>
   (MOTIVI_SCARTO as readonly string[]).includes(m ?? "") ? (m as MotivoScarto) : "ALESSIO";
 
-export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], interazioni: InterazioneTitolare[], oggi: Date, assenze: Assenza[] = []): StatoScheda {
+export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], interazioni: InterazioneTitolare[], oggi: Date, assenze: Assenza[] = [], haEmail = false): StatoScheda {
   const ha = (t: Passo) => passi.some((p) => p.tipo === t);
   const attivo = titolareAttivo(social, oggi);
 
@@ -211,10 +224,9 @@ export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], inte
     if (oggi.getTime() >= esceIl.getTime()) return fai("CHIUSA", { ...extra, motivo: "SILENZIO" });
     return fai("IN_RISCALDAMENTO", { ...extra, silenzioDal: prima.quando, esceIl });
   }
-  // Approvata, niente ancora fatto: attivo → si scalda; fermo ovunque → messaggio con 3 idee di post su LinkedIn o
-  // Instagram (v3.160); senza né l'uno né l'altro → si porta nei 121.
+  // Approvata, niente ancora fatto: attivo → si scalda; se no LinkedIn, mail, Instagram o via BNI (stradaSenzaPost).
   if (attivo) return fai("IN_RISCALDAMENTO", extra);
-  return fai(canaleSocialFermi(social) ? "SOCIAL_FERMI" : "VIA_BNI", extra);
+  return fai(stradaSenzaPost(social, haEmail), extra);
 }
 
 // ─── Le regole dei passi: cosa si può aggiungere e quando ───────────────────

@@ -24,6 +24,7 @@ import {
   type Presenza,
 } from "./analista-regole";
 import { NOMI_VOCE, VOCI, type Voce } from "./stato";
+import { difettiMisurati, difettoDaiTestiNo, nega, type DifettoMail } from "./mail-regole";
 import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda } from "./server";
 
 const MAX_PAGINE = 6;
@@ -244,6 +245,93 @@ export async function analizzaSito(az: AziendaDaAnalizzare, difetti: DifettoDaCo
   return { pagine, difetti, controlli, compromesso, abbinamento, principale, chi, costCents: ai.costCents };
 }
 
+// ─── Gli altri difetti, per la mail (v3.167) ────────────────────────────────
+
+/** I difetti che si misurano senza AI: lucchetto, telefono, testi finti, titolo, recensioni, anno vecchio. */
+export async function misuraSito(
+  lead: { website: string; googleReviewsCount: number | null; googleRating: unknown; googleMapsUrl: string | null },
+  pagine: PaginaLetta[],
+): Promise<DifettoMail[]> {
+  const home = await scaricaPagina(lead.website);
+  const httpsFunziona = home.url.startsWith("https://") ? true : (await scaricaTesto(home.url.replace(/^http:/, "https:"))) !== null;
+  return difettiMisurati({ url: home.url, html: home.html, httpsFunziona, recensioni: lead.googleReviewsCount, voto: lead.googleRating == null ? null : Number(lead.googleRating), mapsUrl: lead.googleMapsUrl, pagine });
+}
+
+/** Le voci che si possono provare leggendo i testi del sito. */
+const VOCI_DAI_TESTI: Voce[] = ["chiarezza_offerta", "modo_contatto", "prove_visibili", "ultimo_aggiornamento"];
+
+const SCHEMA_ALTRI: Schema = {
+  type: "object",
+  required: ["problemi"],
+  properties: {
+    problemi: {
+      type: "array",
+      description: "Da 3 a 5 problemi diversi, il più grave per primo",
+      items: {
+        type: "object",
+        required: ["voce", "frase", "soluzione", "citazione", "pagina", "mancanza"],
+        properties: {
+          voce: { type: "string", enum: [...VOCI_DAI_TESTI], description: "La voce della lista di controllo a cui appartiene" },
+          frase: { type: "string", description: "Il problema in una frase, detta all'azienda dando del voi, con il fatto preciso del sito" },
+          soluzione: { type: "string", description: "Cosa cambiare nel loro sito, in una frase concreta (quale pagina, cosa metterci)" },
+          citazione: { type: "string", description: "Frase COPIATA ALLA LETTERA dal sito che lo dimostra; vuota solo per una mancanza" },
+          pagina: { type: "string", description: "L'indirizzo (dall'elenco PAGINE) della pagina" },
+          mancanza: { type: "boolean", description: "true se una cosa non c'è: allora la frase riporta tra «» almeno 3 parole che quella pagina usa al suo posto" },
+        },
+      },
+    },
+  },
+};
+
+const SISTEMA_ALTRI = `${REGOLE_COMUNI}
+
+Sei l'Analista. Leggi i testi del sito di un'azienda con gli occhi di un cliente che sta scegliendo a chi chiedere un preventivo e trovi i problemi concreti che lo fanno rinunciare. Il CRM controlla ogni prova sul sito: senza, il problema si butta.
+Cerca in queste voci, problemi diversi tra loro: cosa vendono e a chi (chiarezza_offerta), come si contattano o si chiede un preventivo (modo_contatto), lavori fatti, clienti, garanzie, persone (prove_visibili), notizie o date vecchie (ultimo_aggiornamento).
+- Ogni problema ha la sua prova: una frase copiata alla lettera dal sito nel campo citazione, oppure, se una cosa manca, la pagina letta dove dovrebbe stare e tra «» almeno 3 parole che quella pagina usa al suo posto.
+- Una cosa che c'è in un'altra pagina letta non manca. Una pagina marcata [TAGLIATA] l'hai letta solo in parte: lì non puoi dire che una cosa manca.
+- Vedi solo i testi: mai parlare di foto, immagini, video, colori, grafica, moduli da compilare, pulsanti o link.
+- Una data è vecchia solo se ha almeno 2 anni rispetto a OGGI ed è la più recente del sito: la data di un singolo lavoro passato non è un problema.
+- La soluzione serve al cliente che cerca ("una pagina con i lavori dell'ultimo anno"), non a sistemare il dettaglio ("togliere la data").
+- Mai giudizi generici ("poco chiaro", "poco efficace"): il fatto, che chiunque può controllare aprendo la pagina.
+Un difetto falso fa perdere la faccia ad Alessio: meglio uno in meno.`;
+
+/**
+ * Altri difetti del sito oltre a quello della scheda, ognuno con la prova che si ritrova nelle pagine. Non scrive niente.
+ * L'AI ne propone fino a 5; restano solo quelli che passano verificaControllo.
+ */
+export async function cercaAltriDifetti(
+  az: { nome: string; categoria: string | null; titolare: string | null },
+  pagine: PaginaLetta[],
+  giaNoti: string[],
+  respinti: string[] = [],
+): Promise<{ difetti: { voce: Voce; fatto: string; soluzione: string; prova: string }[]; scartati: string[]; costCents: number }> {
+  const chi: ChiCercare = { titolare: az.titolare, azienda: az.nome };
+  const ai = await chiediJSON<{ problemi: { voce: string; frase: string; soluzione: string; citazione: string; pagina: string; mancanza: boolean }[] }>({
+    sistema: SISTEMA_ALTRI,
+    testo: [
+      `OGGI: ${new Date().toLocaleDateString("it-IT", { timeZone: "Europe/Rome" })}`,
+      `AZIENDA: ${az.nome}${az.categoria ? ` (${az.categoria})` : ""}`,
+      giaNoti.length ? `PROBLEMI GIÀ TROVATI (non ripeterli, neanche con altre parole):\n${giaNoti.map((g) => `- ${g}`).join("\n")}` : null,
+      respinti.length ? `PROVE RESPINTE AL PRIMO GIRO (trovane altre, con una prova che regge):\n${respinti.map((x) => `- ${x}`).join("\n")}` : null,
+      "PAGINE DEL SITO (lette oggi):",
+      ...pagine.map((p) => `--- ${p.url}${p.troncata ? " [TAGLIATA]" : ""}\n${p.testo}`),
+    ].filter(Boolean).join("\n\n"),
+    schema: SCHEMA_ALTRI,
+    maxTokens: 3000,
+  });
+  const difetti: { voce: Voce; fatto: string; soluzione: string; prova: string }[] = [];
+  const scartati: string[] = [];
+  for (const p of ai.dati.problemi ?? []) {
+    if (!VOCI_DAI_TESTI.includes(p.voce as Voce) || !p.soluzione?.trim()) continue;
+    const no = difettoDaiTestiNo({ voce: p.voce, frase: p.frase ?? "", citazione: p.citazione ?? "", mancanza: !!p.mancanza }, new Date(), pagine.map((x) => x.testo));
+    const manca = !!p.mancanza || nega(p.frase ?? "");
+    const v = no ? { ok: false as const, motivo: no } : verificaControllo({ difettoRisoltoId: "", presente: "sì", frase: p.frase ?? "", citazione: manca ? "" : p.citazione ?? "", pagina: p.pagina ?? "", mancanza: manca }, pagine, chi);
+    if (v.ok) difetti.push({ voce: p.voce as Voce, fatto: p.frase.trim(), soluzione: p.soluzione.trim(), prova: v.pagina });
+    else scartati.push(`${p.frase} → ${v.motivo}`);
+  }
+  return { difetti, scartati, costCents: ai.costCents };
+}
+
 /** I controlli come si leggono: per ogni difetto, cosa ha detto l'AI e se la prova regge. */
 export function controlliLeggibili(a: Analisi) {
   return a.controlli.map((c) => {
@@ -293,6 +381,8 @@ export async function analizzaScheda(schedaId: string, chi = "analista"): Promis
     }
 
     const ab = a.abbinamento;
+    // v3.167: prima di scartare si guardano i difetti che si misurano (testo finto, telefono, lucchetto, recensioni…).
+    const misurato = a.compromesso || ab || a.principale ? null : ((await misuraSito({ ...s.lead, website: s.lead.website }, a.pagine).catch(() => []))[0] ?? null);
     if (a.compromesso) {
       // v3.150: un sito bucato è il problema più concreto di tutti (e si dimostra con la pagina).
       const frase = "Il sito pubblica pagine che non sono vostre (recensioni di casinò e scommesse): qualcuno ci è entrato e lo usa per sé.";
@@ -314,6 +404,11 @@ export async function analizzaScheda(schedaId: string, chi = "analista"): Promis
       await aggiornaScheda(schedaId, "analisi", { difetto: pr.frase, soluzione: pr.soluzione || null }, chi);
       await aggiungiPasso(schedaId, "ANALIZZATA", { chi, nota: `Problema del sito (nessun caso studio con lo stesso). Pagine lette: ${a.pagine.length}` });
       Object.assign(esito, { esito: "analizzata", difetto: pr.frase, soluzione: pr.soluzione || null, caso: s.casoStudio?.titolo ?? null, voce: pr.voce, pagina: pr.pagina });
+    } else if (misurato) {
+      await aggiornaScheda(schedaId, "osservazione", { voce: misurato.voce, esito: "difetto", dettaglio: misurato.fatto, fonte: misurato.prova, letto_il: oggi }, chi);
+      await aggiornaScheda(schedaId, "analisi", { difetto: misurato.fatto, soluzione: misurato.soluzione }, chi);
+      await aggiungiPasso(schedaId, "ANALIZZATA", { chi, nota: `Problema misurato sul sito. Pagine lette: ${a.pagine.length}` });
+      Object.assign(esito, { esito: "analizzata", difetto: misurato.fatto, soluzione: misurato.soluzione, caso: s.casoStudio?.titolo ?? null, voce: misurato.voce, pagina: misurato.prova });
     } else {
       await aggiungiPasso(schedaId, "SCARTATA", {
         chi,
