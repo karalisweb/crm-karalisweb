@@ -39,6 +39,8 @@ const giorni = (n: number) => n * 86_400_000;
 
 export interface EsitoGiro {
   nuoveSchede: number;
+  /** Le scartate rientrate per la strada della mail (v3.167.1). */
+  riprese: string[];
   analizzate: { scheda: string; azienda: string; esito: string }[];
   titolari: { scheda: string; azienda: string; esito: string }[];
   bozze: { scheda: string; azienda: string; titolare: string | null; perche: string; caso: string | null; soluzione: string | null }[];
@@ -106,6 +108,34 @@ async function schedeIn(codice: string, oggi: Date, escluse: Set<string>, quante
     if (s.stato.codice === codice) out.push(id);
   }
   return out;
+}
+
+// ─── Le scartate da riprendere (v3.167.1) ───────────────────────────────────
+
+/**
+ * Alessio, 14/12 ("Sì, riprendile"): le aziende scartate dall'Investigatore perché senza titolare o senza social, se
+ * hanno sito e indirizzo email, rientrano: adesso c'è la strada della mail. Lo scarto non si cancella: il passo diventa
+ * SCARTO_ANNULLATO e resta nello storico col suo motivo. Quelle scartate da Alessio non si toccano.
+ */
+export async function riprendiScartate(quante = LIMITI_CATENA.ripresePerGiro): Promise<string[]> {
+  const passi = await db.schedaPasso.findMany({
+    where: {
+      tipo: "SCARTATA",
+      chi: "investigatore",
+      motivo: { in: ["SENZA_TITOLARE", "SENZA_SOCIAL"] },
+      scheda: { personaId: null, lead: { AND: [{ email: { not: null } }, { email: { not: "" } }, { website: { not: null } }, { pipelineStage: { not: "NON_TARGET" } }] } },
+    },
+    orderBy: { quando: "desc" },
+    take: quante,
+    select: { id: true, schedaId: true, motivo: true, scheda: { select: { lead: { select: { name: true } } } } },
+  });
+  for (const p of passi) {
+    await db.schedaPasso.update({ where: { id: p.id }, data: { tipo: "SCARTO_ANNULLATO", chiave: `${p.schedaId}:SCARTO_ANNULLATO:${p.id}` } });
+    if (p.motivo === "SENZA_TITOLARE") {
+      await aggiungiPasso(p.schedaId, "SOLO_AZIENDA", { chi: "regola", nota: "Ripresa: chi decide e i social non si trovano, ma c'è un indirizzo email. Si scrive una mail all'azienda." });
+    }
+  }
+  return passi.map((p) => p.scheda.lead.name);
 }
 
 // ─── 3. Investigatore ───────────────────────────────────────────────────────
@@ -644,7 +674,7 @@ async function inAttesaDiAlessio(oggi: Date): Promise<number> {
 
 /** Un giro della catena: i punti 1-3 e la bozza del punto 6. Decidere, scaldare e mandare restano ad Alessio. */
 export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolean } = {}): Promise<EsitoGiro> {
-  const g: EsitoGiro = { nuoveSchede: 0, analizzate: [], titolari: [], bozze: [], risposte: 0, saltati: [], errori: [] };
+  const g: EsitoGiro = { nuoveSchede: 0, riprese: [], analizzate: [], titolari: [], bozze: [], risposte: 0, saltati: [], errori: [] };
   const passo = async <T>(nome: string, scheda: string | undefined, f: () => Promise<T>): Promise<T | null> => {
     try {
       return await f();
@@ -663,6 +693,8 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
   const pieno = situazioneAssenze(await caricaAssenze(), oggi).adesso ? await inAttesaDiAlessio(oggi) : 0;
   if (pieno >= SCHEDE_IN_ATTESA_DURANTE_ASSENZA) g.saltati.push(`Alessio è via e ${pieno} aziende aspettano già il suo sì o no: niente aziende nuove`);
   else if (!opz.senzaRicerca) g.nuoveSchede = (await passo("ricercatore", undefined, () => ricercatore(oggi))) ?? 0;
+
+  if (pieno < SCHEDE_IN_ATTESA_DURANTE_ASSENZA) g.riprese = (await passo("riprese", undefined, () => riprendiScartate())) ?? [];
 
   // Sito morto o senza testo: per questa tattica l'azienda non serve, si scarta con il motivo (non torna).
   const scartaSeSitoMorto = async (id: string) => {
@@ -727,7 +759,7 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
   g.risposte = (await passo("risposte", undefined, () => risposteSchede(oggi))) ?? 0;
 
   await db.agentRun.create({
-    data: { agent: "giro_schede", status: g.errori.length ? "FALLITO" : "FATTO", attempts: 1, startedAt: oggi, finishedAt: new Date(), error: g.errori.length ? JSON.stringify(g.errori).slice(0, 500) : null, input: { nuove: g.nuoveSchede, analizzate: g.analizzate.length, titolari: g.titolari.length, bozze: g.bozze.length } },
+    data: { agent: "giro_schede", status: g.errori.length ? "FALLITO" : "FATTO", attempts: 1, startedAt: oggi, finishedAt: new Date(), error: g.errori.length ? JSON.stringify(g.errori).slice(0, 500) : null, input: { nuove: g.nuoveSchede, riprese: g.riprese, analizzate: g.analizzate.length, titolari: g.titolari.length, bozze: g.bozze.length } },
   });
   return g;
 }

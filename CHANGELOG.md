@@ -14,6 +14,13 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.167.1] - 2026-12-14
+
+### Changed
+- **Riprese le aziende scartate perché senza titolare o senza social** (Alessio, 14/12: "Sì, riprendile"): quelle con un
+  indirizzo email rientrano 3 per giro, si analizzano e arrivano al sì o no. Lo scarto resta scritto nello storico. Quelle
+  senza email e quelle scartate da Alessio restano fuori.
+
 ## [3.167.0] - 2026-12-14
 
 ### Added

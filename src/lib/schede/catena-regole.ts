@@ -10,6 +10,8 @@ export const LIMITI_CATENA = {
   // giorno. Con la resa di oggi (circa 1 su 6 arriva a «Problema trovato») fanno circa 10 aziende al giorno da decidere.
   schedeAlGiorno: 70,
   analisiPerGiro: 10,
+  /** v3.167.1: le scartate senza titolare o senza social che hanno una mail rientrano poche per volta. */
+  ripresePerGiro: 3,
   indaginiPerGiro: 10,
   /** Dopo un tentativo fallito (sito illeggibile, titolare non trovato) la scheda si riprova dopo questi giorni. */
   giorniPrimaDiRiprovare: 30,

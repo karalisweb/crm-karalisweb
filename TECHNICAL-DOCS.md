@@ -2357,7 +2357,8 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   li salva in `schede_azienda.profilo.difetti_mail` (nessuna colonna nuova; la sezione `azienda` ora unisce `profilo`) e
   scrive la bozza con `messaggioSocial = "email"` e l'oggetto nella prima riga («Oggetto: …», `dividiMail`). Nel giro orario
   o con `POST /api/schede/[id]/messaggio`. Indirizzo: sezione `azienda`, campo `email`. «Mail mandata» = `RICHIESTA_CALL`
-  con `piattaforma: "email"`; `risposteSchede()` legge le risposte (anche a quelle mandate da Alessio). `analizzaScheda` usa
+  con `piattaforma: "email"`. `riprendiScartate()` (v3.167.1, 3 per giro) rimette in fila gli scarti dell'investigatore
+  `SENZA_TITOLARE`/`SENZA_SOCIAL` con email: il passo `SCARTATA` diventa `SCARTO_ANNULLATO`. `risposteSchede()` legge le risposte (anche a quelle mandate da Alessio). `analizzaScheda` usa
   `misuraSito` prima di `NESSUN_DIFETTO`.
 - **Pagine sbagliate e problemi (v3.166)**: `social-regole.ts` (pure). In `titolareSocial` due voci nuove, senza colonne:
   `sbagliato: true` (resta scritta: un agente non la rimette) e `assente: true` (senza `url`); le scrive solo `chi ===

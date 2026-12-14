@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
   }
   try {
     const g = await conSegno("schede", () => giroSchede(new Date()));
-    console.log("[schede]", JSON.stringify({ nuove: g.nuoveSchede, analizzate: g.analizzate.length, titolari: g.titolari.length, bozze: g.bozze.length, risposte: g.risposte, errori: g.errori.length }));
+    console.log("[schede]", JSON.stringify({ nuove: g.nuoveSchede, riprese: g.riprese.length, analizzate: g.analizzate.length, titolari: g.titolari.length, bozze: g.bozze.length, risposte: g.risposte, errori: g.errori.length }));
     return NextResponse.json({ success: true, ...g });
   } catch (error) {
     console.error("[schede] giro fallito:", error);
