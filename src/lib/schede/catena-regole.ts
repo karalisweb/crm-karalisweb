@@ -82,7 +82,9 @@ const EMAIL_INUTILE = /pec\.|legalmail|arubapec|postacert|noreply|no-reply|donot
 
 /** Gli indirizzi email nei testi e nei mailto delle pagine del sito. */
 export function emailNelleFonti(testi: string[]): string[] {
-  const tutte = testi.flatMap((t) => t.match(EMAIL) ?? []).map((e) => e.toLowerCase().replace(/^mailto:/, ""));
+  // v3.167.2: nel testo del sito la parola dopo può restare attaccata («…@gmail.comP.IVA»): si taglia alla maiuscola.
+  const staccati = testi.map((t) => t.replace(/(@[a-z0-9.-]+\.(?:com|it|eu|net|org|info|biz))(?=[A-Z])/g, "$1 "));
+  const tutte = staccati.flatMap((t) => t.match(EMAIL) ?? []).map((e) => e.toLowerCase().replace(/^mailto:/, ""));
   return [...new Set(tutte)].filter((e) => !EMAIL_INUTILE.test(e));
 }
 
@@ -167,6 +169,11 @@ export function componiMessaggio(p: PezziMessaggio): string {
 
 /** "Mario Rossi" → "Mario" (per il saluto). */
 export const nomeDiBattesimo = (nome: string) => nome.trim().split(/\s+/)[0];
+/** Il nome per il saluto, o null se ci sono solo le iniziali («I.E. Medda»): meglio «Buongiorno,» che «Buongiorno I.E.,». */
+export const nomePerSaluto = (nome: string | null | undefined): string | null => {
+  const n = nomeDiBattesimo(nome ?? "");
+  return n.length >= 3 && !n.includes(".") ? n : null;
+};
 
 /**
  * Le pagine social dell'AZIENDA dai link del suo sito (v3.149): pagina Facebook, profilo Instagram, pagina LinkedIn

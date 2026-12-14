@@ -27,11 +27,11 @@ import { caricaAssenze, caricaConfig, proponiBozza } from "@/lib/acquisizione/se
 import { mezzanotteRoma } from "@/lib/agents/bni-regole";
 import { analizzaScheda, cercaAltriDifetti, leggiSito, misuraSito, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
 import { FILTRO_LIBERE } from "./serbatoio";
-import { componiMessaggio, emailNelleFonti, LIMITI_CATENA, messaggioSocialValido, messaggioValido, nomeDiBattesimo, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
+import { componiMessaggio, emailNelleFonti, LIMITI_CATENA, messaggioSocialValido, messaggioValido, nomeDiBattesimo, nomePerSaluto, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
 import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda, schedePerStato, socialDi } from "./server";
 import { canaleSocialFermi } from "./stato";
 import { problemiDi, voceDelDifetto, vociSocial, type Problema } from "./social-regole";
-import { componiMail, difettiMailDi, mailNonValida, QUANTI_DIFETTI, scegliDifetti, type DifettoMail, type PezziMail } from "./mail-regole";
+import { componiMail, difettiMailDi, mailDaRifare, mailNonValida, QUANTI_DIFETTI, scegliDifetti, type DifettoMail, type PezziMail } from "./mail-regole";
 
 const AGENTE_INDAGINE = "investigatore_scheda";
 const AGENTE_MESSAGGIO = "bozza_messaggio_scheda";
@@ -599,7 +599,7 @@ export async function preparaMail(schedaId: string, oggi = new Date(), altro = f
       costo += ai.costCents;
       const no = mailNonValida(ai.dati, problemi.length);
       if (!no) {
-        testo = componiMail(ai.dati, s.titolareNome ? nomeDiBattesimo(s.titolareNome) : null);
+        testo = componiMail(ai.dati, nomePerSaluto(s.titolareNome));
         break;
       }
       motivo = no;
@@ -746,7 +746,7 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
 
   // v3.167: né LinkedIn né social vivi → la mail con 3 difetti e 3 soluzioni. Un messaggio scritto per Instagram non vale.
   const conMail = new Set(falliteDaPoco);
-  for (const x of await db.schedaAzienda.findMany({ where: { bozzaMessaggio: { not: null }, messaggioSocial: "email" }, select: { id: true } })) conMail.add(x.id);
+  for (const x of await db.schedaAzienda.findMany({ where: { bozzaMessaggio: { not: null }, messaggioSocial: "email" }, select: { id: true, bozzaMessaggio: true } })) if (!mailDaRifare(x.bozzaMessaggio!)) conMail.add(x.id);
   for (const id of await schedeIn("DA_SCRIVERE", oggi, conMail, 10)) {
     const r = await passo("mail con i difetti", id, () => preparaMail(id, oggi));
     if (r) {

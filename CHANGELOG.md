@@ -14,6 +14,13 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.167.2] - 2026-12-14
+
+### Fixed
+- Le mail con i difetti, dopo aver letto le prime 5 vere: niente «Buongiorno I.E.,» quando del titolare si sanno solo le
+  iniziali; le soluzioni parlano all'azienda con il voi («voi mandate le foto», non «loro mandano»); un indirizzo letto
+  attaccato alla parola dopo («…@gmail.comP.IVA») si taglia al punto giusto. Le bozze con questi errori si riscrivono da sole.
+
 ## [3.167.1] - 2026-12-14
 
 ### Changed

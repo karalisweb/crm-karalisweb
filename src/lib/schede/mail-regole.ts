@@ -119,6 +119,12 @@ export function componiMail(p: PezziMail, nome: string | null): string {
   });
 }
 
+/** Parla di loro in terza persona, dentro una mail scritta a loro. */
+const TERZA_PERSONA = /\bloro (mandano|fanno|hanno)\b|\b(che|se) fanno (già|il lavoro)\b|\b(hanno|avevano) già fatto\b|\bse lavorano ancora\b|\bil loro (nome|sito|lavoro)\b/i;
+
+/** Una bozza con un errore che non deve partire (scritta prima del v3.167.2): il giro la riscrive. */
+export const mailDaRifare = (bozza: string) => TERZA_PERSONA.test(bozza) || /^Buongiorno [A-Z]\./m.test(bozza);
+
 /** La mail va bene? Il motivo se no. `attesi` = quanti difetti provati ha ricevuto chi scrive. */
 export function mailNonValida(p: PezziMail, attesi: number): string | null {
   if (!pulito(p.oggetto) || !pulito(p.apertura) || !pulito(p.proposta)) return "mancano oggetto, apertura o proposta";
@@ -128,6 +134,7 @@ export function mailNonValida(p: PezziMail, attesi: number): string | null {
   const tutto = componiMail(p, null);
   if (PAROLE_VIETATE.test(tutto)) return "offre qualcosa di gratuito";
   if (/https?:\/\/|www\./i.test(tutto)) return "contiene un link";
+  if (TERZA_PERSONA.test(tutto)) return "parla dell'azienda in terza persona: scrivi a loro, sempre con il voi";
   if (tutto.length > 2200) return "troppo lunga";
   if (/\{[a-z_]+\}|\[[A-Z ]+\]/.test(tutto)) return "ci sono segnaposto non sostituiti";
   if (/documento strategico|brand check|metodo strategico/i.test(tutto)) return "usa parole interne di Karalisweb";
@@ -142,7 +149,7 @@ export function dividiMail(bozza: string): { oggetto: string; testo: string } {
 }
 export const linkMail = (a: string, m: { oggetto: string; testo: string }) => `mailto:${encodeURIComponent(a).replace(/%40/g, "@")}?subject=${encodeURIComponent(m.oggetto)}&body=${encodeURIComponent(m.testo.replace(/\r?\n/g, "\r\n"))}`;
 
-export const emailValida = (e: string) => /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(e);
+export const emailValida = (e: string) => /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(e) && !/\.(comp|itp|comt|itt|comtel|ittel)$/i.test(e);
 
 /**
  * Un difetto letto dall'AI nei testi vale per la mail? Oltre alla prova sul sito (verificaControllo): niente cose che dai

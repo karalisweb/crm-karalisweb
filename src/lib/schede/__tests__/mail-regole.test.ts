@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { componiMail, difettiMailDi, difettiMisurati, difettoDaiTestiNo, dividiMail, emailValida, linkMail, mailNonValida, nega, scegliDifetti, unisciMail, type DatiMisurati, type DifettoMail, type PezziMail } from "../mail-regole";
+import { componiMail, difettiMailDi, difettiMisurati, difettoDaiTestiNo, dividiMail, emailValida, linkMail, mailDaRifare, mailNonValida, nega, scegliDifetti, unisciMail, type DatiMisurati, type DifettoMail, type PezziMail } from "../mail-regole";
+import { emailNelleFonti, nomePerSaluto } from "../catena-regole";
+import { COSA_SUCCEDE } from "../social-regole";
 import { statoScheda, stradaSenzaPost, type SocialTitolare } from "../stato";
 import { problemiDi } from "../social-regole";
 
@@ -80,6 +82,12 @@ describe("scegliDifetti", () => {
     expect(problemiDi({ social: [], difetto: "a", soluzione: "s", osservazioni: [], altri: [d("recensioni", "a"), d("recensioni", "b")] }).map((p) => p.fatto)).toEqual(["a", "b"]));
 });
 
+it("i testi pronti parlano a loro con il voi", () => {
+  const social = [{ social: "facebook", url: "https://facebook.com/x", di: "azienda", controllato: true }, { social: "instagram", assente: true }];
+  const testi = [...Object.values(COSA_SUCCEDE), ...problemiDi({ social, difetto: null, soluzione: null, osservazioni: [] }).flatMap((p) => [p.succede, p.soluzione ?? ""])];
+  for (const t of testi) expect(mailDaRifare(t)).toBe(false);
+});
+
 describe("la mail", () => {
   const uno = { titolo: "1. Nessun cantiere", problema: "Non c'è.", soluzione: "Come si risolve: tre cantieri in home." };
   const p: PezziMail = { oggetto: "Oggetto: I vostri cantieri", apertura: "Sono Alessio.", difetti: [uno, uno, uno], proposta: "Ci sentiamo?" };
@@ -95,6 +103,16 @@ describe("la mail", () => {
     expect(mailNonValida({ ...p, proposta: "Vi faccio un'analisi gratuita" }, 3)).toMatch(/gratuito/);
     expect(mailNonValida({ ...p, apertura: "Guardate www.x.it" }, 3)).toMatch(/link/);
     expect(mailNonValida({ ...p, difetti: [uno, uno, { ...uno, soluzione: "" }] }, 3)).toMatch(/soluzione/);
+  });
+  it("gli errori visti nelle prime 5 mail vere non passano più", () => {
+    expect(mailNonValida({ ...p, difetti: [uno, uno, { ...uno, soluzione: "Si ripubblica dai lavori che fanno già: loro mandano le foto." }] }, 3)).toMatch(/terza persona/);
+    expect(nomePerSaluto("I.E. Medda")).toBeNull();
+    expect(nomePerSaluto("Mario Rossi")).toBe("Mario");
+    expect(nomePerSaluto(null)).toBeNull();
+    expect(emailNelleFonti(["Scrivi a comin.acquisti@gmail.comP.IVA 0123 o info@x.itTel 070"])).toEqual(["comin.acquisti@gmail.com", "info@x.it"]);
+    expect(emailValida("a@gmail.comp")).toBe(false);
+    expect(mailDaRifare("Oggetto: X\n\nBuongiorno I.E.,\n\nSono Alessio.")).toBe(true);
+    expect(mailDaRifare(componiMail(p, "Mario"))).toBe(false);
   });
   it("oggetto e testo si dividono e si riuniscono uguali; una bozza senza oggetto resta testo", () => {
     const b = componiMail(p, null);

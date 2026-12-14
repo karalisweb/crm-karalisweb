@@ -57,18 +57,18 @@ export function unisciSocial(vecchie: VoceSocial[], nuove: VoceSocial[], opz: { 
 // ─── I problemi, detti in modo che si vedano ────────────────────────────────
 
 /**
- * Cosa succede al cliente che cerca, per ogni voce del sito. Scene, non numeri: nessuna percentuale e nessuna promessa,
+ * Cosa succede al cliente che cerca, per ogni voce del sito. Con il «voi», perché finisce anche nei messaggi. Scene, non numeri: nessuna percentuale e nessuna promessa,
  * perché sulla singola azienda non le abbiamo misurate.
  */
 export const COSA_SUCCEDE: Record<Voce, string> = {
   sito_telefono: "Chi apre il sito dal telefono fatica a leggere, torna indietro e apre quello dopo.",
-  chiarezza_offerta: "Chi arriva sul sito non capisce subito se fanno il lavoro che cerca, e chiama chi glielo dice chiaro.",
+  chiarezza_offerta: "Chi arriva sul sito non capisce subito se fate il lavoro che cerca, e chiama chi glielo dice chiaro.",
   modo_contatto: "Chi è pronto a chiedere un preventivo non trova come farlo, e lo chiede a un altro.",
-  ultimo_aggiornamento: "Chi guarda vede notizie vecchie e si chiede se lavorano ancora.",
+  ultimo_aggiornamento: "Chi guarda vede notizie vecchie e si chiede se lavorate ancora.",
   recensioni: "Chi confronta due aziende chiama quella di cui parlano bene in tanti.",
-  social: "Chi li cerca sui social per farsi un'idea non trova niente di recente, e passa a chi mostra i lavori.",
+  social: "Chi vi cerca sui social per farsi un'idea non trova niente di recente, e passa a chi mostra i lavori.",
   pubblicita: "Chi cerca adesso vede per primi i concorrenti che si fanno trovare.",
-  prove_visibili: "Chi deve affidare un lavoro e dei soldi non vede cosa hanno già fatto: deve fidarsi sulla parola, e molti non lo fanno.",
+  prove_visibili: "Chi deve affidare un lavoro e dei soldi non vede cosa avete già fatto: deve fidarsi sulla parola, e molti non lo fanno.",
 };
 
 export interface Problema {
@@ -110,8 +110,8 @@ export function problemiDi(d: DatiProblemi): Problema[] {
     const nomi = [...new Set(fermi.map((x) => NOMI_SOCIAL[x.social] ?? x.social))];
     out.push({
       fatto: `${elenco(nomi)}: nessun post da più di 3 mesi.`,
-      succede: "Chi sente il loro nome apre la pagina per vedere i lavori, trova tutto fermo e si chiede se l'azienda è ancora aperta. Poi chiama quello che i lavori li mostra.",
-      soluzione: "Si ripubblica partendo dai lavori che fanno già: loro mandano le foto dal telefono, noi scegliamo cosa pubblicare, scriviamo i testi e pubblichiamo.",
+      succede: "Chi sente il vostro nome apre la pagina per vedere i lavori, trova tutto fermo e si chiede se siete ancora aperti. Poi chiama quello che i lavori li mostra.",
+      soluzione: "Si ripubblica partendo dai lavori che fate già: voi mandate le foto dal telefono, noi scegliamo cosa pubblicare, scriviamo i testi e pubblichiamo.",
       prova: fermi[0].url ?? null,
     });
   }
@@ -132,8 +132,8 @@ export function problemiDi(d: DatiProblemi): Problema[] {
   if (assenti.length) {
     out.push({
       fatto: `${elenco(assenti)}: l'azienda non c'è.`,
-      succede: "Chi li cerca lì non li trova, e trova chi fa lo stesso lavoro nella stessa zona.",
-      soluzione: "Si parte da un social solo, quello dove stanno i loro clienti, con i lavori già fatti.",
+      succede: "Chi vi cerca lì non vi trova, e trova chi fa lo stesso lavoro nella stessa zona.",
+      soluzione: "Si parte da un social solo, quello dove stanno i vostri clienti, con i lavori già fatti.",
       prova: null,
     });
   }
