@@ -135,7 +135,7 @@ describe("La coda di oggi — ordine e tempo", () => {
         persona([i("SEGUITO", 5)]),
         persona([i("COMMENTO", 10), i("RISPOSTA_A_COMMENTO", 9), i("COMMENTO", 6), i("RISPOSTA_A_COMMENTO", 5)]),
         persona([i("COMMENTO", 10), i("RISPOSTA_A_COMMENTO", 9), i("COMMENTO", 6), i("RISPOSTA_A_COMMENTO", 5)], { gradoLinkedin: 1 }),
-        persona([i("ISCRIZIONE", 1)]),
+        persona([i("ISCRIZIONE", 1)], { gradoLinkedin: 1 }),
       ],
       [],
       CONFIG,
@@ -160,13 +160,13 @@ describe("La coda di oggi — ordine e tempo", () => {
   });
 
   it("le prime 2 richieste di call entrano anche oltre il tempo", () => {
-    const pronte = Array.from({ length: 3 }, () => persona([i("RISPOSTA_INVITO", 1)]));
+    const pronte = Array.from({ length: 3 }, () => persona([i("RISPOSTA_INVITO", 1)], { gradoLinkedin: 1 }));
     const c = calcolaCoda(pronte, [], { testi: TESTI, limiti: { ...LIMITI_DEFAULT, minutiAlGiorno: 5 } }, OGGI);
     expect(c.conteggi.CALL).toEqual({ totale: 3, oggi: 2, rimandati: 1 });
   });
 
   it("i commenti con la bozza dell'agente entrano sempre, anche quando le call riempiono il tempo", () => {
-    const call = Array.from({ length: 10 }, () => persona([i("RISPOSTA_INVITO", 1)]));
+    const call = Array.from({ length: 10 }, () => persona([i("RISPOSTA_INVITO", 1)], { gradoLinkedin: 1 }));
     const conBozza = persona([i("SEGUITO", 3), i("COMMENTO", 3)]);
     const senzaBozza = persona([i("SEGUITO", 5), i("COMMENTO", 3)]);
     const bozza: BozzaPerCoda = { id: "b9", personaId: conBozza.id, postUrl: "https://x/9", estratto: null, testo: "Ok", createdAt: giorniFa(0) };
@@ -176,7 +176,7 @@ describe("La coda di oggi — ordine e tempo", () => {
   });
 
   it("in Passi di oggi restano solo le richieste di call: il resto si lavora nell'artifact (3/12)", () => {
-    const call = persona([i("RISPOSTA_INVITO", 1)]);
+    const call = persona([i("RISPOSTA_INVITO", 1)], { gradoLinkedin: 1 });
     const conBozza = persona([i("SEGUITO", 3), i("COMMENTO", 3)]);
     const bozza: BozzaPerCoda = { id: "b9", personaId: conBozza.id, postUrl: "https://x/9", estratto: null, testo: "Ok", createdAt: giorniFa(0) };
     const c = soloPassiDelCrm(calcolaCoda([call, conBozza], [bozza], CONFIG, OGGI));

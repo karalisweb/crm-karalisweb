@@ -53,6 +53,10 @@ export interface LimitiAcquisizione {
 export const SOLLECITO_CALL_DEFAULT =
   "Ciao {nome}, ti avevo proposto una chiacchierata per conoscerci meglio. So che il tempo è sempre poco, quindi nessuna fretta: se ti fa piacere, dimmi tu un giorno e un'ora comodi e mi organizzo io. Se preferisci, trovi i miei orari qui: {link}";
 
+/** v3.164: a chi ha già risposto in chat non si scrive «ti avevo proposto…»: si riprende il discorso. */
+export const RIPRESA_CALL =
+  "Ciao {nome}, riprendo il filo della nostra chiacchierata: quando ti è comodo sentirci? Dimmi tu un giorno e un'ora e mi organizzo io. Se preferisci, trovi i miei orari qui: {link}";
+
 export const TESTI_DEFAULT: TestiAcquisizione = { invitoNewsletter: "", invitoBlog: "", richiestaCall: "", sollecitoCall: SOLLECITO_CALL_DEFAULT, linkCalendario: "" };
 
 export const LIMITI_DEFAULT: LimitiAcquisizione = {
@@ -173,7 +177,7 @@ export interface PersonaDelFlusso {
   instagramUrl: string | null;
   socialPrincipale: string | null;
   gradoLinkedin: number | null;
-  interazioni: (InterazionePerStato & { tipo: string; registrataDa?: string | null })[];
+  interazioni: (InterazionePerStato & { tipo: string; registrataDa?: string | null; testo?: string | null })[];
 }
 
 export interface BozzaPerCoda {

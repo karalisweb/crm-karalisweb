@@ -11,7 +11,7 @@ import { Sezione } from "@/components/ui/sezione";
 import { Check, ChevronRight, Copy, ExternalLink, ListChecks, LogOut, X } from "lucide-react";
 import type { ContatoreSettimana, LimitiAcquisizione, TestiAcquisizione } from "@/lib/acquisizione/coda";
 import { MOTIVI_USCITA, NOMI_MOTIVO } from "@/lib/acquisizione/stato";
-import { FASI } from "@/lib/acquisizione/traccia";
+import { FASI, type Fase } from "@/lib/acquisizione/traccia";
 import { giornoInParole, type Assenza, type SituazioneAssenze } from "@/lib/acquisizione/assenze";
 
 /**
@@ -32,7 +32,8 @@ interface PersonaT {
   risposte: number;
   collegamento: { gia: boolean; chiesto: D; accettato: D };
   newsletter: { invitato: D; iscritto: D; risposta: D };
-  call: { proposta: D; riscritto: D; fissata: D; fatta: D; esito: string | null };
+  call: { proposta: D; riscritto: D; fissata: D; perQuando: string | null; fatta: D; esito: string | null };
+  haDetto: { testo: string | null; quando: string; dal: D } | null;
   testo: string | null;
   testoMancante: boolean;
   bozzaId: string | null;
@@ -307,9 +308,9 @@ function Pista({ p }: { p: PersonaT }) {
   const call = p.call.fatta
     ? { riga: `fatta il ${giorno(p.call.fatta)}`, come: "fatta" as const }
     : p.call.fissata
-      ? { riga: `fissata per il ${giorno(p.call.fissata)}`, come: "fatta" as const }
+      ? { riga: p.call.perQuando ? `fissata per ${p.call.perQuando}` : `prenotata il ${giorno(p.call.fissata)}`, come: "fatta" as const }
       : c === "DA_RISCRIVERE"
-        ? { riga: `proposta il ${giorno(p.call.proposta)}, non ha prenotato`, come: "oggi" as const }
+        ? { riga: `proposta il ${giorno(p.call.proposta)}, ${p.haDetto ? "aspetta te" : "non ha prenotato"}`, come: "oggi" as const }
       : p.call.proposta
         ? { riga: `proposta il ${giorno(p.call.proposta)}${p.call.riscritto ? `, riscritto il ${giorno(p.call.riscritto)}` : ""}, non ancora fissata`, come: "meta" as const }
         : c === "PRONTO_CALL" ? { riga: "da proporre", come: "oggi" as const } : { riga: "—", come: "vuota" as const };
@@ -340,58 +341,96 @@ const SEGNA: Record<string, { tipo: string; label: string; esito?: string }[]> =
   CALL_FISSATA: [{ tipo: "CALL_FATTA", esito: "BISOGNO", label: "Call fatta: ha un bisogno" }, { tipo: "CALL_FATTA", esito: "NESSUN_BISOGNO", label: "Call fatta: nessun bisogno" }],
 };
 
+/** «Altro»: cosa segnare a mano quando risponde in chat o esce. Chiuso, così la riga resta corta (v3.164). */
+function Altro({ p, occupato, esegui }: { p: PersonaT; occupato: boolean; esegui: (tipo: string, extra?: Record<string, unknown>) => void }) {
+  const [dal, setDal] = useState("");
+  const [detto, setDetto] = useState("");
+  const segna = SEGNA[p.stato.codice] ?? [];
+  const puoRispondere = ["CALL_RICHIESTA", "DA_RISCRIVERE"].includes(p.stato.codice);
+  return (
+    <div className="space-y-3 rounded-md border p-3">
+      {segna.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {segna.map((x) => <Button key={x.label} size="sm" variant="outline" disabled={occupato} onClick={() => esegui(x.tipo, x.esito ? { esito: x.esito } : undefined)}>{x.label}</Button>)}
+        </div>
+      )}
+      {puoRispondere && (
+        <div className="space-y-1.5">
+          <div className="text-xs text-muted-foreground">Ti ha risposto in chat? Scrivi cosa ha detto e, se vuole risentirti più avanti, da quando.</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Input className="min-w-0 flex-1 basis-48" aria-label="Cosa ha detto" placeholder="Cosa ha detto" value={detto} onChange={(e) => setDetto(e.target.value)} />
+            <Input type="date" className="w-40" aria-label="Da risentire dal" value={dal} onChange={(e) => setDal(e.target.value)} />
+            <Button size="sm" variant="outline" disabled={occupato || (!detto.trim() && !dal)} onClick={() => esegui("RISPOSTA_CALL", { testo: detto, esito: dal || undefined })}>Segna</Button>
+          </div>
+        </div>
+      )}
+      <Esci onEsci={(m) => esegui("USCITA", { esito: m })} />
+    </div>
+  );
+}
+
 function RigaPersona({ p, fai }: { p: PersonaT; fai: Fai }) {
   const [occupato, setOccupato] = useState(false);
   const [testo, setTesto] = useState(false);
+  const [altro, setAltro] = useState(false);
   const esegui = async (tipo: string, extra?: Record<string, unknown>) => {
     setOccupato(true);
     await fai(p.id, tipo, extra);
     setOccupato(false);
   };
   const passo = PASSO[p.stato.codice];
-  const segna = SEGNA[p.stato.codice] ?? [];
   return (
-    <Card className="py-0"><CardContent className="p-3 grid gap-3 grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_96px_minmax(300px,1.6fr)_auto] xl:items-center">
-      <div className="min-w-0">
-        <div className="font-medium break-words">{p.nome}</div>
-        <div className="text-xs text-muted-foreground break-words">{[p.ruolo, p.azienda && !p.ruolo?.toLowerCase().includes(p.azienda.toLowerCase()) ? p.azienda : null].filter(Boolean).join(" · ")}</div>
+    <Card className="py-0"><CardContent className="space-y-3 p-3">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <div className="min-w-0">
+          <div className="font-medium break-words">{p.nome}</div>
+          <div className="text-xs text-muted-foreground break-words">{[p.ruolo, p.azienda && !p.ruolo?.toLowerCase().includes(p.azienda.toLowerCase()) ? p.azienda : null].filter(Boolean).join(" · ")}</div>
+          <div className="mt-1 text-xs text-muted-foreground">
+            <b className="text-foreground">{p.risposte}</b> {p.risposte === 1 ? "risposta" : "risposte"} su {p.commenti} {p.commenti === 1 ? "commento" : "commenti"}
+          </div>
+        </div>
+        <Pista p={p} />
       </div>
-      <div className="text-xs text-muted-foreground">
-        <span className="text-base font-semibold text-foreground">{p.risposte}</span> {p.risposte === 1 ? "risposta" : "risposte"}
-        <div className="mt-1 flex gap-0.5">{Array.from({ length: Math.min(6, Math.max(p.risposte, 2)) }, (_, k) => <span key={k} className={`h-2 w-2 rounded-full ${k < p.risposte ? "bg-emerald-500" : "bg-muted-foreground/30"}`} />)}</div>
-        <div className="mt-0.5">{p.commenti} commenti</div>
-      </div>
-      <div className="col-span-2 xl:col-span-1"><Pista p={p} /></div>
-      <div className="col-span-2 flex flex-wrap gap-1.5 xl:col-span-1 xl:justify-end">
-        {p.profilo && <a href={p.profilo} target="_blank" rel="noopener noreferrer"><Button size="sm" variant="outline"><ExternalLink className="h-3.5 w-3.5 mr-1" /> Profilo</Button></a>}
+      {p.haDetto && (
+        <p className="rounded-md border border-amber-400/40 bg-amber-400/5 p-2 text-sm break-words">
+          <b>Ti ha risposto il {giorno(p.haDetto.quando)}</b>{p.haDetto.testo ? <>: «{p.haDetto.testo}»</> : null}
+          {p.haDetto.dal && <span className="text-muted-foreground"> · da risentire dal {giorno(p.haDetto.dal)}</span>}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-1.5">
+        {p.profilo && <Button size="sm" variant="outline" asChild><a href={p.profilo} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-3.5 w-3.5 mr-1" /> Profilo</a></Button>}
         {passo?.copia && p.testo && <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(p.testo!).then(() => toast.success("Testo copiato"))}><Copy className="h-3.5 w-3.5 mr-1" /> {passo.copia}</Button>}
         {passo && <Button size="sm" disabled={occupato} onClick={() => esegui(passo.tipo, p.bozzaId ? { bozzaId: p.bozzaId, testo: p.testo } : p.testo ? { testo: p.testo } : undefined)}><Check className="h-3.5 w-3.5 mr-1" /> {passo.label}</Button>}
-        {segna.map((x) => <Button key={x.label} size="sm" variant="outline" disabled={occupato} onClick={() => esegui(x.tipo, x.esito ? { esito: x.esito } : undefined)}>{x.label}</Button>)}
-        <Esci onEsci={(m) => esegui("USCITA", { esito: m })} />
+        {passo?.copia && p.testo && <Button size="sm" variant="ghost" aria-expanded={testo} onClick={() => setTesto(!testo)}>{testo ? "Nascondi il testo" : "Leggi il testo"}</Button>}
+        <Button size="sm" variant="ghost" aria-expanded={altro} onClick={() => setAltro(!altro)}>{altro ? "Chiudi" : "Altro"}</Button>
       </div>
-      {passo?.copia && (
-        <div className="col-span-2 xl:col-span-4 text-xs">
-          {p.testoMancante ? (
-            <span className="text-amber-600 dark:text-amber-400">Manca il testo fisso: scrivilo in «Tutto il resto → Testi e limiti».</span>
-          ) : (
-            <button className="text-muted-foreground underline" onClick={() => setTesto(!testo)}>{testo ? "Nascondi il testo" : "Leggi il testo"}</button>
-          )}
-          {testo && p.testo && <p className="mt-1 whitespace-pre-wrap break-words rounded-md border p-2">{p.testo}</p>}
-        </div>
-      )}
+      {passo?.copia && p.testoMancante && <p className="text-xs text-amber-600 dark:text-amber-400">Manca il testo fisso: scrivilo in «Tutto il resto → Testi e limiti».</p>}
+      {testo && p.testo && <p className="whitespace-pre-wrap break-words rounded-md border p-2 text-xs">{p.testo}</p>}
+      {altro && <Altro p={p} occupato={occupato} esegui={esegui} />}
     </CardContent></Card>
   );
 }
 
 const QUANTI_PER_GRUPPO = 10;
 
-function Gruppo({ titolo, persone, fai }: { titolo: string; persone: PersonaT[]; fai: Fai }) {
+/** v3.164: in ogni gruppo, cosa fa Alessio e chi controlla. */
+function ChiFaCosa({ fase }: { fase: Fase }) {
+  return (
+    <div className="space-y-0.5 text-sm">
+      <p><b>Tu:</b> {fase.tu}</p>
+      <p className="text-muted-foreground"><b>Chi controlla:</b> {fase.controlla}</p>
+    </div>
+  );
+}
+
+function Gruppo({ titolo, fase, persone, fai }: { titolo: string; fase?: Fase; persone: PersonaT[]; fai: Fai }) {
   const [tutte, setTutte] = useState(false);
   if (!persone.length) return null;
   const viste = tutte ? persone : persone.slice(0, QUANTI_PER_GRUPPO);
   return (
     <div className="space-y-2">
       <div className="text-sm font-semibold text-primary">{titolo} <span className="font-normal text-muted-foreground">· {persone.length}</span></div>
+      {fase && <ChiFaCosa fase={fase} />}
       {viste.map((p) => <RigaPersona key={p.id} p={p} fai={fai} />)}
       {persone.length > viste.length && <button className="text-xs text-muted-foreground underline" onClick={() => setTutte(true)}>Mostra le altre {persone.length - viste.length}</button>}
     </div>
@@ -435,6 +474,7 @@ export default function SviluppoLinkedinPage() {
 
   const persone = d?.traccia.persone ?? [];
   const riparti = tuttiAlRientro ? [] : (d?.traccia.ripartiDa ?? []).flatMap((id) => persone.filter((p) => p.id === id));
+  const faseScelta = FASI.find((f) => f.codice === fase);
   const tuoi = FASI.filter((f) => f.tuoTurno);
   const nTu = tuoi.reduce((n, f) => n + (d?.traccia.conteggi[f.codice] ?? 0), 0);
 
@@ -450,7 +490,7 @@ export default function SviluppoLinkedinPage() {
         )}
         {d && (
           <p className={`text-xs ${d.fresca ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
-            {d.copiaDel ? `Risposte, collegamenti, iscritti e call copiati dalla pagina Commenti LinkedIn il ${new Date(d.copiaDel).toLocaleString("it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}` : "La copia della sera dalla pagina Commenti LinkedIn non è ancora arrivata."}
+            {d.copiaDel ? `Dati di LinkedIn aggiornati il ${new Date(d.copiaDel).toLocaleString("it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}` : "I dati di LinkedIn non sono ancora arrivati."}
           </p>
         )}
       </div>
@@ -462,10 +502,20 @@ export default function SviluppoLinkedinPage() {
       ) : (
         <>
           <AvvisoAssenza a={d.traccia.assenza} />
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
-            <BottoneFase attiva={fase === "TU"} tuo onClick={() => setFase("TU")} nome="Tocca a te" n={nTu} />
-            <span className="self-center px-1 text-muted-foreground/40">|</span>
-            {FASI.map((f) => <BottoneFase key={f.codice} attiva={fase === f.codice} tuo={!!f.tuoTurno} onClick={() => setFase(f.codice)} nome={f.nome} n={d.traccia.conteggi[f.codice] ?? 0} />)}
+          <div className="grid gap-3 lg:grid-cols-2">
+            <div className="min-w-0 space-y-1.5">
+              <div className="text-xs font-semibold text-primary">Tocca a te</div>
+              <div className="flex flex-wrap gap-1.5">
+                <BottoneFase attiva={fase === "TU"} tuo onClick={() => setFase("TU")} nome="Tutti" n={nTu} />
+                {tuoi.map((f) => <BottoneFase key={f.codice} attiva={fase === f.codice} tuo onClick={() => setFase(f.codice)} nome={f.nome} n={d.traccia.conteggi[f.codice] ?? 0} />)}
+              </div>
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <div className="text-xs font-semibold text-muted-foreground">In attesa · controllano Claude e il CRM</div>
+              <div className="flex flex-wrap gap-1.5">
+                {FASI.filter((f) => !f.tuoTurno).map((f) => <BottoneFase key={f.codice} attiva={fase === f.codice} tuo={false} onClick={() => setFase(f.codice)} nome={f.nome} n={d.traccia.conteggi[f.codice] ?? 0} />)}
+              </div>
+            </div>
           </div>
 
           {fase === "TU" ? (
@@ -477,10 +527,10 @@ export default function SviluppoLinkedinPage() {
                 {nTu > riparti.length && <button className="text-sm text-muted-foreground underline" onClick={() => setTuttiAlRientro(true)}>Mostra tutti ({nTu})</button>}
               </div>
             ) : (
-              tuoi.map((f) => <Gruppo key={f.codice} titolo={f.tuoTurno!} persone={persone.filter((p) => p.stato.codice === f.codice)} fai={fai} />)
+              tuoi.map((f) => <Gruppo key={f.codice} titolo={f.tuoTurno!} fase={f} persone={persone.filter((p) => p.stato.codice === f.codice)} fai={fai} />)
             )
           ) : (
-            <Gruppo titolo={FASI.find((f) => f.codice === fase)?.nome ?? fase} persone={persone.filter((p) => p.stato.codice === fase)} fai={fai} />
+            <Gruppo titolo={faseScelta?.nome ?? fase} fase={faseScelta} persone={persone.filter((p) => p.stato.codice === fase)} fai={fai} />
           )}
           {fase !== "TU" && !persone.some((p) => p.stato.codice === fase) && <p className="text-sm text-muted-foreground">Nessuno in questa fase.</p>}
 

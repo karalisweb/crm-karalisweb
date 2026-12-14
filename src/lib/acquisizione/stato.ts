@@ -9,8 +9,11 @@
  *                      Chi è già collegato (1° grado) salta il collegamento: dopo le 2 risposte, subito l'invito.
  * Percorso FB / IG:    2 commenti di Alessio → invito al blog o a Substack
  * Poi, su FB / IG:     2 risposte ai commenti, oppure risposta all'invito (l'iscrizione conta) → richiesta di call
+ * v3.164: su LinkedIn la call si propone SOLO a chi è collegato. Chi si iscrive (o risponde) senza esserlo va prima in
+ *                      «Chiedi il collegamento»; appena accetta passa alla call, senza altro invito.
  * Finché non risponde si continua a commentare (lavagna: "Non risponde: continui a commentare").
  * Richiesta di call senza prenotazione per 5 giorni → Alessio gli riscrive, una volta sola (v3.161).
+ * v3.164: se risponde in chat alla richiesta (RISPOSTA_CALL) tocca ad Alessio, subito o dal giorno che ha chiesto lui.
  * Mentre Alessio è via (assenze.ts) l'orologio del silenzio sta fermo.
  * 4 settimane senza nessun segno suo → esce (silenzio), ma mai prima di 14 giorni dall'ultimo messaggio per la call. Vedi PROGETTO-ACQUISIZIONE-FUORI-BNI.md, cap. 4.
  */
@@ -28,6 +31,7 @@ export const TIPI = [
   "RISPOSTA_INVITO", // ha risposto al messaggio d'invito
   "RICHIESTA_CALL", // Alessio gli ha mandato il link al calendario
   "SOLLECITO_CALL", // v3.161: non aveva prenotato e Alessio gli ha riscritto (una volta sola)
+  "RISPOSTA_CALL", // v3.164: ha risposto in chat alla richiesta di call (testo = cosa ha scritto, esito = «AAAA-MM-GG» se si risentono più avanti)
   "CALL_PRENOTATA", // trovata nel calendario
   "CALL_FATTA", // esito: BISOGNO | NESSUN_BISOGNO
   "RIFIUTO", // ha rifiutato la call
@@ -66,7 +70,7 @@ export const STATI = [
   { codice: "PRONTO_CALL", numero: 5, nome: "Pronto per la richiesta di call" },
   { codice: "CALL_RICHIESTA", numero: 6, nome: "Call richiesta" },
   // v3.161: 5 giorni dopo la richiesta senza prenotazione tocca ad Alessio riscrivergli, una volta sola.
-  { codice: "DA_RISCRIVERE", numero: 6, nome: "Da riscrivere: non ha prenotato la call" },
+  { codice: "DA_RISCRIVERE", numero: 6, nome: "Da riscrivere per la call" },
   { codice: "CALL_FISSATA", numero: 7, nome: "Call fissata" },
   { codice: "PRONTO_VENDITA", numero: 8, nome: "Pronto per la call di vendita" },
   { codice: "USCITO", numero: 9, nome: "Uscito" },
@@ -89,7 +93,7 @@ export const GIORNI_PRIMA_DI_RISCRIVERE = 5;
 export const GIORNI_PER_RISPONDERE_ALLA_CALL = 14;
 
 /** I segni di vita suoi: fanno ripartire le 4 settimane. */
-const SEGNI_SUOI: Tipo[] = ["RISPOSTA_A_COMMENTO", "COLLEGAMENTO_ACCETTATO", "ISCRIZIONE", "RISPOSTA_INVITO", "CALL_PRENOTATA"];
+const SEGNI_SUOI: Tipo[] = ["RISPOSTA_A_COMMENTO", "COLLEGAMENTO_ACCETTATO", "ISCRIZIONE", "RISPOSTA_INVITO", "RISPOSTA_CALL", "CALL_PRENOTATA"];
 
 export interface PersonaPerStato {
   /** "scheda" = titolare (o pagina) di una scheda azienda: segue le regole della scheda (v3.152). */
@@ -125,6 +129,8 @@ export interface StatoCalcolato {
   esceIl: Date | null;
   /** Solo per COLLEGATO: il giorno da cui si può mandare l'invito alla newsletter. */
   invitoDal?: Date | null;
+  /** Ha chiesto di risentirsi più avanti: il giorno da cui tocca ad Alessio riscrivere. */
+  risentireDal?: Date | null;
 }
 
 const PIATTAFORME: Piattaforma[] = ["linkedin", "facebook", "instagram"];
@@ -138,6 +144,13 @@ export function percorsoDi(p: PersonaPerStato): Piattaforma | null {
   if (p.instagramUrl) return "instagram";
   if (p.facebookUrl) return "facebook";
   return scelto ?? null;
+}
+
+/** L'esito di una RISPOSTA_CALL: le 8 del mattino del giorno da cui risentirsi, o null se non c'è un giorno valido. */
+export function giornoDaRisentire(esito: string | null | undefined): Date | null {
+  if (!esito || !/^\d{4}-\d{2}-\d{2}$/.test(esito)) return null;
+  const d = new Date(`${esito}T07:00:00Z`);
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== esito ? null : d;
 }
 
 const motivoValido = (m: string | null | undefined): MotivoUscita =>
@@ -161,9 +174,13 @@ export function statoPersona(persona: PersonaPerStato, interazioni: InterazioneP
 
   // Chi ha appena ricevuto la richiesta di call non esce prima di aver avuto il tempo di rispondere (v3.161).
   const ultimoMessaggioCall = [ultima("RICHIESTA_CALL"), ultima("SOLLECITO_CALL")].reduce((m, i) => Math.max(m, i?.quando.getTime() ?? 0), 0);
+  // «Risentiamoci a gennaio»: fino a quel giorno si aspetta, e da lì ha di nuovo il tempo di rispondere.
+  const rispostaCall = ultima("RISPOSTA_CALL");
+  const risentireDal = rispostaCall ? giornoDaRisentire(rispostaCall.esito) : null;
   const esceIl = silenzioDal
     ? new Date(
         Math.max(
+          risentireDal ? scadenza(risentireDal, GIORNI_PER_RISPONDERE_ALLA_CALL, assenze).getTime() : 0,
           scadenza(silenzioDal, GIORNI_SILENZIO, assenze).getTime(),
           ultimoMessaggioCall ? scadenza(new Date(ultimoMessaggioCall), GIORNI_PER_RISPONDERE_ALLA_CALL, assenze).getTime() : 0,
         ),
@@ -171,9 +188,9 @@ export function statoPersona(persona: PersonaPerStato, interazioni: InterazioneP
     : null;
 
   const base = { percorso, commenti, risposte, collegato, silenzioDal, esceIl };
-  const fai = (codice: Codice, extra: { motivo?: MotivoUscita | null; daCommentare?: boolean; invitoDal?: Date | null } = {}): StatoCalcolato => {
+  const fai = (codice: Codice, extra: { motivo?: MotivoUscita | null; daCommentare?: boolean; invitoDal?: Date | null; risentireDal?: Date | null } = {}): StatoCalcolato => {
     const s = STATI.find((x) => x.codice === codice)!;
-    return { ...base, codice, numero: s.numero, nome: s.nome, motivo: extra.motivo ?? null, daCommentare: extra.daCommentare ?? false, invitoDal: extra.invitoDal ?? null };
+    return { ...base, codice, numero: s.numero, nome: s.nome, motivo: extra.motivo ?? null, daCommentare: extra.daCommentare ?? false, invitoDal: extra.invitoDal ?? null, risentireDal: extra.risentireDal ?? null };
   };
 
   // 1. Le fini, in ordine di peso: cliente, uscita a mano, rifiuto, call senza bisogno.
@@ -190,6 +207,10 @@ export function statoPersona(persona: PersonaPerStato, interazioni: InterazioneP
 
   const richiesta = ultima("RICHIESTA_CALL");
   if (richiesta) {
+    // v3.164: ha risposto in chat dopo l'ultimo messaggio di Alessio → tocca a lui, subito o dal giorno chiesto.
+    if (rispostaCall && rispostaCall.quando.getTime() >= ultimoMessaggioCall) {
+      return risentireDal && oggi.getTime() < risentireDal.getTime() ? fai("CALL_RICHIESTA", { risentireDal }) : fai("DA_RISCRIVERE");
+    }
     // I titolari delle schede azienda no: lì è un primo messaggio, non una relazione da riprendere.
     const tardi = oggi.getTime() - richiesta.quando.getTime() >= GIORNI_PRIMA_DI_RISCRIVERE * 86_400_000;
     return fai(tardi && !ha("SOLLECITO_CALL") && persona.fonte !== "scheda" ? "DA_RISCRIVERE" : "CALL_RICHIESTA");
@@ -202,10 +223,14 @@ export function statoPersona(persona: PersonaPerStato, interazioni: InterazioneP
     return unSegno ? fai("PRONTO_CALL") : fai("DA_COMMENTARE", { daCommentare: true });
   }
 
-  if (rispostoAllInvito) return fai("PRONTO_CALL");
-
   // 3. Il riscaldamento: si commenta sempre, finché non arriva la call.
   const commenta = { daCommentare: true };
+
+  if (rispostoAllInvito) {
+    // v3.164: chi è iscritto ma non è collegato non può ricevere la proposta di call: prima il collegamento.
+    if (percorso === "linkedin" && !collegato) return fai(ha("COLLEGAMENTO_CHIESTO") ? "COLLEGAMENTO_IN_ATTESA" : "PRONTO_COLLEGAMENTO", commenta);
+    return fai("PRONTO_CALL");
+  }
 
   // v3.154, LinkedIn con lo schema di Alessio (9/12): commenti finché risponde 2 volte → collegamento → 4 giorni →
   // invito alla newsletter → si iscrive o risponde → call. Chi è già avanti (collegamento chiesto o accettato con le

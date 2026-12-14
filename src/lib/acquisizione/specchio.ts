@@ -15,7 +15,7 @@
 
 import { db } from "@/lib/db";
 import { aggiungiPersona, registraInterazione, type NuovaInterazione } from "./server";
-import { chiaveInterazione, type Tipo } from "./stato";
+import { chiaveInterazione, giornoDaRisentire, type Tipo } from "./stato";
 
 type Doc = Record<string, unknown>;
 
@@ -97,8 +97,15 @@ export function fattiDellaPersona(p: Doc, post: Doc[], conns: Map<string, string
   if (invito) fatti.push({ tipo: "INVITO_MANDATO", quando: invito, testo: "Invito alla newsletter" });
   const iscritto = data(passi.iscritto, oggi) ?? (invito && subs.has(slug) ? invito : null);
   if (iscritto) fatti.push({ tipo: "ISCRIZIONE", quando: iscritto });
+  // v3.164: le risposte in chat, se il giro le segna (rispostaInvito, rispostaCall, rifiuto). «risentire» = AAAA-MM-GG.
+  const rispostaInvito = data(passi.rispostaInvito, oggi);
+  if (rispostaInvito) fatti.push({ tipo: "RISPOSTA_INVITO", quando: rispostaInvito });
   const proposta = data(passi.proposta, oggi);
   if (proposta) fatti.push({ tipo: "RICHIESTA_CALL", quando: proposta });
+  const rispostaCall = data(passi.rispostaCall, oggi, 23); // a fine giornata: viene dopo la proposta dello stesso giorno
+  if (rispostaCall) fatti.push({ tipo: "RISPOSTA_CALL", quando: rispostaCall, testo: s(p.rispostaCallTesto), esito: giornoDaRisentire(s(passi.risentire)) ? s(passi.risentire) : null });
+  const rifiuto = data(passi.rifiuto, oggi);
+  if (rifiuto) fatti.push({ tipo: "RIFIUTO", quando: rifiuto });
   const prenotata = (p.prenotata ?? {}) as Record<string, string>;
   for (const [quale, giorno] of Object.entries(prenotata)) {
     fatti.push({ tipo: "CALL_PRENOTATA", postUrl: `prototipo:${quale}`, quando: proposta ?? data(p.aggiornato, oggi) ?? oggi, testo: `Call (${quale}) il ${giorno}` });
@@ -113,7 +120,10 @@ const NOMI: Record<string, string> = {
   COLLEGAMENTO_ACCETTATO: "collegato",
   INVITO_MANDATO: "invito newsletter",
   ISCRIZIONE: "iscritto",
+  RISPOSTA_INVITO: "risposta all'invito",
   RICHIESTA_CALL: "call chiesta",
+  RISPOSTA_CALL: "risposta alla call",
+  RIFIUTO: "rifiuto",
   CALL_PRENOTATA: "call prenotata",
 };
 
@@ -139,11 +149,14 @@ export async function specchioDaArtifact(dati: DatiArtifact, fai: boolean, oggi 
 
     // Chi c'è già nel CRM (l'URL può essere scritto in modi diversi: con / finale, con le lettere accentate codificate).
     const forme = [...new Set([slug, encodeURIComponent(slug)])].flatMap((x) => [`/in/${x}`, `/in/${x}/`]);
+    const collegatoOra = p.collegato === true || conns.has(slug);
     const gia = await db.persona.findFirst({
       where: { OR: forme.map((fine) => ({ linkedinUrl: { endsWith: fine, mode: "insensitive" as const } })) },
-      select: { id: true, linkedinUrl: true, bniMembroId: true, fonte: true },
+      select: { id: true, linkedinUrl: true, bniMembroId: true, fonte: true, gradoLinkedin: true },
     });
     if (gia && (gia.bniMembroId || gia.fonte === "bni")) continue; // i membri BNI si seguono dalle pagine BNI
+    // v3.164: chi nel frattempo risulta collegato lo diventa anche qui (prima valeva solo per le persone nuove).
+    if (fai && gia && collegatoOra && gia.gradoLinkedin !== 1) await db.persona.update({ where: { id: gia.id }, data: { gradoLinkedin: 1 } });
 
     let personaId = gia?.id ?? null;
     if (!personaId) {
@@ -157,7 +170,7 @@ export async function specchioDaArtifact(dati: DatiArtifact, fai: boolean, oggi 
             aziendaNome: s(p.azienda) ?? aziendaDalRuolo(ruolo),
             linkedinUrl: `https://www.linkedin.com/in/${slug}`,
             socialPrincipale: "linkedin",
-            gradoLinkedin: p.collegato === true || conns.has(slug) ? 1 : null,
+            gradoLinkedin: collegatoOra ? 1 : null,
             fonte: "prototipo",
             note: ["Dall'artifact «Commenti LinkedIn».", s(p.settore) ? `Settore: ${s(p.settore)}.` : null].filter(Boolean).join(" "),
           });

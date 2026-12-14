@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LIMITI_DEFAULT, type PersonaDelFlusso } from "../coda";
-import { FASI, tracciaLinkedin } from "../traccia";
+import { FASI, giornoDellaCall, tracciaLinkedin } from "../traccia";
 
 const OGGI = new Date("2026-12-09T09:00:00Z");
 const giorniFa = (n: number) => new Date(OGGI.getTime() - n * 86_400_000);
@@ -60,5 +60,25 @@ describe("Sviluppo LinkedIn: le tre tappe con la data (v3.157)", () => {
     expect(t.persone.map((x) => x.risposte)).toEqual([3, 1]);
     expect(t.conteggi.PRONTO_COLLEGAMENTO).toBe(1);
     expect(t.conteggi.DA_COMMENTARE).toBe(1);
+  });
+
+  it("v3.164: chi ha risposto in chat ha le sue parole e un messaggio che riprende il discorso", () => {
+    const p = persona([i("COMMENTO", 30), i("COLLEGAMENTO_ACCETTATO", 18), i("INVITO_MANDATO", 12), i("ISCRIZIONE", 10), i("RICHIESTA_CALL", 8)]);
+    p.interazioni.push({ ...i("RISPOSTA_CALL", 7), testo: "Sentiamoci" });
+    const t = tracciaLinkedin([p], [], CONFIG, OGGI).persone[0];
+    expect(t.stato.codice).toBe("DA_RISCRIVERE");
+    expect(t.haDetto).toEqual({ testo: "Sentiamoci", quando: giorniFa(7), dal: null });
+    expect(t.testo).toContain("Ciao Mario, riprendo il filo");
+    expect(t.testo).toContain("https://cal.example");
+  });
+
+  it("il giorno della call, non quello della prenotazione", () => {
+    expect(giornoDellaCall("Call (call1) il 2026-12-18")).toBe("18 dicembre");
+    expect(giornoDellaCall("Call il venerdì 18 dicembre alle ore 10:30")).toBe("venerdì 18 dicembre alle ore 10:30");
+    expect(giornoDellaCall(null)).toBeNull();
+  });
+
+  it("ogni fase dice cosa fa Alessio e chi controlla", () => {
+    for (const f of FASI) expect(f.tu.length > 5 && f.controlla.length > 5).toBe(true);
   });
 });

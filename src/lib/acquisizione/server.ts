@@ -10,7 +10,7 @@ import { settimanaDi } from "@/lib/agents/bni-regole";
 import { creaTrattativa } from "@/lib/vendita/trattative";
 import type { CalendarAppointment } from "@/lib/google-calendar";
 import type { Assenza } from "./assenze";
-import { chiaveInterazione, MOTIVI_USCITA, statoPersona, TIPI, type Tipo } from "./stato";
+import { chiaveInterazione, giornoDaRisentire, MOTIVI_USCITA, statoPersona, TIPI, type Tipo } from "./stato";
 import {
   calcolaCoda,
   chiHaPrenotato,
@@ -76,7 +76,7 @@ export async function caricaFlusso(): Promise<PersonaDelFlusso[]> {
       instagramUrl: true,
       socialPrincipale: true,
       gradoLinkedin: true,
-      interazioni: { select: { tipo: true, quando: true, esito: true, registrataDa: true }, orderBy: { quando: "asc" } },
+      interazioni: { select: { tipo: true, quando: true, esito: true, registrataDa: true, testo: true }, orderBy: { quando: "asc" } },
     },
   });
   return persone;
@@ -170,6 +170,8 @@ export async function registraInterazione(n: NuovaInterazione, userId?: string):
   const tipo = n.tipo as Tipo;
   if (tipo === "CALL_FATTA" && !ESITI_CALL.includes(n.esito ?? "")) throw new ErroreAcquisizione(400, "Com'è andata la call? Serve BISOGNO o NESSUN_BISOGNO");
   if (tipo === "USCITA" && !(MOTIVI_USCITA as readonly string[]).includes(n.esito ?? "")) throw new ErroreAcquisizione(400, "Serve il motivo dell'uscita");
+
+  if (tipo === "RISPOSTA_CALL" && n.esito && !giornoDaRisentire(n.esito)) throw new ErroreAcquisizione(400, "Il giorno da cui risentirvi non è valido");
 
   const persona = await db.persona.findUnique({
     where: { id: n.personaId },

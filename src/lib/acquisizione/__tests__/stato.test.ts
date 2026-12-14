@@ -108,6 +108,32 @@ describe("Stato della persona — percorso LinkedIn", () => {
   });
 });
 
+describe("v3.164: la call solo a chi è collegato, e le risposte in chat", () => {
+  const iscritto = [i("COMMENTO", 9), i("RISPOSTA_A_COMMENTO", 8), i("ISCRIZIONE", 2)];
+  const proposta = [i("COMMENTO", 20), i("COLLEGAMENTO_ACCETTATO", 15), i("INVITO_MANDATO", 12), i("ISCRIZIONE", 11), i("RICHIESTA_CALL", 10)];
+
+  it("iscritto ma non collegato: prima il collegamento, poi subito la call", () => {
+    expect(statoPersona(LINKEDIN, iscritto, OGGI).codice).toBe("PRONTO_COLLEGAMENTO");
+    expect(statoPersona(LINKEDIN, [...iscritto, i("COLLEGAMENTO_CHIESTO", 1)], OGGI).codice).toBe("COLLEGAMENTO_IN_ATTESA");
+    expect(statoPersona(LINKEDIN, [...iscritto, i("COLLEGAMENTO_CHIESTO", 1), i("COLLEGAMENTO_ACCETTATO", 0)], OGGI).codice).toBe("PRONTO_CALL");
+    expect(statoPersona({ ...LINKEDIN, gradoLinkedin: 1 }, iscritto, OGGI).codice).toBe("PRONTO_CALL");
+  });
+
+  it("risponde alla proposta: tocca ad Alessio; dopo che ha riscritto si aspetta", () => {
+    expect(statoPersona(LINKEDIN, [...proposta, i("RISPOSTA_CALL", 9)], OGGI).codice).toBe("DA_RISCRIVERE");
+    expect(statoPersona(LINKEDIN, [...proposta, i("RISPOSTA_CALL", 9), i("SOLLECITO_CALL", 1)], OGGI).codice).toBe("CALL_RICHIESTA");
+    expect(statoPersona(LINKEDIN, [...proposta, i("SOLLECITO_CALL", 3), i("RISPOSTA_CALL", 1)], OGGI).codice).toBe("DA_RISCRIVERE");
+  });
+
+  it("«risentiamoci più avanti»: si aspetta fino a quel giorno e non esce per silenzio prima", () => {
+    const giorno = (n: number) => new Date(OGGI.getTime() + n * 86_400_000).toISOString().slice(0, 10);
+    const s = statoPersona(LINKEDIN, [...proposta, i("RISPOSTA_CALL", 9, giorno(40))], OGGI);
+    expect(s.codice).toBe("CALL_RICHIESTA");
+    expect(s.esceIl!.getTime()).toBeGreaterThan(OGGI.getTime() + 50 * 86_400_000);
+    expect(statoPersona(LINKEDIN, [...proposta, i("RISPOSTA_CALL", 9, giorno(-1))], OGGI).codice).toBe("DA_RISCRIVERE");
+  });
+});
+
 describe("Stato della persona — Facebook e Instagram", () => {
   it("2 commenti: niente collegamento, subito l'invito al blog o a Substack", () => {
     const s = statoPersona(INSTAGRAM, [i("COMMENTO", 5), i("COMMENTO", 2)], OGGI);

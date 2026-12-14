@@ -2364,6 +2364,13 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   argomento: **ogni nuovo chiamante deve passare `await caricaAssenze()`**, altrimenti calcola senza. `Traccia` ha
   `assenza` e `ripartiDa` (10 id). `giroSchede()` salta il ricercatore durante un'assenza con almeno
   `SCHEDE_IN_ATTESA_DURANTE_ASSENZA` (30) schede in attesa.
+- **Call solo ai collegati, risposte in chat, chi controlla (v3.164)**: in `statoPersona()` percorso LinkedIn, iscrizione o
+  risposta all'invito senza collegamento (`gradoLinkedin` 1 o `COLLEGAMENTO_ACCETTATO`) → `PRONTO_COLLEGAMENTO` /
+  `COLLEGAMENTO_IN_ATTESA`, non `PRONTO_CALL`. Tipo nuovo `RISPOSTA_CALL` (testo = le sue parole, `esito` = `AAAA-MM-GG` da
+  cui risentirsi, validato da `giornoDaRisentire()`): se viene dopo l'ultimo messaggio di Alessio → `DA_RISCRIVERE`, o
+  `CALL_RICHIESTA` fino a quel giorno; sposta anche `esceIl`. Testo: `RIPRESA_CALL` (`coda.ts`). `FASI` (`traccia.ts`) ha
+  `tu` e `controlla`. `specchio.ts` legge anche `passi.rispostaInvito`, `passi.rispostaCall` (+ `rispostaCallTesto`,
+  `passi.risentire`) e `passi.rifiuto`, se i giri li scrivono, e aggiorna `gradoLinkedin` di chi c'è già. Nessuna migrazione.
 - **Riscrivi a chi non ha prenotato (v3.161)**: tipo `SOLLECITO_CALL` e stato calcolato `DA_RISCRIVERE` in
   `acquisizione/stato.ts` (ultima `RICHIESTA_CALL` da `GIORNI_PRIMA_DI_RISCRIVERE` = 5 giorni, nessun `SOLLECITO_CALL`,
   `fonte` diversa da `scheda`); dopo il sollecito torna `CALL_RICHIESTA`. `esceIl` = il maggiore fra 28 giorni dall'ultimo

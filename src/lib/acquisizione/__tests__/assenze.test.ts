@@ -57,7 +57,7 @@ describe("Assenze (v3.162)", () => {
 
   it("al rientro la lista corta: al massimo 10, prima chi è pronto per la call; negli altri giorni niente", () => {
     const pronto = (n: number, call: boolean): PersonaDelFlusso => ({
-      id: `${call ? "call" : "coll"}${n}`, nome: `P ${n}`, ruolo: null, aziendaNome: null, leadId: null, ...LINKEDIN,
+      id: `${call ? "call" : "coll"}${n}`, nome: `P ${n}`, ruolo: null, aziendaNome: null, leadId: null, ...LINKEDIN, gradoLinkedin: call ? 1 : 2, // v3.164: la call solo a chi è collegato
       interazioni: [
         { tipo: "RISPOSTA_A_COMMENTO", quando: d("2026-12-10T09:00:00Z") },
         { tipo: "RISPOSTA_A_COMMENTO", quando: d("2026-12-11T09:00:00Z") },

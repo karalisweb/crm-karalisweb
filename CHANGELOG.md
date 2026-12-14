@@ -14,6 +14,26 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.164.0] - 2026-12-14
+
+### Fixed
+- **Sviluppo LinkedIn: la call si propone solo a chi è tuo collegamento** (Alessio, 14/12: "ci sono persone che non sono
+  miei collegamenti"). Chi si iscrive alla newsletter senza essere collegato va prima in «Chiedi il collegamento»; appena
+  accetta passa alla call.
+- **Riga della persona leggibile**: in «Riscrivi» i pulsanti schiacciavano il nome a una lettera per riga. Ora nome, tappe
+  e pulsanti stanno su righe separate e le azioni meno usate sono in «Altro». Le fasi non scorrono più di lato.
+- **Call fissate**: si vede il giorno della call, non quello in cui è stata prenotata.
+- La copia della sera segna come collegato anche chi era già nel CRM e nel frattempo ha accettato.
+- Dati corretti leggendo LinkedIn il 14/12: 3 persone segnate «iscritte» avevano solo ricevuto l'invito; 10 risposte in
+  chat non erano mai state segnate.
+
+### Added
+- **Chi fa e chi controlla**: ogni gruppo dice cosa fai tu e chi controlla (Claude, il CRM o tu). In alto le fasi sono
+  divise in «Tocca a te» e «In attesa».
+- **«Ti ha risposto»**: se uno risponde in chat alla proposta di call lo segni in «Altro», con le sue parole e, se vuole,
+  il giorno da cui risentirvi. Torna in «Riscrivi» quel giorno, con un messaggio che riprende il discorso, e nel
+  frattempo non esce per silenzio.
+
 ## [3.163.0] - 2026-12-13
 
 ### Added
