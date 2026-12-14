@@ -115,16 +115,52 @@ export function messaggioValido(testo: string, link: string): string | null {
   return null;
 }
 
+export const MAX_INSTAGRAM = 1000;
+/** v3.166 (Alessio, 14/12: "vanno accentuati i problemi e resi vividi"): niente frasi che lo sgonfiano. */
+const MINIMIZZA = /capita (a|anche a) (molt|tant|tutt)|situazione (molto )?comune|succede a (molt|tant|tutt)|nulla di grave|niente di grave|non (è|e') un problema/i;
+
 /**
  * v3.160: il messaggio a chi ha i social fermi. Le regole di sempre (niente gratis, niente segnaposto) più: dentro le
  * 3 idee di post numerate, e nessun link (il calendario arriva quando risponde).
  */
-export function messaggioSocialValido(testo: string): string | null {
+export function messaggioSocialValido(testo: string, canale: "linkedin" | "instagram" = "linkedin"): string | null {
   const no = messaggioValido(testo, "");
   if (no) return no;
+  // v3.166: in privato su Instagram non si possono mandare più di 1000 caratteri.
+  if (canale === "instagram" && testo.length > MAX_INSTAGRAM) return `troppo lungo per Instagram: ${testo.length} caratteri, il massimo è ${MAX_INSTAGRAM}`;
+  if (MINIMIZZA.test(testo)) return "minimizza il problema (capita a molti, situazione comune)";
   if (![1, 2, 3].every((n) => new RegExp(`^\\s*${n}[.)]\\s`, "m").test(testo))) return "mancano le 3 idee di post numerate";
   if (/https?:\/\/|www\./i.test(testo)) return "contiene un link";
   return null;
+}
+
+/** v3.166: il messaggio di «Social fermi» arriva a pezzi, così problema e soluzione non si possono saltare. */
+export interface PezziMessaggio {
+  saluto: string;
+  scena: string;
+  problema_sito: string;
+  soluzione: string;
+  idee: string[];
+  proposta: string;
+}
+
+const senzaNumero = (t: string) => t.trim().replace(/^\d+\s*[.)]\s*/, "");
+
+export function pezziMancanti(p: PezziMessaggio, conProblemaSito: boolean): string | null {
+  if (!p.saluto?.trim() || !p.proposta?.trim()) return "mancano il saluto o la proposta";
+  if (!p.scena?.trim()) return "manca la scena del problema";
+  if (conProblemaSito && !p.problema_sito?.trim()) return "manca il problema del sito";
+  if (!p.soluzione?.trim()) return "manca come si risolve";
+  if ((p.idee ?? []).filter((x) => x.trim()).length !== 3) return "le idee di post devono essere 3";
+  return null;
+}
+
+export function componiMessaggio(p: PezziMessaggio): string {
+  const idee = (p.idee ?? []).map(senzaNumero).filter(Boolean).map((x, i) => `${i + 1}. ${x}`);
+  return [p.saluto, p.scena, p.problema_sito, p.soluzione, ["3 post con cui ripartire:", ...idee].join("\n"), (p.proposta ?? "").replace(/Alessio Loi\s*[—–-]\s*Karalisweb\.?\s*/gi, ""), "Alessio"]
+    .map((x) => (x ?? "").trim())
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /** "Mario Rossi" → "Mario" (per il saluto). */

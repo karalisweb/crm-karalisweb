@@ -14,6 +14,29 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.166.0] - 2026-12-14
+
+### Added
+- **Pagina sbagliata e «Non ce l'ha»** nella scheda azienda (Alessio, 14/12: "spesso vedi una pagina sbagliata"). Accanto a
+  ogni pagina trovata c'è «Pagina sbagliata»: la toglie, il CRM non la rimette più e si può incollare quella giusta («era
+  giusta» torna indietro). Dove non c'è niente, «Non ce l'ha» chiude la questione («annulla» torna indietro). Cambiata la
+  pagina, il CRM ricalcola dove sta l'azienda, scarta i commenti pronti su quella pagina e riscrive il messaggio.
+- **I problemi in evidenza** (Alessio, 14/12: "vanno accentuati i problemi, resi vividi, e anche come li possiamo
+  risolvere"): in «Perché contattarla» ogni problema ha il fatto, cosa succede al cliente che li cerca e come lo
+  risolviamo. Con i social fermi ora si vede anche il problema trovato sul sito, che prima restava nascosto.
+
+### Changed
+- **Il messaggio ai «Social fermi»** fa vedere la scena del cliente che trova la pagina ferma, dice il problema del sito,
+  come si risolve e poi le 3 idee di post. Niente più "capita a molti". Per Instagram resta sotto i 1000 caratteri (oltre
+  non si può mandare). Anche il messaggio a chi ha risposto dice cosa succede al cliente e come si risolve.
+
+### Fixed
+- Un link incollato nella casella del social sbagliato viene rifiutato; un profilo linkedin.com/in/… incollato a mano vale
+  come profilo del titolare (prima come pagina aziendale, e il messaggio su LinkedIn non si poteva mandare).
+- Una scheda il cui messaggio è stato tolto ne riceve un altro al giro dopo (prima restava senza per 30 giorni).
+- Senza un caso studio collegato, il messaggio a chi ha risposto non può più dire che lo stesso lavoro è già stato fatto per
+  un'altra azienda.
+
 ## [3.165.1] - 2026-12-14
 
 ### Changed

@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Sezione } from "@/components/ui/sezione";
 import { chiama, coloreStato, ErroreBox, giorno, oggiIso, type Errore } from "@/components/schede/comuni";
 import { canaleSocialFermi, ESITI, MOTIVI_SCARTO, NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib/schede/stato";
+import { diChiE, NOMI_SOCIAL, problemiDi, vale } from "@/lib/schede/social-regole";
 
 /**
  * Una scheda azienda (v3.143): ogni sezione con le sue fonti, i passi possibili nello stato in cui è, il riscaldamento
@@ -26,6 +27,9 @@ interface Social {
   di?: string;
   ultimo_post?: string | null;
   controllato?: boolean;
+  /** v3.166: i due no di Alessio: la pagina non è la loro; su questo social non ci sono. */
+  sbagliato?: boolean;
+  assente?: boolean;
   letto_il?: string | null;
   /** v3.158: la lettura dei post fatta dal CRM. */
   post_letti_il?: string | null;
@@ -80,20 +84,36 @@ const DOPO = ["IN_RISCALDAMENTO", "SOCIAL_FERMI", "VIA_BNI", "PRONTA_CONTATTO", 
 const nomeMotivo = (m: string | null) => (m ? NOMI_MOTIVO_SCHEDA[m as keyof typeof NOMI_MOTIVO_SCHEDA] ?? m : "");
 const nomeVoce = (v: string) => NOMI_VOCE[v as keyof typeof NOMI_VOCE] ?? v;
 
+/**
+ * v3.166 (Alessio, 14/12: "vanno accentuati i problemi, resi vividi, e anche come li possiamo risolvere"): per ogni
+ * problema il fatto, cosa succede al cliente che li cerca e come si risolve. Sono gli stessi che finiscono nel messaggio.
+ */
+function Problemi({ s }: { s: Scheda }) {
+  const problemi = problemiDi({ social: s.titolareSocial, difetto: s.difetto, soluzione: s.soluzione ?? s.difettoRisolto?.soluzione ?? null, osservazioni: s.osservazioni });
+  return (
+    <div className="space-y-2">
+      {problemi.map((p) => (
+        <div key={p.fatto} className="space-y-1.5 rounded-md border border-red-500/30 border-l-4 border-l-red-500 bg-red-500/5 p-3">
+          <div className="text-base font-semibold leading-snug break-words">{p.fatto}</div>
+          <div className="break-words"><span className="font-medium text-red-600 dark:text-red-400">Cosa succede: </span>{p.succede}</div>
+          {p.soluzione && <div className="break-words"><span className="font-medium text-emerald-700 dark:text-emerald-400">Come lo risolviamo: </span>{p.soluzione}</div>}
+          {p.prova && <div className="text-xs"><Link2 url={p.prova} testo="Guardalo tu" /></div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Il motivo per cui il CRM contatta (o ha contattato) quest'azienda, e cosa le ha scritto. */
 function PercheContattarla({ s }: { s: Scheda }) {
   const mandata = s.persona?.interazioni.filter((i) => i.tipo === "RICHIESTA_CALL").at(-1) ?? null;
   const risposte = s.persona?.interazioni.filter((i) => i.tipo === "RISPOSTA_MAIL") ?? [];
-  const soluzione = s.soluzione ?? s.difettoRisolto?.soluzione ?? null;
-  const prova = s.osservazioni.filter((o) => o.esito === "difetto" && o.fonteUrl).at(-1)?.fonteUrl ?? null;
   return (
     <Card className="py-0 border-emerald-500/40">
       <CardContent className="p-3 space-y-2 text-sm">
         <div className="font-medium">Perché contattarla</div>
-        <div className="break-words"><span className="text-muted-foreground">Il problema: </span>{s.difetto}</div>
-        {prova && <div><Link2 url={prova} testo="Controlla sul sito →" /></div>}
+        <Problemi s={s} />
         {s.difettoRisolto && <div className="break-words"><span className="text-muted-foreground">Già risolto per: </span>{s.difettoRisolto.casoStudio.titolo}</div>}
-        {soluzione && <div className="break-words"><span className="text-muted-foreground">Cosa le proponi: </span>{soluzione}</div>}
         {!s.titolareNome && s.passi.some((x) => x.tipo === "SOLO_AZIENDA") && <div className="break-words"><span className="text-muted-foreground">A chi: </span>alla pagina dell&apos;azienda (il titolare non si trova), all&apos;attenzione del titolare</div>}
         {s.titolareNome && <div className="break-words"><span className="text-muted-foreground">A chi: </span>{s.titolareNome}{s.titolareRuolo ? ` (${s.titolareRuolo})` : ""}{s.lead.email ? ` · ${s.lead.email}` : " · nessuna email sul sito"}</div>}
         {mandata ? (
@@ -122,9 +142,9 @@ function prossimo(s: Scheda): string {
     case "IN_RISCALDAMENTO":
       return "Commenta i suoi post (o quelli dell'azienda) con i commenti che ti prepara il CRM, finché dà un segno.";
     case "SOCIAL_FERMI":
-      return "Non pubblica: niente da scaldare. Il messaggio dice che i social sono fermi e gli lascia 3 idee di post sul suo lavoro. Puoi correggerlo.";
+      return "Non pubblica: niente da scaldare. Il messaggio gli fa vedere cosa perde con i social fermi, come si risolve, e gli lascia 3 idee di post. Puoi correggerlo.";
     case "VIA_BNI":
-      return "Né lui né l'azienda pubblicano: porta la scheda nei 121 con la domanda «conosci qualcuno in questa azienda?».";
+      return "Né lui né l'azienda pubblicano: porta la scheda nei 121 con la domanda «conosci qualcuno in questa azienda?». Se una pagina era sbagliata, incolla quella giusta e riparte.";
     case "PRONTA_CONTATTO":
       return "Ha risposto: il CRM ti prepara il messaggio. Mandalo tu e premi «Messaggio mandato».";
     case "CONTATTATA":
@@ -240,9 +260,9 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
             </CardContent></Card>
           )}
           {s.stato.codice === "SOCIAL_FERMI" && <GancioSocial s={s} />}
-          {(s.stato.codice === "IN_RISCALDAMENTO" || s.stato.codice === "SOCIAL_FERMI") && (
+          {["IN_RISCALDAMENTO", "SOCIAL_FERMI", "VIA_BNI"].includes(s.stato.codice) && (
             <Card className="py-0"><CardContent className="p-3 space-y-2 text-sm">
-              <div className="font-medium">{s.stato.codice === "SOCIAL_FERMI" ? "Dove pubblica (ultimi 3 mesi)" : "Prima guarda se pubblica (ultimi 3 mesi)"}</div>
+              <div className="font-medium">{s.stato.codice === "IN_RISCALDAMENTO" ? "Prima guarda se pubblica (ultimi 3 mesi)" : "Dove pubblica (ultimi 3 mesi)"}</div>
               <ProfiliSocial s={s} occupato={occupato} sezione={sezione} leggiPost={leggiPost} />
             </CardContent></Card>
           )}
@@ -360,16 +380,22 @@ function ProfiliSocial({ s, occupato, sezione, leggiPost }: { s: Scheda; occupat
     // Pubblica: il CRM entra in quel social, legge gli ultimi post e scrive i commenti.
     if (recente) await leggiPost(x.url);
   };
+  // v3.166: la pagina trovata non è la loro (resta scritta, così il CRM non la rimette), o su quel social non ci sono.
+  const sbagliata = (x: Social, si: boolean) => sezione("social", { social: [{ social: x.social, url: x.url, di: x.di ?? "titolare", sbagliato: si, letto_il: oggiIso() }] }, si ? "Tolta: pagina sbagliata" : "Rimessa");
+  const assente = (social: string, si: boolean) => sezione("social", { social: [{ social, assente: si, letto_il: oggiIso() }] }, si ? "Segnato: non ce l'ha" : "Annullato");
   const aggiungi = (social: string) => {
     const url = (incolla[social] ?? "").trim();
     if (!url) return;
-    sezione("social", { social: [{ social, url, di: "azienda", letto_il: oggiIso() }] }, "Profilo aggiunto").then((ok) => ok && setIncolla({ ...incolla, [social]: "" }));
+    sezione("social", { social: [{ social, url, di: diChiE(url), letto_il: oggiIso() }] }, "Profilo aggiunto").then((ok) => ok && setIncolla({ ...incolla, [social]: "" }));
   };
   const nomeCerca = s.lead.name.replace(/\s+(s\.?r\.?l\.?s?|s\.?p\.?a\.?|s\.?n\.?c\.?|s\.?a\.?s\.?)\s*$/i, "").trim();
   return (
     <span className="space-y-3 block">
       {TRE_SOCIAL.map((t) => {
-        const profili = s.titolareSocial.filter((x) => x.social === t.social);
+        const voci = s.titolareSocial.filter((x) => x.social === t.social);
+        const profili = voci.filter(vale);
+        const tolte = voci.filter((x) => x.sbagliato);
+        const nonCe = voci.some((x) => x.assente);
         return (
           <span key={t.social} className="block space-y-1">
             <span className="block font-medium">{t.nome}</span>
@@ -394,6 +420,7 @@ function ProfiliSocial({ s, occupato, sezione, leggiPost }: { s: Scheda; occupat
                       <Button size="sm" variant="outline" disabled={occupato || spenti} className={spenti && x.ultimo_post ? "disabled:opacity-100 border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : ""} onClick={() => segna(x, true)}>Pubblica</Button>
                       <Button size="sm" variant="outline" disabled={occupato || spenti} className={spenti && !x.ultimo_post ? "disabled:opacity-100 border-foreground/40 bg-muted font-semibold" : ""} onClick={() => segna(x, false)}>Nessun post da 3 mesi</Button>
                       {spenti && <button type="button" className="text-xs text-muted-foreground underline px-1" onClick={() => setCambia((c) => ({ ...c, [x.url]: true }))}>cambia</button>}
+                      <Button size="sm" variant="ghost" disabled={occupato} className="text-red-600 dark:text-red-400" onClick={() => sbagliata(x, true)}>Pagina sbagliata</Button>
                     </span>
                   )}
                   {x.ultimo_post && (
@@ -410,15 +437,22 @@ function ProfiliSocial({ s, occupato, sezione, leggiPost }: { s: Scheda; occupat
                 </span>
               );
             })}
+            {tolte.map((x) => (
+              <span key={x.url} className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                <a href={x.url} target="_blank" rel="noreferrer" className="line-through break-all">{x.url.replace(/^https?:\/\/(www\.)?/, "")}</a> pagina sbagliata
+                {aperta && <button type="button" className="underline" disabled={occupato} onClick={() => sbagliata(x, false)}>era giusta</button>}
+              </span>
+            ))}
             {!profili.length && (
               <span className="block space-y-1">
                 <span className="block text-muted-foreground">
-                  Non trovato · <a className="underline" href={`https://www.google.com/search?q=${encodeURIComponent(`site:${t.sito} "${nomeCerca}"`)}`} target="_blank" rel="noreferrer">cercalo su Google</a>
+                  {nonCe ? <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs font-semibold"><X className="h-3 w-3" /> Non ce l&apos;ha {aperta && <button type="button" className="font-normal underline" disabled={occupato} onClick={() => assente(t.social, false)}>annulla</button>}</span> : tolte.length ? "Manca quella giusta" : "Non trovato"} · <a className="underline" href={`https://www.google.com/search?q=${encodeURIComponent(`site:${t.sito} "${nomeCerca}"`)}`} target="_blank" rel="noreferrer">cercalo su Google</a>
                 </span>
                 {aperta && (
-                  <span className="flex gap-1">
-                    <Input className="h-8" placeholder={`Incolla il link di ${t.nome}`} value={incolla[t.social] ?? ""} onChange={(e) => setIncolla({ ...incolla, [t.social]: e.target.value })} />
+                  <span className="flex flex-wrap gap-1">
+                    <Input className="h-8 min-w-40 flex-1" placeholder={`Incolla il link di ${t.nome}`} value={incolla[t.social] ?? ""} onChange={(e) => setIncolla({ ...incolla, [t.social]: e.target.value })} />
                     <Button size="sm" variant="outline" disabled={occupato || !(incolla[t.social] ?? "").trim()} onClick={() => aggiungi(t.social)}>Aggiungi</Button>
+                    {!nonCe && <Button size="sm" variant="outline" disabled={occupato} onClick={() => assente(t.social, true)}>Non ce l&apos;ha</Button>}
                   </span>
                 )}
               </span>
@@ -510,7 +544,7 @@ function FormTitolare({ s, occupato, sezione, passo }: { s: Scheda; occupato: bo
   const [nome, setNome] = useState(s.titolareNome ?? "");
   const [ruolo, setRuolo] = useState(s.titolareRuolo ?? "");
   const [fonti, setFonti] = useState<Fonte[]>(s.titolareFonti.length ? s.titolareFonti.map((f) => ({ ...f, letto_il: f.letto_il?.slice(0, 10) ?? oggiIso() })) : [{ url: "", cosa: "", letto_il: oggiIso() }]);
-  const [social, setSocial] = useState<Social[]>(s.titolareSocial.map((x) => ({ ...x, ultimo_post: x.ultimo_post?.slice(0, 10) ?? "", letto_il: x.letto_il?.slice(0, 10) ?? oggiIso() })));
+  const [social, setSocial] = useState<Social[]>(s.titolareSocial.filter(vale).map((x) => ({ ...x, ultimo_post: x.ultimo_post?.slice(0, 10) ?? "", letto_il: x.letto_il?.slice(0, 10) ?? oggiIso() })));
   const salva = () =>
     sezione("titolare", { nome, ruolo, fonti: fonti.filter((f) => f.url.trim()), social: social.filter((x) => x.url.trim()).map((x) => ({ ...x, ultimo_post: x.ultimo_post || null })) }, "Titolare salvato");
   const ancoraPrima = ["TROVATA", "DA_VERIFICARE"].includes(s.stato.codice);
@@ -615,7 +649,6 @@ function AzioniTitolare({ s, occupato, fai }: { s: Scheda; occupato: boolean; fa
   );
 }
 
-const NOMI_SOCIAL: Record<string, string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook" };
 const ROMA = (d: string | Date) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
 
 /**
@@ -671,7 +704,7 @@ function CommentiPronti({ s, occupato, fai }: { s: Scheda; occupato: boolean; fa
 
 /** v3.160: a chi e dove si manda il messaggio di «Social fermi» (stessa regola del CRM, stato.ts). */
 function canaleDi(s: Scheda): { canale: "linkedin" | "instagram"; url: string } | null {
-  const social = s.titolareSocial.map((x) => ({ social: x.social, url: x.url, di: x.di === "azienda" ? ("azienda" as const) : ("titolare" as const), ultimoPost: null }));
+  const social = s.titolareSocial.filter(vale).map((x) => ({ social: x.social, url: x.url, di: x.di === "azienda" ? ("azienda" as const) : ("titolare" as const), ultimoPost: null }));
   const canale = canaleSocialFermi(social);
   if (!canale) return null;
   const p = canale === "linkedin" ? social.find((x) => x.social === "linkedin" && x.di !== "azienda" && /linkedin\.com\/in\//i.test(x.url)) : social.find((x) => x.social === "instagram");
@@ -681,12 +714,11 @@ function canaleDi(s: Scheda): { canale: "linkedin" | "instagram"; url: string } 
 /** Il gancio di chi non pubblica: i social fermi (v3.160, approvato da Alessio il 9/12). */
 function GancioSocial({ s }: { s: Scheda }) {
   const dove = canaleDi(s);
-  const fermi = s.titolareSocial.filter((x) => x.controllato && !x.ultimo_post).map((x) => `${x.social === "linkedin" ? "LinkedIn" : x.social === "instagram" ? "Instagram" : "Facebook"}${x.di === "azienda" ? " dell'azienda" : " del titolare"}`);
   return (
     <Card className="py-0 border-emerald-500/40">
       <CardContent className="p-3 space-y-2 text-sm">
         <div className="font-medium">Perché contattarla</div>
-        <div className="break-words"><span className="text-muted-foreground">Il gancio: </span>i social sono fermi{fermi.length ? ` (nessun post da 3 mesi: ${fermi.join(", ")})` : ""}. Gli lasci 3 idee di post sul suo lavoro.</div>
+        <Problemi s={s} />
         {s.lead.category && <div className="break-words"><span className="text-muted-foreground">Il loro lavoro: </span>{s.lead.category}{s.lead.website ? <> · <Link2 url={s.lead.website} testo="sito" /></> : null}</div>}
         <div className="break-words"><span className="text-muted-foreground">A chi: </span>{dove?.canale === "linkedin" ? `${s.titolareNome ?? "il titolare"}${s.titolareRuolo ? ` (${s.titolareRuolo})` : ""} · LinkedIn` : `la pagina Instagram dell'azienda${s.titolareNome ? `, all'attenzione di ${s.titolareNome}` : ""}`}</div>
       </CardContent>

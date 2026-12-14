@@ -78,6 +78,9 @@ async function leggiProfilo(schedaId: string, personaId: string, v: Voce, aziend
   if (!token) throw new Error("Manca APIFY_TOKEN: senza, il CRM non può leggere i post.");
   const client = new ApifyClient({ token });
   const run = await client.actor(lettore.attore).call(lettore.input, { waitSecs: 240, log: null });
+  // v3.166: mentre il CRM leggeva, Alessio può aver segnato la pagina come sbagliata: niente commenti.
+  const adesso = await db.schedaAzienda.findUnique({ where: { id: schedaId }, select: { titolareSocial: true } });
+  if (!vociDi(adesso?.titolareSocial).some((x) => chiaveUrl(x.url) === chiaveUrl(v.url) && x.sbagliato !== true)) return;
   if (run.status !== "SUCCEEDED") throw new Error(`La lettura dei post non è riuscita (${run.status}). Riprova più tardi.`);
   const { items } = await client.dataset(run.defaultDatasetId).listItems({ limit: 20 });
   const letti = postDaApify(v.social, items);

@@ -27,9 +27,10 @@ import { caricaAssenze, caricaConfig, proponiBozza } from "@/lib/acquisizione/se
 import { mezzanotteRoma } from "@/lib/agents/bni-regole";
 import { analizzaScheda, leggiSito, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
 import { FILTRO_LIBERE } from "./serbatoio";
-import { emailNelleFonti, LIMITI_CATENA, messaggioSocialValido, messaggioValido, nomeDiBattesimo, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type Social } from "./catena-regole";
+import { componiMessaggio, emailNelleFonti, LIMITI_CATENA, messaggioSocialValido, messaggioValido, nomeDiBattesimo, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
 import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda, schedePerStato, socialDi } from "./server";
 import { canaleSocialFermi } from "./stato";
+import { problemiDi, vociSocial, type Problema } from "./social-regole";
 
 const AGENTE_INDAGINE = "investigatore_scheda";
 const AGENTE_MESSAGGIO = "bozza_messaggio_scheda";
@@ -79,7 +80,7 @@ export async function ricercatore(oggi = new Date(), massimo?: number): Promise<
  * Le schede su cui un agente ha già lavorato di recente, per non rifare a ogni giro lo stesso lavoro. Un lavoro finito
  * vale 30 giorni; uno fallito (es. Google in errore per qualche minuto) si riprova dopo 6 ore.
  */
-async function tentateDiRecente(agente: string, oggi: Date): Promise<Set<string>> {
+async function tentateDiRecente(agente: string, oggi: Date, soloFallite = false): Promise<Set<string>> {
   const runs = await db.agentRun.findMany({
     where: { agent: agente, startedAt: { gte: new Date(oggi.getTime() - giorni(LIMITI_CATENA.giorniPrimaDiRiprovare)) } },
     select: { input: true, status: true, startedAt: true },
@@ -87,7 +88,7 @@ async function tentateDiRecente(agente: string, oggi: Date): Promise<Set<string>
   const seiOre = oggi.getTime() - 6 * 3_600_000;
   return new Set(
     runs
-      .filter((r) => r.status !== "FALLITO" || (r.startedAt?.getTime() ?? 0) > seiOre)
+      .filter((r) => (r.status !== "FALLITO" && !soloFallite) || (r.status !== "FATTO" && (r.startedAt?.getTime() ?? 0) > seiOre))
       .map((r) => (r.input as { schedaId?: string } | null)?.schedaId)
       .filter((x): x is string => !!x),
   );
@@ -305,15 +306,23 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
 
 // ─── 6. La bozza del primo messaggio (la manda Alessio) ──────────────────────
 
+/** v3.166 (Alessio, 14/12: "vanno accentuati i problemi, resi vividi, e anche come li possiamo risolvere"). */
+const PROBLEMA_VIVIDO = `Il problema si deve VEDERE: racconta la scena del cliente che li cerca, cosa trova, cosa pensa, cosa fa dopo (chiude, chiama un altro). Una persona precisa con un bisogno preciso, al presente, in 3 o 4 frasi di poche parole l'una, mai un periodo unico con le virgole. Sempre in terza persona ("Una famiglia…", "Un geometra…"), mai rivolta a chi legge. Esempio per un idraulico (il tono, non le parole): "Sabato sera, una perdita in cucina. Cerca il vostro nome, apre la pagina: l'ultimo intervento è di primavera. Pensa che abbiate chiuso. Chiama il secondo della lista." COSA SUCCEDE AL CLIENTE nei materiali è solo lo spunto: non ricopiarlo, costruisci la scena su un lavoro che fa proprio quest'azienda (chi è il cliente, di cosa ha bisogno, cosa vede). Non sgonfiarlo mai ("capita a molti", "è una situazione comune") e non offendere: il problema è cosa vede il cliente, non quanto sono bravi.
+La scena è un esempio, non un dato: niente percentuali, numeri di clienti persi o cifre che non sono nei materiali, e niente fatti sull'azienda che non hai.`;
+
+const righeProblemi = (p: Problema[]) => p.map((x, i) => `${i + 1}. FATTO: ${x.fatto}\n   COSA SUCCEDE AL CLIENTE: ${x.succede}${x.soluzione ? `\n   COME SI RISOLVE: ${x.soluzione}` : ""}`).join("\n");
+
 const SISTEMA_MESSAGGIO = `${REGOLE_COMUNI}
 
 Scrivi il PRIMO messaggio privato di Alessio Loi al titolare di un'azienda. Il titolare ha appena dato un segno ad Alessio sui social (ha risposto a un suo commento, accettato il collegamento o messo un mi piace): il messaggio parte da lì, sul social dove si sono incrociati. Lo manda Alessio, a mano. Scopo: una call di 20 minuti.
-Struttura, in poche righe (massimo 90 parole), dando del lei:
+Struttura, in poche righe (massimo 120 parole), dando del lei:
 1. Saluto con il nome di battesimo e un aggancio al contatto avuto sui social, senza inventare di cosa si è parlato.
-2. Il problema notato sul suo sito, detto in modo concreto e rispettoso, con il dettaglio che lo dimostra.
-3. Il caso simile: con quale azienda e di che settore Karalisweb ha lavorato proprio su questo punto, in una frase. Niente risultati inventati né piani interni del cliente.
-4. La proposta: parlarne 20 minuti, con il link al calendario scritto per intero.
-5. Firma: "Alessio".
+2. Il problema notato sul suo sito, con il dettaglio che lo dimostra, e subito cosa succede al cliente che lo incontra.
+3. Come si risolve: cosa cambiare proprio nel suo sito, in una frase concreta.
+4. Il caso simile: con quale azienda e di che settore Karalisweb ha lavorato proprio su questo punto, in una frase. Niente risultati inventati né piani interni del cliente.
+5. La proposta: parlarne 20 minuti, con il link al calendario scritto per intero.
+6. Firma: "Alessio".
+${PROBLEMA_VIVIDO}
 Forma: i testi del problema e della soluzione che ricevi possono dare del "voi": riscrivili dando del lei. Paragrafi brevi separati da una riga vuota.
 Vietato: parole interne come "Documento Strategico", "Metodo", "piano", "brand check"; offrire qualcosa di gratuito (analisi, consulenza, audit, regali), "senza impegno", toni da venditore, punti esclamativi, segnaposto tra parentesi.`;
 const SCHEMA_MESSAGGIO: Schema = { type: "object", required: ["testo"], properties: { testo: { type: "string" } } };
@@ -346,13 +355,12 @@ export async function preparaMessaggio(schedaId: string, oggi = new Date()): Pro
             ? `TITOLARE: ${s.titolareNome} (saluto: ${nomeDiBattesimo(s.titolareNome)})`
             : `TITOLARE: non si sa chi è. Il messaggio va alla pagina dell'azienda (Facebook o Instagram), che ha messo mi piace o risposto ad Alessio: saluto "Buongiorno," e una riga che chiede di girarlo al titolare.`,
           segno ? `IL SUO SEGNO: ${segno.tipo.toLowerCase().replace(/_/g, " ")}${segno.testo ? ` — «${segno.testo.slice(0, 300)}»` : ""}` : null,
-          `PROBLEMA NOTATO SUL SUO SITO: ${s.difetto}`,
-          soluzione ? `SOLUZIONE PER LUI: ${soluzione}` : null,
+          `PROBLEMA NOTATO SUL SUO SITO:\n${righeProblemi(problemiDi({ social: [], difetto: s.difetto, soluzione, osservazioni: s.osservazioni }))}`,
           caso
             ? `CASO SIMILE: ${caso.casoStudio.aziendaNome ?? caso.casoStudio.titolo} (${caso.casoStudio.settore ?? "settore simile"}). Il problema che aveva: ${caso.difetto}`
             : s.casoStudio
               ? `CASO DELLO STESSO SETTORE (non ha avuto questo problema: citalo solo come azienda simile con cui Karalisweb ha lavorato): ${s.casoStudio.titolo}${s.casoStudio.settore ? ` (${s.casoStudio.settore})` : ""}`
-              : null,
+              : "CASO SIMILE: nessuno. Salta il punto 4: non dire che Karalisweb ha già fatto questo lavoro per altri.",
           `LINK AL CALENDARIO: ${link}`,
           motivo ? `ATTENZIONE: la versione di prima era sbagliata (${motivo}). Correggi.` : null,
         ]
@@ -386,16 +394,31 @@ export async function preparaMessaggio(schedaId: string, oggi = new Date()): Pro
 const SISTEMA_SOCIAL = `${REGOLE_COMUNI}
 
 Scrivi il PRIMO messaggio privato di Alessio Loi a un'azienda che non si conoscono ancora. I loro social sono fermi: nessun post negli ultimi 3 mesi. Il messaggio lo manda Alessio, a mano. Scopo: una call di 20 minuti.
-Il gancio è dare valore subito: 3 idee di post sul LORO lavoro, che possono fare con le foto del telefono.
-Struttura (massimo 130 parole):
-1. Saluto con il nome di battesimo (o "Ciao" alla pagina dell'azienda) e chi è Alessio, in mezza riga.
-2. Un aggancio concreto al loro lavoro, preso dal sito (un servizio, un tipo di lavoro, la zona). Non inventare niente che non sia nel sito.
-3. I social sono fermi, detto con rispetto: capita, quasi nessuno sa cosa scrivere.
-4. Le 3 idee di post, su righe separate e numerate "1." "2." "3.", una riga ciascuna, concrete e legate a quello che fanno davvero.
-5. La proposta: se gli va, 20 minuti per raccontare come farle diventare richieste di clienti. Niente link.
-6. Firma: "Alessio".
+Il gancio: far vedere cosa costa avere i social fermi, come si risolve, e 3 idee di post sul LORO lavoro, che possono fare con le foto del telefono.
+Lo scrivi a pezzi, il CRM li mette in fila. In tutto massimo 130 parole e 850 CARATTERI:
+- saluto: "Ciao" e il nome di battesimo (o il nome dell'azienda, se scrivi alla pagina), poi chi è Alessio, in mezza riga.
+- scena: il problema dei social fermi, cioè la scena, a frasi corte, del cliente che ha bisogno di un lavoro che fanno loro (preso dal sito) e apre la loro pagina. Non inventare niente che non sia nel sito; dell'ultimo post sai solo che ha più di 3 mesi: di' "fermo da mesi", mai una data.
+- problema_sito: se tra i problemi ce n'è uno del sito, il dettaglio che lo dimostra e cosa ne pensa quel cliente, in una o due frasi corte. Se non c'è, vuoto.
+- soluzione: come si risolve, in una o due frasi concrete: cosa facciamo noi e cosa resta da fare a loro, per i social e per il sito. Presa da COME SI RISOLVE ma detta con parole tue.
+- idee: 3 idee di post, massimo 10 parole ciascuna, concrete e legate a quello che fanno davvero. Senza numero davanti.
+- proposta: una domanda sola e naturale (es. "Ci sentiamo venti minuti questa settimana?"). Niente link, niente firma (la mette il CRM).
+${PROBLEMA_VIVIDO}
 Forma: paragrafi brevi separati da una riga vuota. Al titolare dai del tu; alla pagina dell'azienda dai del voi.
 Vietato: offrire qualcosa di gratuito o "in regalo", "senza impegno", parole interne come "Documento Strategico" o "Metodo", toni da venditore, punti esclamativi, segnaposto tra parentesi, link.`;
+
+const testoBreve = (description: string): Schema => ({ type: "string", description });
+const SCHEMA_SOCIAL: Schema = {
+  type: "object",
+  required: ["saluto", "scena", "problema_sito", "soluzione", "idee", "proposta"],
+  properties: {
+    saluto: testoBreve("Il saluto e chi è Alessio"),
+    scena: testoBreve("La scena del cliente che trova i social fermi, a frasi corte"),
+    problema_sito: testoBreve("Il problema del sito in una frase; vuoto solo se nei materiali non c'è"),
+    soluzione: testoBreve("Come si risolve: cosa facciamo noi, cosa fanno loro"),
+    idee: { type: "array", items: { type: "string" }, description: "Esattamente 3 idee di post" },
+    proposta: testoBreve("La domanda per sentirsi venti minuti"),
+  },
+};
 
 /**
  * Scrive la bozza del messaggio di una scheda «Social fermi»: il loro lavoro dal sito e 3 idee di post. Non manda
@@ -413,29 +436,32 @@ export async function preparaMessaggioSocial(schedaId: string, oggi = new Date()
       ? `A CHI: ${s.titolareNome} (saluto: ${nomeDiBattesimo(s.titolareNome)}), su LinkedIn. Dai del tu.`
       : `A CHI: la pagina Instagram di ${nomePulito(s.lead.name)}, in privato. Saluto "Ciao" e dai del voi${s.titolareNome ? ` (il titolare è ${s.titolareNome})` : ""}.`;
 
+  const problemi = problemiDi({ social: vociSocial(s.titolareSocial), difetto: s.difetto, soluzione: s.soluzione ?? s.difettoRisolto?.soluzione ?? null, osservazioni: s.osservazioni });
+
   const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_MESSAGGIO, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId, tipo: "social_fermi" } } });
   let costo = 0;
   try {
     let motivo = "";
     let testo = "";
     for (let tentativo = 0; tentativo < 2; tentativo++) {
-      const ai = await chiediJSON<{ testo: string }>({
+      const ai = await chiediJSON<PezziMessaggio>({
         sistema: SISTEMA_SOCIAL,
         testo: [
           `AZIENDA: ${nomePulito(s.lead.name)}${s.lead.category ? ` (${s.lead.category})` : ""}${s.lead.address ? `, ${s.lead.address}` : ""}`,
           aChi,
+          `I PROBLEMI (il primo è il più importante):\n${righeProblemi(problemi)}`,
           sito ? `IL LORO SITO (testo letto oggi):\n${sito}` : "Il sito non si legge: resta su quello che dice la categoria, senza inventare lavori precisi.",
-          altro && s.bozzaMessaggio ? `ATTENZIONE: Alessio vuole un messaggio diverso da questo, con 3 idee diverse:\n${s.bozzaMessaggio}` : null,
+          altro && s.bozzaMessaggio ? `ATTENZIONE: Alessio vuole un messaggio diverso da questo, con un'altra scena (un altro cliente, un altro lavoro) e 3 idee diverse:\n${s.bozzaMessaggio}` : null,
           motivo ? `ATTENZIONE: la versione di prima era sbagliata (${motivo}). Correggi.` : null,
         ]
           .filter(Boolean)
           .join("\n\n"),
-        schema: SCHEMA_MESSAGGIO,
+        schema: SCHEMA_SOCIAL,
         maxTokens: 1200,
       });
       costo += ai.costCents;
-      testo = ai.dati.testo.trim();
-      const no = messaggioSocialValido(testo);
+      testo = componiMessaggio(ai.dati);
+      const no = pezziMancanti(ai.dati, !!s.difetto) ?? messaggioSocialValido(testo, canale);
       if (!no) break;
       motivo = no;
       testo = "";
@@ -559,7 +585,10 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
   }
 
   // 4-5: decide e scalda Alessio. 6: la bozza al primo segno del titolare (la manda lui).
-  const giaPreparate = await tentateDiRecente(AGENTE_MESSAGGIO, oggi);
+  // v3.166: si saltano quelle che il messaggio ce l'hanno (non quelle che l'hanno avuto: se Alessio segna una pagina
+  // sbagliata il messaggio si cancella e va riscritto) e quelle fallite da poco.
+  const giaPreparate = await tentateDiRecente(AGENTE_MESSAGGIO, oggi, true);
+  for (const x of await db.schedaAzienda.findMany({ where: { bozzaMessaggio: { not: null } }, select: { id: true } })) giaPreparate.add(x.id);
   for (const id of await schedeIn("PRONTA_CONTATTO", oggi, giaPreparate, 10)) {
     const s = await leggiScheda(id, oggi);
     if (s.bozzaMessaggio) continue;

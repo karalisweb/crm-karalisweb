@@ -2350,6 +2350,15 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   validata da `messaggioSocialValido` in `catena-regole.ts`) nel giro orario o con `POST /api/schede/[id]/messaggio`
   («Un altro»). «Messaggio mandato» = `RICHIESTA_CALL` con `piattaforma` (`POST /api/acquisizione/fatto` ora la accetta)
   → `CONTATTATA`. Lista del mattino: voce `SOCIALE` (`lista.ts`).
+- **Pagine sbagliate e problemi (v3.166)**: `social-regole.ts` (pure). In `titolareSocial` due voci nuove, senza colonne:
+  `sbagliato: true` (resta scritta: un agente non la rimette) e `assente: true` (senza `url`); le scrive solo `chi ===
+  "alessio"`, `assente: false` annulla. `unisciSocial()` unisce, `vale()` filtra: `socialDi()` le esclude, quindi non contano
+  per stato, canale e lettura dei post. La sezione `social` di `aggiornaScheda` allinea i profili della persona con fonte
+  `scheda` (`allineaPersona`), scarta le bozze `COMMENTO` di quel social e svuota la bozza di «Social fermi» se non vale più.
+  `problemiDi()` dà fatto, `succede` (`COSA_SUCCEDE` per voce), soluzione e prova: li usano la scheda («Perché
+  contattarla») e i due messaggi. `preparaMessaggioSocial()` chiede i pezzi (`PezziMessaggio`), `pezziMancanti()` rifiuta
+  se mancano problema o soluzione, `componiMessaggio()` li mette in fila; su Instagram massimo 1000 caratteri. Nel giro
+  `giaPreparate` = schede con una bozza + tentativi falliti nelle ultime 6 ore.
 - **Giri saltati (v3.163)**: `lib/giri.ts` + `giri-regole.ts` (pure). `conSegno(nome, lavoro)` avvolge i cron `schede`,
   `esploratore`, `vendita`, `sync-calendar` e tiene una riga al giorno in `agent_runs` (id `giro:<nome>:<giorno>`, sempre
   `FATTO`, `input.riuscito`). `POST /api/agenti/browser/specchio` accetta `giri: [{giorno, mattina, pomeriggio}]` e

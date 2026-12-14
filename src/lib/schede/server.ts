@@ -25,6 +25,7 @@ import {
   type StatoScheda,
 } from "./stato";
 import { listaDelMattino, NOMI_VOCE_LISTA } from "./lista";
+import { chiaveProfilo, eDelSocial, NOMI_SOCIAL, unisciSocial, vale, vociSocial, type VoceSocial } from "./social-regole";
 
 export class ErroreSchede extends Error {
   constructor(public status: number, messaggio: string) {
@@ -109,11 +110,13 @@ const SELEZIONE = {
 
 export type SchedaCaricata = Prisma.SchedaAziendaGetPayload<{ select: typeof SELEZIONE }>;
 
-/** I social del titolare come li vuole la regola (data dell'ultimo post o null). */
+/**
+ * I social del titolare come li vuole la regola (data dell'ultimo post o null). v3.166: le pagine che Alessio ha
+ * segnato sbagliate e i social dove ha detto che l'azienda non c'è restano fuori.
+ */
 export function socialDi(v: unknown): SocialTitolare[] {
-  if (!Array.isArray(v)) return [];
-  return v
-    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+  return vociSocial(v)
+    .filter(vale)
     .map((x) => {
       const d = pulisci(x.ultimo_post) ? new Date(String(x.ultimo_post)) : null;
       return {
@@ -243,17 +246,46 @@ export async function creaScheda(n: NuovaScheda): Promise<{ id: string; nuova: b
 // ─── Aggiornare una sezione ─────────────────────────────────────────────────
 
 /** Un profilo social (del titolare o dell'azienda) con l'ultimo post e la data in cui è stato guardato. */
-function socialValido(x: Record<string, unknown> | undefined, i: number) {
+function socialValido(x: Record<string, unknown> | undefined, i: number, daAlessio: boolean): VoceSocial {
   const sc = pulisci(x?.social);
   if (!sc || !["linkedin", "instagram", "facebook"].includes(sc)) throw new ErroreSchede(400, `social[${i}].social: linkedin, instagram o facebook.`);
+  const letto_il = data(x?.letto_il, `social[${i}].letto_il`).toISOString();
+  // v3.166: i due no li dice solo Alessio, guardando la pagina.
+  if (daAlessio && typeof x?.assente === "boolean") return { social: sc, url: "", di: "azienda", assente: x.assente, letto_il };
+  const url = fonte(x?.url, `social[${i}].url`);
+  if (daAlessio && !eDelSocial(sc, url)) throw new ErroreSchede(400, `Questo non è un link di ${NOMI_SOCIAL[sc]}: ${url}`);
+  if (daAlessio && x?.sbagliato === true) return { social: sc, url, di: x?.di === "azienda" ? "azienda" : "titolare", ultimo_post: null, controllato: false, sbagliato: true, letto_il };
   return {
     social: sc,
-    url: fonte(x?.url, `social[${i}].url`),
+    url,
     di: x?.di === "azienda" ? "azienda" : "titolare",
     ultimo_post: pulisci(x?.ultimo_post) ? data(x?.ultimo_post, `social[${i}].ultimo_post`).toISOString() : null,
     controllato: x?.controllato === true || !!pulisci(x?.ultimo_post),
-    letto_il: data(x?.letto_il, `social[${i}].letto_il`).toISOString(),
+    letto_il,
   };
+}
+
+/**
+ * v3.166: cambiate le pagine, cambiano anche i profili della persona da scaldare (solo se è nata dalla scheda): via
+ * quelli sbagliati, dentro quelli giusti; i commenti pronti sui post di una pagina sbagliata si scartano.
+ */
+async function allineaPersona(personaId: string, voci: VoceSocial[]): Promise<void> {
+  const p = await db.persona.findUnique({ where: { id: personaId }, select: { fonte: true, nome: true, linkedinUrl: true, instagramUrl: true, facebookUrl: true } });
+  if (!p || p.fonte !== "scheda") return;
+  const sbagliate = voci.filter((v) => v.sbagliato === true);
+  const soloAzienda = p.nome.startsWith("Pagina di ");
+  const dati: { linkedinUrl?: string | null; instagramUrl?: string | null; facebookUrl?: string | null } = {};
+  for (const [social, campo] of [["linkedin", "linkedinUrl"], ["instagram", "instagramUrl"], ["facebook", "facebookUrl"]] as const) {
+    const ora = p[campo];
+    const eSbagliato = !!ora && sbagliate.some((v) => chiaveProfilo(v.url) === chiaveProfilo(ora));
+    if (ora && !eSbagliato) continue;
+    const giusto = social === "linkedin" && soloAzienda ? null : voci.find((v) => v.social === social && vale(v) && (soloAzienda || v.di !== "azienda"))?.url.replace(/[?#].*$/, "").replace(/\/+$/, "") ?? null;
+    if (giusto === ora) continue;
+    // Il profilo LinkedIn è unico fra le persone: se è già di un'altra non si tocca.
+    if (social === "linkedin" && giusto && (await db.persona.findFirst({ where: { id: { not: personaId }, linkedinUrl: { in: [giusto, `${giusto}/`] } }, select: { id: true } }))) continue;
+    dati[campo] = giusto;
+  }
+  if (Object.keys(dati).length) await db.persona.update({ where: { id: personaId }, data: dati });
 }
 
 export const SEZIONI = ["azienda", "dimensione", "analisi", "osservazione", "titolare", "social", "contatto"] as const;
@@ -340,9 +372,7 @@ export async function aggiornaScheda(id: string, sezione: string, d: Record<stri
         : undefined;
       const social = Array.isArray(d.social)
         ? (d.social as Record<string, unknown>[]).map((x, i) => {
-            const sc = pulisci(x?.social);
-            if (!sc || !["linkedin", "instagram", "facebook"].includes(sc)) throw new ErroreSchede(400, `social[${i}].social: linkedin, instagram o facebook.`);
-            return socialValido(x, i);
+            return socialValido(x, i, chi === "alessio");
           })
         : undefined;
       await db.schedaAzienda.update({
@@ -351,7 +381,7 @@ export async function aggiornaScheda(id: string, sezione: string, d: Record<stri
           ...(pulisci(d.nome) && { titolareNome: pulisci(d.nome) }),
           ...(pulisci(d.ruolo) && { titolareRuolo: pulisci(d.ruolo) }),
           ...(fonti && { titolareFonti: fonti }),
-          ...(social && { titolareSocial: social }),
+          ...(social && { titolareSocial: unisciSocial(vociSocial(s.titolareSocial), social, { daAlessio: chi === "alessio", sostituisci: true }) as Prisma.InputJsonValue }),
         },
       });
       break;
@@ -360,10 +390,23 @@ export async function aggiornaScheda(id: string, sezione: string, d: Record<stri
       // v3.149: i profili social (del titolare e dell'azienda) si aggiornano anche dopo l'approvazione: il giro dei
       // commenti segna l'ultimo post (o che non ce ne sono) e la scheda va in riscaldamento o «via BNI» da sola.
       if (!Array.isArray(d.social) || !d.social.length) throw new ErroreSchede(400, "Serve «social»: [{social, url, di, ultimo_post, controllato, letto_il}].");
-      const nuovi = (d.social as Record<string, unknown>[]).map((x, i) => socialValido(x, i));
-      const chiave = (u: string) => u.replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/^https?:\/\/(www\.|it\.)?/, "").toLowerCase();
-      const vecchi = (Array.isArray(s.titolareSocial) ? (s.titolareSocial as Record<string, unknown>[]) : []).filter((v) => !nuovi.some((n) => chiave(n.url) === chiave(String(v.url ?? ""))));
-      await db.schedaAzienda.update({ where: { id }, data: { titolareSocial: [...vecchi, ...nuovi] as Prisma.InputJsonValue } });
+      const daAlessio = chi === "alessio";
+      const nuovi = (d.social as Record<string, unknown>[]).map((x, i) => socialValido(x, i, daAlessio));
+      const voci = unisciSocial(vociSocial(s.titolareSocial), nuovi, { daAlessio });
+      await db.schedaAzienda.update({ where: { id }, data: { titolareSocial: voci as Prisma.InputJsonValue } });
+      if (s.personaId) {
+        await allineaPersona(s.personaId, voci);
+        const tolti = nuovi.filter((n) => n.sbagliato === true).map((n) => n.social);
+        if (tolti.length) await db.bozzaCommento.updateMany({ where: { personaId: s.personaId, tipo: "COMMENTO", stato: "DA_PUBBLICARE", piattaforma: { in: tolti } }, data: { stato: "SCARTATA", decisaAt: new Date() } });
+      }
+      // Il messaggio di «Social fermi» parla di quelle pagine: se una era sbagliata, non c'è, o adesso pubblicano, va
+      // riscritto. Quello già mandato non si tocca.
+      if (s.bozzaMessaggio && s.messaggioSocial && ["SOCIAL_FERMI", "VIA_BNI"].includes(stato.codice)) {
+        const dopo = await statoAdesso(await carica(id));
+        if (dopo.codice !== "SOCIAL_FERMI" || nuovi.some((n) => n.sbagliato === true || n.assente === true)) {
+          await db.schedaAzienda.update({ where: { id }, data: { bozzaMessaggio: null, messaggioSocial: null } });
+        }
+      }
       break;
     }
     case "contatto": {

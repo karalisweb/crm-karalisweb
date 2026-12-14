@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { chiaveProfilo, diChiE, eDelSocial, problemiDi, unisciSocial, vale, type VoceSocial } from "../social-regole";
+import { componiMessaggio, messaggioSocialValido, MAX_INSTAGRAM, pezziMancanti } from "../catena-regole";
+
+const fb: VoceSocial = { social: "facebook", url: "https://www.facebook.com/corecostruzioni", di: "azienda", controllato: true, ultimo_post: null };
+const ig: VoceSocial = { social: "instagram", url: "https://instagram.com/core/", di: "azienda", controllato: true, ultimo_post: null };
+const igSbagliata: VoceSocial = { ...ig, sbagliato: true };
+const igAssente: VoceSocial = { social: "instagram", url: "", di: "azienda", assente: true };
+
+describe("unisciSocial (v3.166)", () => {
+  it("la pagina sbagliata resta scritta ma non vale", () => {
+    const r = unisciSocial([fb, ig], [igSbagliata], { daAlessio: true });
+    expect(r).toHaveLength(2);
+    expect(r.filter(vale)).toEqual([fb]);
+  });
+  it("un agente non rimette la pagina sbagliata, neanche scritta diversa, né una dove Alessio ha detto che non c'è", () => {
+    expect(unisciSocial([igSbagliata], [{ ...ig, url: "http://www.instagram.com/core?hl=it" }], { daAlessio: false })).toEqual([igSbagliata]);
+    expect(unisciSocial([igAssente], [ig], { daAlessio: false })).toEqual([igAssente]);
+    expect(unisciSocial([igSbagliata], [ig], { daAlessio: false, sostituisci: true })).toEqual([igSbagliata]);
+  });
+  it("un agente aggiunge una pagina diversa da quella sbagliata", () => {
+    const altra = { ...ig, url: "https://instagram.com/corevera" };
+    expect(unisciSocial([igSbagliata], [altra], { daAlessio: false }).filter(vale)).toEqual([altra]);
+  });
+  it("Alessio incolla la pagina giusta: «non ce l'ha» sparisce; «era giusta» la rimette", () => {
+    expect(unisciSocial([fb, igAssente], [ig], { daAlessio: true })).toEqual([fb, ig]);
+    expect(unisciSocial([igSbagliata], [ig], { daAlessio: true })).toEqual([ig]);
+  });
+  it("«non ce l'ha» si annulla", () => expect(unisciSocial([fb, igAssente], [{ ...igAssente, assente: false }], { daAlessio: true })).toEqual([fb]));
+  it("«non ce l'ha» due volte resta uno, e non tocca gli altri social", () => expect(unisciSocial([fb, igAssente], [igAssente], { daAlessio: true })).toEqual([fb, igAssente]));
+});
+
+describe("indirizzi", () => {
+  it("chiave", () => {
+    expect(chiaveProfilo("https://it.linkedin.com/in/mario/")).toBe(chiaveProfilo("https://www.linkedin.com/in/mario?x=1"));
+    expect(chiaveProfilo("https://fb.com/a")).toBe("fb.com/a");
+  });
+  it("il link è di quel social", () => {
+    expect(eDelSocial("facebook", "https://www.instagram.com/core")).toBe(false);
+    expect(eDelSocial("linkedin", "https://it.linkedin.com/in/mario")).toBe(true);
+    expect(eDelSocial("instagram", "https://finta.it/instagram.com/x")).toBe(false);
+  });
+  it("di chi è", () => {
+    expect(diChiE("https://it.linkedin.com/in/mario")).toBe("titolare");
+    expect(diChiE("https://linkedin.com/company/core")).toBe("azienda");
+  });
+});
+
+describe("problemiDi", () => {
+  const base = { difetto: null, soluzione: null, osservazioni: [] };
+  it("social fermi: un problema con cosa succede e come si risolve", () => {
+    const [p, ...altri] = problemiDi({ ...base, social: [fb, ig] });
+    expect(altri).toHaveLength(0);
+    expect(p.fatto).toBe("Facebook e Instagram: nessun post da più di 3 mesi.");
+    expect(p.succede && p.soluzione).toBeTruthy();
+  });
+  it("la pagina sbagliata e quella da guardare non sono un problema; se un social pubblica non sono fermi", () => {
+    expect(problemiDi({ ...base, social: [igSbagliata, { ...fb, controllato: false }] })).toEqual([]);
+    expect(problemiDi({ ...base, social: [ig, { ...fb, ultimo_post: "2026-12-10" }] })).toEqual([]);
+  });
+  it("non ce l'ha, e il difetto del sito con la voce e la prova", () => {
+    const r = problemiDi({ social: [igAssente], difetto: "Nessun cantiere raccontato.", soluzione: "Tre cantieri in home.", osservazioni: [{ voce: "prove_visibili", esito: "difetto", fonteUrl: "https://x.it/lavori" }] });
+    expect(r.map((p) => p.fatto)).toEqual(["Nessun cantiere raccontato.", "Instagram: l'azienda non c'è."]);
+    expect(r[0].succede).toMatch(/fidarsi sulla parola/);
+    expect(r[0].prova).toBe("https://x.it/lavori");
+  });
+});
+
+describe("messaggioSocialValido (v3.166)", () => {
+  const buono = "Ciao,\n\n1. uno\n2. due\n3. tre\n\nAlessio";
+  it("va bene", () => expect(messaggioSocialValido(buono, "instagram")).toBeNull());
+  it("su Instagram massimo 1000 caratteri, su LinkedIn no", () => {
+    const lungo = buono + "a".repeat(MAX_INSTAGRAM);
+    expect(messaggioSocialValido(lungo, "instagram")).toMatch(/troppo lungo per Instagram/);
+    expect(messaggioSocialValido(lungo, "linkedin")).toBeNull();
+  });
+  it("non sgonfia il problema", () => expect(messaggioSocialValido(`I social sono fermi, ma è una situazione comune e capita a molti.\n${buono}`)).toMatch(/minimizza/));
+});
+
+describe("il messaggio a pezzi (v3.166)", () => {
+  const p = { saluto: "Ciao Mario, sono Alessio.", scena: "Una perdita in cucina.", problema_sito: "", soluzione: "Voi le foto, noi i testi.", idee: ["1. Uno", "Due", "3) Tre"], proposta: "Alessio Loi — Karalisweb. Ci sentiamo?" };
+  it("in fila, con le idee numerate una volta sola e la firma", () => {
+    expect(componiMessaggio(p)).toBe("Ciao Mario, sono Alessio.\n\nUna perdita in cucina.\n\nVoi le foto, noi i testi.\n\n3 post con cui ripartire:\n1. Uno\n2. Due\n3. Tre\n\nCi sentiamo?\n\nAlessio");
+    expect(messaggioSocialValido(componiMessaggio(p), "instagram")).toBeNull();
+  });
+  it("problema e soluzione non si saltano", () => {
+    expect(pezziMancanti(p, false)).toBeNull();
+    expect(pezziMancanti(p, true)).toBe("manca il problema del sito");
+    expect(pezziMancanti({ ...p, soluzione: " " }, false)).toBe("manca come si risolve");
+    expect(pezziMancanti({ ...p, idee: ["uno"] }, false)).toMatch(/devono essere 3/);
+  });
+});
