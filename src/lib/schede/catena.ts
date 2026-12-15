@@ -27,7 +27,7 @@ import { caricaAssenze, caricaConfig, proponiBozza } from "@/lib/acquisizione/se
 import { mezzanotteRoma } from "@/lib/agents/bni-regole";
 import { analizzaScheda, cercaAltriDifetti, leggiSito, misuraSito, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
 import { FILTRO_LIBERE } from "./serbatoio";
-import { componiMessaggio, dominioDi, emailNelleFonti, LIMITI_CATENA, partiteIvaNelleFonti, REGISTRO, ricercheRegistro, scegliPagine, soloDelDominio, messaggioSocialValido, messaggioValido, nomeDiBattesimo, nomePerSaluto, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, titolareGiaEscluso, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
+import { componiMessaggio, dominioDi, emailNelleFonti, LIMITI_CATENA, partiteIvaNelleFonti, pocheAllaVolta, REGISTRO, ricercheRegistro, scegliPagine, soloDelDominio, messaggioSocialValido, messaggioValido, nomeDiBattesimo, nomePerSaluto, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, tentativoVale, titolareDaFonti, titolareGiaEscluso, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
 import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda, schedePerStato, socialDi } from "./server";
 import { canaleSocialFermi, fontiDistinte } from "./stato";
 import { problemiDi, voceDelDifetto, vociSocial, type Problema } from "./social-regole";
@@ -83,17 +83,17 @@ export async function ricercatore(oggi = new Date(), massimo?: number): Promise<
 
 /**
  * Le schede su cui un agente ha già lavorato di recente, per non rifare a ogni giro lo stesso lavoro. Un lavoro finito
- * vale 30 giorni; uno fallito (es. Google in errore per qualche minuto) si riprova dopo 6 ore.
+ * vale 30 giorni; uno fallito (es. Google in errore per qualche minuto) si riprova dopo 6 ore; uno rimasto a metà
+ * perché il CRM si è riavviato si riprova dopo un'ora (v3.169.1: prima restava fermo 30 giorni).
  */
 async function tentateDiRecente(agente: string, oggi: Date, soloFallite = false): Promise<Set<string>> {
   const runs = await db.agentRun.findMany({
     where: { agent: agente, startedAt: { gte: new Date(oggi.getTime() - giorni(LIMITI_CATENA.giorniPrimaDiRiprovare)) } },
     select: { input: true, status: true, startedAt: true },
   });
-  const seiOre = oggi.getTime() - 6 * 3_600_000;
   return new Set(
     runs
-      .filter((r) => (r.status !== "FALLITO" && !soloFallite) || (r.status !== "FATTO" && (r.startedAt?.getTime() ?? 0) > seiOre))
+      .filter((r) => tentativoVale(r, oggi, soloFallite))
       .map((r) => (r.input as { schedaId?: string } | null)?.schedaId)
       .filter((x): x is string => !!x),
   );
@@ -319,11 +319,9 @@ async function cercaChiDecide(s: SchedaLetta) {
   const nome = nomePulito(s.lead.name);
   const zona = (s.lead.address ?? "").split(",").slice(-2).join(" ").replace(/\d{5}/g, " ").replace(/\s+/g, " ").trim();
   const { fonti: sito, social: socialDalSito } = await pagineTitolare(s.lead.website!);
-  const extra = await cercaSocialMancanti(s.lead.name, socialDalSito);
-  costo += extra.costo;
-  const socialAzienda = [...socialDalSito, ...extra.trovati];
-  let google: Fonte[] = [];
-  if (dataForSeoConfigurato()) {
+  // v3.169.1: social, Google e registro partono insieme. Una ricerca può durare 45 secondi: una dopo l'altra erano minuti.
+  const cercaPersone = async (): Promise<{ fonti: Fonte[]; costo: number }> => {
+    if (!dataForSeoConfigurato()) return { fonti: [], costo: 0 };
     // v3.150: più fonti. Oltre a Google e LinkedIn, i siti che riportano i dati della Camera di Commercio
     // (amministratore, legale rappresentante) e la pagina "chi siamo" del sito.
     const ricerche = await Promise.all([
@@ -331,12 +329,17 @@ async function cercaChiDecide(s: SchedaLetta) {
       cercaConRiprova(`site:linkedin.com/in "${nome}"`),
       cercaConRiprova(`"${nome}" "legale rappresentante" OR "amministratore unico" OR "socio"`),
     ]);
-    google = await indirizziVeri(ricerche.flatMap((r) => r.fonti));
-    costo += ricerche.reduce((n, r) => n + r.costo, 0);
-  }
-  // v3.168: la partita IVA del sito e i siti della Camera di Commercio.
-  const registro = await cercaNelRegistro(s.lead.name, nome, sito);
-  costo += registro.costo;
+    return { fonti: await indirizziVeri(ricerche.flatMap((r) => r.fonti)), costo: ricerche.reduce((n, r) => n + r.costo, 0) };
+  };
+  const [extra, persone, registro] = await Promise.all([
+    cercaSocialMancanti(s.lead.name, socialDalSito),
+    cercaPersone(),
+    // v3.168: la partita IVA del sito e i siti della Camera di Commercio.
+    cercaNelRegistro(s.lead.name, nome, sito),
+  ]);
+  costo += extra.costo + persone.costo + registro.costo;
+  const socialAzienda = [...socialDalSito, ...extra.trovati];
+  const google = persone.fonti;
   if (registro.piva && !s.partitaIva) {
     // Una P.IVA già in un'altra scheda è un doppione: lo dice la scheda, qui non si ferma la ricerca.
     await aggiornaScheda(s.id, "azienda", { partita_iva: registro.piva }, "investigatore").catch(() => null);
@@ -834,8 +837,27 @@ async function inAttesaDiAlessio(oggi: Date): Promise<number> {
   return gruppi.filter((g) => ["TROVATA", "TITOLARE_TROVATO", "DA_VERIFICARE", "ANALIZZATA"].includes(g.codice)).reduce((n, g) => n + g.schede.length, 0);
 }
 
-/** Un giro della catena: i punti 1-3 e la bozza del punto 6. Decidere, scaldare e mandare restano ad Alessio. */
+// Il segno «giro in corso» sta nel processo (in produzione è uno solo): se il CRM si riavvia sparisce da sé.
+const inCorso = globalThis as unknown as { giroSchedeDa?: number };
+
+/**
+ * Un giro della catena: i punti 1-3 e la bozza del punto 6. Decidere, scaldare e mandare restano ad Alessio.
+ * v3.169.1: un giro per volta. Se quello di prima non ha finito, questo si salta: due insieme farebbero lo stesso lavoro.
+ */
 export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolean } = {}): Promise<EsitoGiro> {
+  if (inCorso.giroSchedeDa && Date.now() - inCorso.giroSchedeDa < 3 * 3_600_000) {
+    const minuti = Math.round((Date.now() - inCorso.giroSchedeDa) / 60_000);
+    return { nuoveSchede: 0, riprese: [], analizzate: [], titolari: [], bozze: [], risposte: 0, saltati: [`il giro di prima è ancora in corso da ${minuti} minuti`], errori: [] };
+  }
+  const mio = (inCorso.giroSchedeDa = Date.now());
+  try {
+    return await faiGiro(oggi, opz);
+  } finally {
+    if (inCorso.giroSchedeDa === mio) inCorso.giroSchedeDa = undefined;
+  }
+}
+
+async function faiGiro(oggi: Date, opz: { senzaRicerca?: boolean }): Promise<EsitoGiro> {
   const g: EsitoGiro = { nuoveSchede: 0, riprese: [], analizzate: [], titolari: [], bozze: [], risposte: 0, saltati: [], errori: [] };
   const passo = async <T>(nome: string, scheda: string | undefined, f: () => Promise<T>): Promise<T | null> => {
     try {
@@ -863,12 +885,13 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
 
   // Sito morto o senza testo: per questa tattica l'azienda non serve, si scarta con il motivo (non torna).
   const scartaSeSitoMorto = async (id: string) => {
-    const ultimo = g.errori.at(-1);
-    if (ultimo?.scheda !== id || !(SITO_MORTO.test(ultimo.errore) || SITO_ILLEGGIBILE.test(ultimo.errore))) return;
+    // Più aziende insieme (v3.169.1): l'errore si cerca per scheda, l'ultimo della lista può essere di un'altra.
+    const ultimo = g.errori.findLast((e) => e.scheda === id);
+    if (!ultimo || !(SITO_MORTO.test(ultimo.errore) || SITO_ILLEGGIBILE.test(ultimo.errore))) return;
     const nota = SITO_MORTO.test(ultimo.errore) ? `Il sito non risponde: ${ultimo.errore}` : `Il sito non ha testo leggibile, neanche col browser.`;
     const ok = await passo("scarto sito", id, () => aggiungiPasso(id, "SCARTATA", { motivo: "FUORI_PROFILO", nota: nota.slice(0, 300), chi: "crm" }));
     if (ok) {
-      g.errori.pop();
+      g.errori.splice(g.errori.indexOf(ultimo), 1);
       g.titolari.push({ scheda: id, azienda: (await leggiScheda(id, oggi)).lead.name, esito: `scartata: ${nota.slice(0, 120)}` });
     }
   };
@@ -876,18 +899,18 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
   // 2. Il titolare (v3.150: prima del problema; senza titolare o senza social si scarta senza spendere per l'analisi)
   const giaIndagate = await tentateDiRecente(AGENTE_INDAGINE, oggi);
   for (const x of daRiprovare) giaIndagate.delete(x.id);
-  for (const id of await schedeIn("TROVATA", oggi, giaIndagate, LIMITI_CATENA.indaginiPerGiro)) {
+  await pocheAllaVolta(await schedeIn("TROVATA", oggi, giaIndagate, LIMITI_CATENA.indaginiPerGiro), LIMITI_CATENA.ricercheInsieme, async (id) => {
     const r = await passo("investigatore", id, () => investigatore(id, oggi));
     if (r) g.titolari.push({ scheda: id, azienda: (await leggiScheda(id, oggi)).lead.name, esito: r });
     else await scartaSeSitoMorto(id);
-  }
+  });
 
   // 2b. v3.169: chi decide anche per le aziende già analizzate senza un nome, che aspettano il sì o no di Alessio.
   const giaCercate = await tentateDiRecente(AGENTE_TITOLARE_DOPO, oggi);
-  for (const id of await senzaTitolare(giaCercate, LIMITI_CATENA.titolariDopoPerGiro)) {
+  await pocheAllaVolta(await senzaTitolare(giaCercate, LIMITI_CATENA.titolariDopoPerGiro), LIMITI_CATENA.ricercheInsieme, async (id) => {
     const r = await passo("titolare delle analizzate", id, () => completaTitolare(id, oggi));
     if (r) g.titolari.push({ scheda: id, azienda: (await leggiScheda(id, oggi)).lead.name, esito: r });
-  }
+  });
 
   // 3. Il problema (non scarta più: se nessun caso studio combacia si prende il problema più concreto del sito)
   const giaAnalizzate = await tentateDiRecente("analista_scheda", oggi);

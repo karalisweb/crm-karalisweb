@@ -2350,6 +2350,10 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   validata da `messaggioSocialValido` in `catena-regole.ts`) nel giro orario o con `POST /api/schede/[id]/messaggio`
   («Un altro»). «Messaggio mandato» = `RICHIESTA_CALL` con `piattaforma` (`POST /api/acquisizione/fatto` ora la accetta)
   → `CONTATTATA`. Lista del mattino: voce `SOCIALE` (`lista.ts`).
+- **Tempi del giro (v3.169.1)**: `cercaChiDecide` lancia insieme social, Google e registro; investigatore e
+  `completaTitolare` lavorano `LIMITI_CATENA.ricercheInsieme` (3) aziende per volta con `pocheAllaVolta`. Un giro per volta:
+  segno in `globalThis.giroSchedeDa` (il processo pm2 è uno solo; scade dopo 3 ore), il secondo esce con `saltati`.
+  `tentativoVale`: un `agent_run` FATTO vale 30 giorni, FALLITO 6 ore, IN_CORSO 1 ora (riavvio a metà lavoro).
 - **Titolare dopo l'analisi (v3.169)**: nel giro, dopo l'investigatore, `senzaTitolare()` prende le `ANALIZZATA` senza
   `titolareNome` (5 per giro, `titolariDopoPerGiro`; agente `titolare_dopo_scheda`, si ritenta dopo 30 giorni) e
   `completaTitolare()` le cerca. La ricerca è in `cercaChiDecide()` + `trovaEmail()`, le stesse dell'investigatore. Nome

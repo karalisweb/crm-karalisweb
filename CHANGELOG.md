@@ -14,6 +14,16 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.169.1] - 2026-12-15
+
+### Fixed
+- **Il giro delle aziende era troppo lento** (visto in produzione il 15/12: 40 minuti dopo l'inizio stava ancora cercando i
+  titolari delle aziende nuove, e quelle già analizzate e le mail aspettavano). Google stamattina risponde in 15-45 secondi e le
+  ricerche andavano una dopo l'altra. Ora le ricerche di un'azienda partono insieme e si lavorano 3 aziende per volta: nella
+  prova 6 aziende vere in meno di 3 minuti.
+- Se un giro non ha finito quando parte quello dell'ora dopo, il secondo si salta: prima avrebbero fatto lo stesso lavoro.
+- Un'azienda rimasta a metà perché il CRM si è riavviato si riprova dopo un'ora; prima restava ferma 30 giorni.
+
 ## [3.169.0] - 2026-12-15
 
 ### Added

@@ -14,10 +14,40 @@ export const LIMITI_CATENA = {
   ripresePerGiro: 3,
   /** v3.169: il titolare cercato sulle analizzate che aspettano il sì senza un nome. */
   titolariDopoPerGiro: 5,
+  /** v3.169.1: le aziende di cui si cerca il titolare insieme (ognuna fa fino a 10 ricerche su Google). */
+  ricercheInsieme: 3,
   indaginiPerGiro: 10,
   /** Dopo un tentativo fallito (sito illeggibile, titolare non trovato) la scheda si riprova dopo questi giorni. */
   giorniPrimaDiRiprovare: 30,
 } as const;
+
+/**
+ * Un lavoro già tentato vale ancora (non si rifà)? Fatto: sì, sempre. Fallito: per 6 ore. A metà («IN_CORSO»): per
+ * un'ora, poi vuol dire che il CRM si è riavviato mentre lavorava. Con `soloFallite` quelli fatti non contano.
+ */
+export function tentativoVale(r: { status: string; startedAt: Date | null }, oggi: Date, soloFallite = false): boolean {
+  if (r.status === "FATTO") return !soloFallite;
+  const ore = (oggi.getTime() - (r.startedAt?.getTime() ?? 0)) / 3_600_000;
+  return ore < (r.status === "IN_CORSO" ? 1 : 6);
+}
+
+/** Fa un lavoro su ogni elemento, al massimo `quante` insieme. Un errore non ferma gli altri: esce alla fine. */
+export async function pocheAllaVolta<T>(elementi: T[], quante: number, f: (x: T) => Promise<unknown>): Promise<void> {
+  const coda = [...elementi];
+  const errori: unknown[] = [];
+  await Promise.all(
+    Array.from({ length: Math.min(quante, coda.length) }, async () => {
+      while (coda.length) {
+        try {
+          await f(coda.shift()!);
+        } catch (e) {
+          errori.push(e);
+        }
+      }
+    }),
+  );
+  if (errori.length) throw errori[0];
+}
 
 /** Siti che riportano i dati della Camera di Commercio: con il ruolo valgono come il sito dell'azienda. */
 export const REGISTRO = /ufficiocamerale\.it|reportaziende\.it|registroimprese\.it|companyreports\.it|informazione-aziende\.it|fatturatoitalia\.it|atoka\.io|aziende\.virgilio\.it|registroaziende\.it|italiaonline\.it\/aziende/i;
