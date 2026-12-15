@@ -14,6 +14,23 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.168.0] - 2026-12-15
+
+### Added
+- **Email e titolari cercati più a fondo** (Alessio, 15/12: "Sì, allargala"). Oltre alla home e a chi siamo/contatti il CRM
+  legge le pagine privacy e note legali; prende la partita IVA dal sito e la cerca nei siti della Camera di Commercio; se il
+  sito non ha un indirizzo email lo cerca su Google, solo con il dominio dell'azienda (mai un gmail trovato in giro). Prova
+  su 5 aziende vere: per Sys Informatica ora si trova il titolare (Marco Cannas, con il profilo LinkedIn); la P.IVA in 3 su 5.
+- Le aziende scartate perché chi decide non si trovava, senza email, si riprovano una volta con la nuova ricerca, 3 per giro.
+
+### Fixed
+- Le pagine Facebook nuove («facebook.com/p/Nome-123») si salvavano monche come «facebook.com/p» (Edilsud) e su Instagram
+  passava «instagram.com/popular» (Rinaldi): ora si prende l'indirizzo intero e le pagine di Instagram che non sono profili
+  si scartano. Quelle già salvate male non contano più come pagine dell'azienda.
+
+### Changed
+- Il disegno del flusso (`docs/catena-schede.html`) aggiornato: messaggio per i social fermi, mail con 3 difetti, uscite.
+
 ## [3.167.2] - 2026-12-14
 
 ### Fixed

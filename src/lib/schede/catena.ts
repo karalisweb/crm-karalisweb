@@ -19,7 +19,7 @@ import { chiediJSON, REGOLE_COMUNI, type Schema } from "@/lib/agents/ai";
 import { budgetDisponibile } from "@/lib/agents/costi";
 import { dataForSeoConfigurato, linkDiGoogle, linkVero } from "@/lib/agents/dataforseo";
 import { cercaSuGoogle } from "@/lib/agents/chi-decide-server";
-import { nomePulito, type Fonte } from "@/lib/agents/chi-decide-regole";
+import { nomePulito, parlaDi, type Fonte } from "@/lib/agents/chi-decide-regole";
 import { scaricaPagina, scaricaTesto } from "@/lib/agents/pagina";
 import { eAutomatica, filtroMittente, stessoMittente, testoRisposta } from "@/lib/agents/risposte-regole";
 import { SCHEDE_IN_ATTESA_DURANTE_ASSENZA, situazioneAssenze } from "@/lib/acquisizione/assenze";
@@ -27,7 +27,7 @@ import { caricaAssenze, caricaConfig, proponiBozza } from "@/lib/acquisizione/se
 import { mezzanotteRoma } from "@/lib/agents/bni-regole";
 import { analizzaScheda, cercaAltriDifetti, leggiSito, misuraSito, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
 import { FILTRO_LIBERE } from "./serbatoio";
-import { componiMessaggio, emailNelleFonti, LIMITI_CATENA, messaggioSocialValido, messaggioValido, nomeDiBattesimo, nomePerSaluto, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
+import { componiMessaggio, dominioDi, emailNelleFonti, LIMITI_CATENA, partiteIvaNelleFonti, REGISTRO, ricercheRegistro, scegliPagine, soloDelDominio, messaggioSocialValido, messaggioValido, nomeDiBattesimo, nomePerSaluto, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
 import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda, schedePerStato, socialDi } from "./server";
 import { canaleSocialFermi } from "./stato";
 import { problemiDi, voceDelDifetto, vociSocial, type Problema } from "./social-regole";
@@ -138,9 +138,40 @@ export async function riprendiScartate(quante = LIMITI_CATENA.ripresePerGiro): P
   return passi.map((p) => p.scheda.lead.name);
 }
 
-// ─── 3. Investigatore ───────────────────────────────────────────────────────
+/** v3.168: gli scarti «chi decide non si trova» di prima della ricerca allargata. */
+export const RICERCA_ALLARGATA_DAL = new Date("2026-12-16T00:00:00+01:00");
 
-const PAGINE_TITOLARE = /contatt|chi-?siamo|about|team|staff|azienda|titolare|fondator|storia|persone/i;
+/**
+ * Alessio, 15/12 ("Sì, allargala"): le aziende scartate perché chi decide non si trova, senza indirizzo email, si
+ * cercano una volta con la ricerca allargata (privacy e note legali, registro delle imprese, email su Google). Lo
+ * scarto diventa SCARTO_ANNULLATO e la scheda torna «Trovata»: l'Investigatore la riprende al giro stesso. Una volta
+ * sola: una scheda che ha già uno scarto annullato non torna più; se non si trova di nuovo, si riscarta col motivo.
+ * Restituisce le schede da indagare subito.
+ */
+export async function riprendiSenzaTitolare(quante = LIMITI_CATENA.ripresePerGiro): Promise<{ id: string; azienda: string }[]> {
+  const passi = await db.schedaPasso.findMany({
+    where: {
+      tipo: "SCARTATA",
+      chi: "investigatore",
+      motivo: "SENZA_TITOLARE",
+      quando: { lt: RICERCA_ALLARGATA_DAL },
+      scheda: {
+        personaId: null,
+        passi: { none: { tipo: "SCARTO_ANNULLATO" } },
+        lead: { website: { not: null }, pipelineStage: { not: "NON_TARGET" }, OR: [{ email: null }, { email: "" }] },
+      },
+    },
+    orderBy: { quando: "desc" },
+    take: quante,
+    select: { id: true, schedaId: true, scheda: { select: { lead: { select: { name: true } } } } },
+  });
+  for (const p of passi) {
+    await db.schedaPasso.update({ where: { id: p.id }, data: { tipo: "SCARTO_ANNULLATO", chiave: `${p.schedaId}:SCARTO_ANNULLATO:${p.id}` } });
+  }
+  return passi.map((p) => ({ id: p.schedaId, azienda: p.scheda.lead.name }));
+}
+
+// ─── 3. Investigatore ───────────────────────────────────────────────────────
 
 const testoDi = (html: string) => {
   const $ = cheerio.load(html);
@@ -149,24 +180,17 @@ const testoDi = (html: string) => {
   return `${$("body").text().replace(/\s+/g, " ").trim().slice(0, 6000)} ${mailto}`;
 };
 
-/** La home e fino a 4 pagine su chi sono e come contattarli, con i mailto. */
+/**
+ * La home e le pagine su chi sono e come contattarli (fino a 4), con i mailto. Dal v3.168 anche privacy e note legali
+ * (fino a 2): lì ci sono spesso l'indirizzo email, la partita IVA e il legale rappresentante.
+ */
 async function pagineTitolare(website: string): Promise<{ fonti: Fonte[]; social: ReturnType<typeof socialAziendaDaLink> }> {
   const home = await scaricaPagina(website);
   const fonti: Fonte[] = [{ url: home.url, titolo: "Sito: home", testo: testoDi(home.html), delSito: true }];
   const $ = cheerio.load(home.html);
-  const link = new Set<string>();
   const esterni = $("a[href]").map((_, el) => $(el).attr("href") ?? "").get();
-  $("a[href]").each((_, el) => {
-    const h = $(el).attr("href") ?? "";
-    if (!PAGINE_TITOLARE.test(`${h} ${$(el).text()}`)) return;
-    try {
-      const u = new URL(h, home.url);
-      if (u.hostname === new URL(home.url).hostname && u.pathname.length > 1) link.add(u.origin + u.pathname);
-    } catch {
-      /* link rotto */
-    }
-  });
-  for (const u of [...link].slice(0, 4)) {
+  const link = $("a[href]").map((_, el) => ({ href: $(el).attr("href") ?? "", testo: $(el).text() })).get();
+  for (const u of scegliPagine(link, home.url)) {
     const html = await scaricaTesto(u);
     if (!html) continue;
     fonti.push({ url: u, titolo: "Sito", testo: testoDi(html), delSito: true });
@@ -174,6 +198,37 @@ async function pagineTitolare(website: string): Promise<{ fonti: Fonte[]; social
     esterni.push(...$p("a[href]").map((_, el) => $p(el).attr("href") ?? "").get());
   }
   return { fonti, social: socialAziendaDaLink(esterni) };
+}
+
+/**
+ * v3.168: la partita IVA del sito porta ai siti della Camera di Commercio (amministratore, legale rappresentante).
+ * Si cerca per partita IVA (univoca) e per nome nei siti del registro; delle pagine del registro che parlano
+ * dell'azienda se ne leggono 2 per intero, perché il riassunto di Google spesso taglia il nome.
+ * La partita IVA vale solo se un risultato per quel numero parla dell'azienda (non è quella di chi ha fatto il sito).
+ */
+async function cercaNelRegistro(azienda: string, nome: string, sito: Fonte[]): Promise<{ fonti: Fonte[]; piva: string | null; costo: number }> {
+  if (!dataForSeoConfigurato()) return { fonti: [], piva: null, costo: 0 };
+  const candidata = partiteIvaNelleFonti(sito.map((f) => f.testo))[0] ?? null;
+  const ricerche = await Promise.all(ricercheRegistro(nome, candidata).map((q) => cercaSuGoogle(q).catch(() => ({ fonti: [] as Fonte[], costo: 0 }))));
+  const costo = ricerche.reduce((n, r) => n + r.costo, 0);
+  const risultati = (await indirizziVeri(ricerche.flatMap((r) => r.fonti))).filter((f) => parlaDi(`${f.titolo} ${f.testo} ${f.url.replace(/[-_/]/g, " ")}`, azienda));
+  const piva = candidata && ricerche[0].fonti.some((f) => parlaDi(`${f.titolo} ${f.testo} ${f.url.replace(/[-_/]/g, " ")}`, azienda)) ? candidata : null;
+  const pagine = [...new Set(risultati.filter((f) => REGISTRO.test(f.url)).map((f) => f.url))].slice(0, 2);
+  const lette: Fonte[] = [];
+  for (const u of pagine) {
+    const html = await scaricaTesto(u).catch(() => null);
+    if (html) lette.push({ url: u, titolo: "Registro delle imprese", testo: testoDi(html), delSito: false });
+  }
+  return { fonti: [...risultati, ...lette], piva, costo };
+}
+
+/** v3.168: se il sito non ha un indirizzo, Google li trova sulle pagine che citano il dominio. Vale solo il dominio dell'azienda. */
+async function emailDaGoogle(website: string, titolare: string | null): Promise<{ email: string | null; costo: number }> {
+  const dominio = dominioDi(website);
+  if (!dominio || !dataForSeoConfigurato()) return { email: null, costo: 0 };
+  const r = await cercaSuGoogle(`"@${dominio}"`).catch(() => ({ fonti: [] as Fonte[], costo: 0 }));
+  const indirizzi = soloDelDominio(emailNelleFonti(r.fonti.map((f) => `${f.titolo} ${f.testo}`)), website);
+  return { email: sceltaEmail(indirizzi, website, titolare), costo: r.costo };
 }
 
 /**
@@ -221,6 +276,7 @@ async function indirizziVeri(fonti: Fonte[]): Promise<Fonte[]> {
 const SISTEMA_TITOLARE = `${REGOLE_COMUNI}
 
 Trova CHI DECIDE in un'azienda italiana: titolare, amministratore, fondatore, socio, legale rappresentante. Mai un dipendente, un commerciale, un ex.
+Nella privacy il «titolare del trattamento» è chi decide solo se è una persona con nome e cognome; se è l'azienda stessa, cerca il legale rappresentante. Mai il DPO o responsabile della protezione dei dati, né chi ha fatto il sito.
 Usa SOLO le fonti. Per ogni persona: nome e cognome come sono scritti nelle fonti, e il ruolo. Se il nome della persona è nel nome dell'azienda ("Studio Mario Rossi") è il titolare. Al massimo 2 persone, prima la più importante. Se non sei sicuro: elenco vuoto.`;
 const SCHEMA_TITOLARE: Schema = {
   type: "object",
@@ -253,7 +309,14 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
       google = await indirizziVeri(ricerche.flatMap((r) => r.fonti));
       costo += ricerche.reduce((n, r) => n + r.costo, 0);
     }
-    const fonti = [...sito, ...google];
+    // v3.168: la partita IVA del sito e i siti della Camera di Commercio.
+    const registro = await cercaNelRegistro(s.lead.name, nome, sito);
+    costo += registro.costo;
+    if (registro.piva && !s.partitaIva) {
+      // Una P.IVA già in un'altra scheda è un doppione: lo dice la scheda, qui non si ferma la ricerca.
+      await aggiornaScheda(schedaId, "azienda", { partita_iva: registro.piva }, "investigatore").catch(() => null);
+    }
+    const fonti = [...sito, ...google, ...registro.fonti];
     const ai = await chiediJSON<{ persone: { nome: string; ruolo: string }[] }>({
       sistema: SISTEMA_TITOLARE,
       testo: `AZIENDA: ${s.lead.name}\nINDIRIZZO: ${s.lead.address ?? "non noto"}\n\nFONTI:\n${fonti.map((f, i) => `[${i + 1}] ${f.url}\n${f.titolo}\n${f.testo}`).join("\n\n")}`,
@@ -270,8 +333,17 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
     }
 
     // L'indirizzo email dal sito: serve al primo contatto.
-    const email = sceltaEmail(emailNelleFonti(sito.map((f) => f.testo)), s.lead.website, t?.nome ?? null);
+    let email = sceltaEmail(emailNelleFonti(sito.map((f) => f.testo)), s.lead.website, t?.nome ?? null);
     const emailDiPrima = (await db.lead.findUnique({ where: { id: s.leadId }, select: { email: true } }))?.email?.trim() || null;
+    // v3.168: il sito non ce l'ha → le pagine del registro e Google, solo indirizzi del dominio dell'azienda.
+    if (!email && !emailDiPrima) {
+      email = sceltaEmail(soloDelDominio(emailNelleFonti(registro.fonti.map((f) => `${f.titolo} ${f.testo}`)), s.lead.website), s.lead.website, t?.nome ?? null);
+      if (!email) {
+        const g = await emailDaGoogle(s.lead.website, t?.nome ?? null);
+        costo += g.costo;
+        email = g.email;
+      }
+    }
     if (email && !emailDiPrima) await db.lead.update({ where: { id: s.leadId }, data: { email } });
     const haEmail = !!(emailDiPrima ?? email);
 
@@ -294,7 +366,7 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
       await aggiungiPasso(schedaId, "SCARTATA", {
         chi: "investigatore",
         motivo: "SENZA_TITOLARE",
-        nota: `Cercato sul sito (${sito.length} pagine) e su Google e LinkedIn: nessun titolare con una fonte, il sito non porta a Facebook o Instagram e non ha un indirizzo email.`,
+        nota: `Cercato sul sito (${sito.length} pagine, anche privacy e note legali), su Google, LinkedIn e nel registro delle imprese${registro.piva ? ` (P.IVA ${registro.piva})` : ""}: nessun titolare con una fonte, il sito non porta a Facebook o Instagram e un indirizzo email non si trova.`,
       });
     } else {
       const letto = oggi.toISOString();
@@ -695,6 +767,9 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
   else if (!opz.senzaRicerca) g.nuoveSchede = (await passo("ricercatore", undefined, () => ricercatore(oggi))) ?? 0;
 
   if (pieno < SCHEDE_IN_ATTESA_DURANTE_ASSENZA) g.riprese = (await passo("riprese", undefined, () => riprendiScartate())) ?? [];
+  // v3.168: le senza titolare e senza email si riprovano una volta con la ricerca allargata, a questo giro.
+  const daRiprovare = pieno < SCHEDE_IN_ATTESA_DURANTE_ASSENZA ? ((await passo("riprese senza titolare", undefined, () => riprendiSenzaTitolare())) ?? []) : [];
+  g.riprese.push(...daRiprovare.map((x) => `${x.azienda} (titolare cercato di nuovo)`));
 
   // Sito morto o senza testo: per questa tattica l'azienda non serve, si scarta con il motivo (non torna).
   const scartaSeSitoMorto = async (id: string) => {
@@ -710,6 +785,7 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
 
   // 2. Il titolare (v3.150: prima del problema; senza titolare o senza social si scarta senza spendere per l'analisi)
   const giaIndagate = await tentateDiRecente(AGENTE_INDAGINE, oggi);
+  for (const x of daRiprovare) giaIndagate.delete(x.id);
   for (const id of await schedeIn("TROVATA", oggi, giaIndagate, LIMITI_CATENA.indaginiPerGiro)) {
     const r = await passo("investigatore", id, () => investigatore(id, oggi));
     if (r) g.titolari.push({ scheda: id, azienda: (await leggiScheda(id, oggi)).lead.name, esito: r });

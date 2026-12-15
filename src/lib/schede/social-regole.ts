@@ -7,6 +7,7 @@
  *  - `assente: true` (senza url): su quel social l'azienda non c'è.
  * Le voci con un no non contano per lo stato, per il messaggio e per la lettura dei post.
  */
+import { socialAziendaDaLink } from "./catena-regole";
 import { VOCI, type Voce } from "./stato";
 
 export type VoceSocial = Record<string, unknown> & { social: string; url: string };
@@ -33,8 +34,16 @@ export function vociSocial(v: unknown): VoceSocial[] {
   return v.filter((x): x is VoceSocial => !!x && typeof x === "object" && typeof (x as VoceSocial).social === "string").map((x) => ({ ...x, url: typeof x.url === "string" ? x.url : "" }));
 }
 
-/** Il profilo vale: c'è un indirizzo e Alessio non ha detto che è sbagliato. */
-export const vale = (x: { url?: unknown; sbagliato?: unknown; assente?: unknown }) => !!x.url && x.sbagliato !== true && x.assente !== true;
+/**
+ * Il profilo vale: c'è un indirizzo e Alessio non ha detto che è sbagliato. Dal v3.168 una pagina Facebook o Instagram
+ * dell'azienda vale solo se l'indirizzo è davvero un profilo: quelli salvati monchi prima («facebook.com/p»,
+ * «instagram.com/popular») non contano.
+ */
+export const vale = (x: { url?: unknown; sbagliato?: unknown; assente?: unknown; social?: unknown; di?: unknown }) =>
+  !!x.url &&
+  x.sbagliato !== true &&
+  x.assente !== true &&
+  !(x.di === "azienda" && (x.social === "facebook" || x.social === "instagram") && !socialAziendaDaLink([String(x.url)]).length);
 
 /**
  * Le voci nuove dentro quelle che ci sono. Si uniscono per indirizzo. Un profilo vero toglie il «non ce l'ha» di quel

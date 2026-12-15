@@ -2350,6 +2350,19 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   validata da `messaggioSocialValido` in `catena-regole.ts`) nel giro orario o con `POST /api/schede/[id]/messaggio`
   («Un altro»). «Messaggio mandato» = `RICHIESTA_CALL` con `piattaforma` (`POST /api/acquisizione/fatto` ora la accetta)
   → `CONTATTATA`. Lista del mattino: voce `SOCIALE` (`lista.ts`).
+- **Ricerca allargata di email e titolare (v3.168)**: regole pure in `catena-regole.ts` (test in
+  `__tests__/ricerca-allargata.test.ts`): `scegliPagine()` (oltre alla home fino a 4 pagine chi siamo/contatti e 2
+  privacy/note legali), `partiteIvaNelleFonti()` + `pivaValida()` (cifra di controllo), `ricercheRegistro()` (per P.IVA e
+  per nome nei siti del registro), `dominioDi()`, `soloDelDominio()`. In `catena.ts`: `cercaNelRegistro()` (DataForSEO; la
+  P.IVA vale e si salva sulla scheda solo se un risultato per quel numero parla dell'azienda; 2 pagine del registro lette
+  per intero), `emailDaGoogle()` (`"@dominio"`, solo indirizzi del dominio). Il prompt del titolare esclude DPO e chi ha
+  fatto il sito e tratta il «titolare del trattamento» come persona solo se ha nome e cognome. `riprendiSenzaTitolare()`
+  (3 per giro): scarti dell'investigatore `SENZA_TITOLARE` senza email, prima di `RICERCA_ALLARGATA_DAL` e mai annullati →
+  `SCARTO_ANNULLATO`, tornano `TROVATA` e il giro li toglie da `tentateDiRecente` per indagarli subito; una volta sola.
+  `socialAziendaDaLink()` prende intere le pagine Facebook `/p/…`, `profile.php?id=…` e scarta le pagine di Instagram che non
+  sono profili (`popular`, `explore`…); `vale()` (`social-regole.ts`) non conta le pagine dell'azienda salvate monche prima.
+  Limite noto: per le srl il nome dell'amministratore nei registri è dietro la visura a pagamento; si trova quando è nella
+  ragione sociale (snc, ditte) o su LinkedIn. Disegno aggiornato: `docs/catena-schede.html`.
 - **Mail con i difetti (v3.167)**: stato `DA_SCRIVERE` (`stradaSenzaPost()` in `stato.ts`: LinkedIn `/in/` → `SOCIAL_FERMI`;
   `lead.email` → `DA_SCRIVERE`; Instagram → `SOCIAL_FERMI`; se no `VIA_BNI`; `statoScheda` riceve `haEmail`). Regole pure in
   `mail-regole.ts`: `difettiMisurati`, `difettoDaiTestiNo`, `scegliDifetti`, `componiMail`, `mailNonValida`, `linkMail`.

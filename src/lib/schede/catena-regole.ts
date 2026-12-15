@@ -205,8 +205,10 @@ export function profiloDaRisultati(social: Social, risultati: { url: string; tit
 
 export function socialAziendaDaLink(link: string[]): { social: "facebook" | "instagram" | "linkedin"; url: string }[] {
   const regole: { social: "facebook" | "instagram" | "linkedin"; re: RegExp; no: RegExp }[] = [
-    { social: "facebook", re: /^https?:\/\/(www\.|m\.|it-it\.)?(facebook|fb)\.com\/[^/?#]+/i, no: /sharer|share\.php|dialog|plugins|\/(events|groups|photo|watch|story)\b|tr\?/i },
-    { social: "instagram", re: /^https?:\/\/(www\.)?instagram\.com\/[A-Za-z0-9._]+/i, no: /\/(p|reel|explore|stories|tv)\//i },
+    // v3.168: le pagine nuove di Facebook sono «facebook.com/p/Nome-123» e i profili «profile.php?id=123»: prima si
+    // salvava «facebook.com/p» (Edilsud). Su Instagram «popular», «explore»… non sono profili (Rinaldi).
+    { social: "facebook", re: /^https?:\/\/(www\.|m\.|it-it\.)?(facebook|fb)\.com\/(?:p\/[^/?#]+|profile\.php\?id=\d+|people\/[^/?#]+\/\d+|(?!p\/|p$|profile\.php)[^/?#]+)/i, no: /sharer|share\.php|dialog|plugins|\/(events|groups|photo|watch|story|hashtag|login|help|policies|privacy|business|ads|marketplace|gaming|pages\/create)\b|tr\?/i },
+    { social: "instagram", re: /^https?:\/\/(www\.)?instagram\.com\/(?!(?:p|reel|reels|explore|stories|tv|popular|accounts|about|developer|legal|direct|web|ar|challenge)(?:[/?#]|$))[A-Za-z0-9._]+/i, no: /\/(p|reel|explore|stories|tv)\//i },
     { social: "linkedin", re: /^https?:\/\/([a-z]{2,3}\.)?linkedin\.com\/(company|school|showcase)\/[^/?#]+/i, no: /shareArticle|\/feed\//i },
   ];
   const out: { social: "facebook" | "instagram" | "linkedin"; url: string }[] = [];
@@ -215,4 +217,93 @@ export function socialAziendaDaLink(link: string[]): { social: "facebook" | "ins
     if (l) out.push({ social: r.social, url: l.match(r.re)![0].replace(/\/+$/, "") });
   }
   return out;
+}
+
+// ─── v3.168: la ricerca allargata di email e titolare ────────────────────────
+// Alessio, 15/12 ("Sì, allargala"): l'email e chi decide si cercano anche fuori dalla home e da chi siamo/contatti —
+// nelle pagine privacy e note legali del sito, su Google (indirizzi del dominio dell'azienda) e nei siti che
+// riportano i dati della Camera di Commercio, partendo dalla partita IVA scritta sul sito.
+
+/** Il dominio del sito, senza www. */
+export function dominioDi(sito: string | null | undefined): string | null {
+  if (!sito) return null;
+  const d = sito.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0].toLowerCase();
+  return d.includes(".") ? d : null;
+}
+
+/** Fuori dal sito (Google) vale solo un indirizzo sul dominio dell'azienda: un gmail trovato su Google può essere di chiunque. */
+export function soloDelDominio(indirizzi: string[], sito: string | null): string[] {
+  const d = dominioDi(sito);
+  return d ? indirizzi.filter((e) => e.endsWith(`@${d}`)) : [];
+}
+
+/** La partita IVA italiana è valida? (11 cifre, l'ultima è il controllo) */
+export function pivaValida(piva: string): boolean {
+  if (!/^\d{11}$/.test(piva) || /^0+$/.test(piva)) return false;
+  let somma = 0;
+  for (let i = 0; i < 10; i++) {
+    let c = Number(piva[i]);
+    if (i % 2 === 1) {
+      c *= 2;
+      if (c > 9) c -= 9;
+    }
+    somma += c;
+  }
+  return (10 - (somma % 10)) % 10 === Number(piva[10]);
+}
+
+const PIVA = /(?:p\.?\s?\.?\s?i(?:va)?\.?|partita\s+i\.?v\.?a\.?|vat(?:\s+(?:number|n\.?))?|c\.?\s?f\.?\s*(?:e|\/|-)\s*p\.?\s?iva)\s*[:.\-n°#]*\s*(?:it\s?)?(\d{11})\b/gi;
+
+/**
+ * Le partite IVA scritte nelle pagine del sito, valide, nell'ordine in cui compaiono. La prima è quasi sempre quella
+ * dell'azienda; quella di chi ha fatto il sito di solito viene dopo («realizzato da…»). Chi la usa controlla comunque
+ * che i risultati parlino dell'azienda.
+ */
+export function partiteIvaNelleFonti(testi: string[]): string[] {
+  const out: string[] = [];
+  for (const t of testi) for (const m of t.matchAll(PIVA)) if (pivaValida(m[1]) && !out.includes(m[1])) out.push(m[1]);
+  return out;
+}
+
+const PAGINE_CHI = /contatt|chi-?siamo|about|team|staff|titolare|fondator|storia|persone|azienda|dove-?siamo/i;
+const PAGINE_LEGALI = /privacy|note-?legali|legal|impressum|informativa|dati-?societari|credits/i;
+
+/**
+ * Le pagine del sito da leggere oltre la home: prima chi sono e come contattarli (al massimo 4), poi privacy e note
+ * legali (al massimo 2), dove di solito ci sono l'indirizzo email, la partita IVA e il legale rappresentante.
+ * Solo pagine dello stesso sito, ognuna una volta.
+ */
+export function scegliPagine(link: { href: string; testo: string }[], base: string, quante = { chi: 4, legali: 2 }): string[] {
+  let host: string;
+  try {
+    host = new URL(base).hostname.replace(/^www\./, "");
+  } catch {
+    return [];
+  }
+  const chi: string[] = [];
+  const legali: string[] = [];
+  for (const l of link) {
+    let u: URL;
+    try {
+      u = new URL(l.href, base);
+    } catch {
+      continue;
+    }
+    if (!/^https?:$/.test(u.protocol) || u.hostname.replace(/^www\./, "") !== host || u.pathname.length <= 1) continue;
+    const url = u.origin + u.pathname;
+    if (chi.includes(url) || legali.includes(url)) continue;
+    const cosa = `${u.pathname} ${l.testo}`;
+    if (PAGINE_LEGALI.test(cosa)) legali.push(url);
+    else if (PAGINE_CHI.test(cosa)) chi.push(url);
+  }
+  return [...chi.slice(0, quante.chi), ...legali.slice(0, quante.legali)];
+}
+
+/** I siti con i dati della Camera di Commercio che Google indicizza meglio, per cercare l'azienda per nome. */
+const SITI_REGISTRO = ["ufficiocamerale.it", "reportaziende.it", "informazione-aziende.it", "registroaziende.it", "companyreports.it"];
+
+/** Le ricerche su Google nei registri: per partita IVA se c'è (è univoca), sennò per nome nei siti del registro. */
+export function ricercheRegistro(nome: string, piva: string | null): string[] {
+  const perNome = `"${nome}" ${SITI_REGISTRO.map((s) => `site:${s}`).join(" OR ")}`;
+  return piva ? [`"${piva}"`, perNome] : [perNome];
 }
