@@ -2350,6 +2350,13 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   validata da `messaggioSocialValido` in `catena-regole.ts`) nel giro orario o con `POST /api/schede/[id]/messaggio`
   («Un altro»). «Messaggio mandato» = `RICHIESTA_CALL` con `piattaforma` (`POST /api/acquisizione/fatto` ora la accetta)
   → `CONTATTATA`. Lista del mattino: voce `SOCIALE` (`lista.ts`).
+- **Titolare dopo l'analisi (v3.169)**: nel giro, dopo l'investigatore, `senzaTitolare()` prende le `ANALIZZATA` senza
+  `titolareNome` (5 per giro, `titolariDopoPerGiro`; agente `titolare_dopo_scheda`, si ritenta dopo 30 giorni) e
+  `completaTitolare()` le cerca. La ricerca è in `cercaChiDecide()` + `trovaEmail()`, le stesse dell'investigatore. Nome
+  sicuro → sezioni `titolare` e `social` (nessun passo nuovo, lo stato non cambia). Una fonte sola →
+  `profilo.titolare_possibile`, che la scheda mostra con «È lui» / «Non è lui» (`ChiDecidePossibile`); il no va in
+  `profilo.titolare_no`. `ruoloDalleFonti()` legge il ruolo da ragione sociale snc/sas e titolo LinkedIn quando l'AI ne
+  scrive uno generico. `cercaConRiprova()`: un secondo tentativo se DataForSEO dà errore.
 - **Ricerca allargata di email e titolare (v3.168)**: regole pure in `catena-regole.ts` (test in
   `__tests__/ricerca-allargata.test.ts`): `scegliPagine()` (oltre alla home fino a 4 pagine chi siamo/contatti e 2
   privacy/note legali), `partiteIvaNelleFonti()` + `pivaValida()` (cifra di controllo), `ricercheRegistro()` (per P.IVA e

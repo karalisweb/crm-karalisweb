@@ -15,6 +15,7 @@ import { chiama, coloreStato, ErroreBox, giorno, oggiIso, type Errore } from "@/
 import { canaleSocialFermi, ESITI, MOTIVI_SCARTO, NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib/schede/stato";
 import { dividiMail, difettiMailDi, linkMail, QUANTI_DIFETTI, unisciMail } from "@/lib/schede/mail-regole";
 import { diChiE, NOMI_SOCIAL, problemiDi, vale } from "@/lib/schede/social-regole";
+import { titolarePossibileDi, titolariNoDi } from "@/lib/schede/catena-regole";
 
 /**
  * Una scheda azienda (v3.143): ogni sezione con le sue fonti, i passi possibili nello stato in cui è, il riscaldamento
@@ -277,6 +278,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
           <Card className="py-0 border-primary/40 md:sticky md:top-4"><CardContent className="p-3 space-y-3 text-sm">
             <div className="font-semibold">{TOCCA_A_TE[s.stato.codice] ?? "Prossimo passo"}</div>
             <p className="text-muted-foreground">{prossimo(s)}</p>
+            {s.stato.codice === "ANALIZZATA" && !s.titolareNome && <ChiDecidePossibile s={s} occupato={occupato} sezione={sezione} />}
             <Decisioni s={s} occupato={occupato} passo={passo} />
             {s.stato.codice === "VIA_BNI" && <IndirizzoMail s={s} occupato={occupato} sezione={sezione} />}
             {s.stato.codice === "DA_SCRIVERE" && s.persona && <MailDifetti key={s.bozzaMessaggio ?? ""} s={s} occupato={occupato} fai={fai} sezione={sezione} />}
@@ -593,6 +595,27 @@ function FormTitolare({ s, occupato, sezione, passo }: { s: Scheda; occupato: bo
 }
 
 /** Sì / no / conferma del titolare / scarto: i passi che toccano ad Alessio. */
+/** v3.169: un nome con una fonte sola per un'azienda già analizzata. Alessio guarda il profilo e dice se è lui. */
+function ChiDecidePossibile({ s, occupato, sezione }: { s: Scheda; occupato: boolean; sezione: (sez: string, dati: unknown, ok?: string) => Promise<boolean> }) {
+  const t = titolarePossibileDi(s.profilo);
+  if (!t) return null;
+  const eLui = async () => {
+    if (!(await sezione("titolare", { nome: t.nome, ruolo: t.ruolo, fonti: t.fonti }, t.linkedin ? undefined : "Titolare confermato"))) return;
+    if (t.linkedin) await sezione("social", { social: [{ social: "linkedin", url: t.linkedin, di: "titolare", letto_il: oggiIso() }] }, "Titolare confermato, con il suo LinkedIn");
+  };
+  const nonELui = () => sezione("azienda", { profilo: { titolare_possibile: null, titolare_no: [...titolariNoDi(s.profilo), t.nome] } }, "Tolto: non è lui");
+  return (
+    <div className="rounded-md border p-2 space-y-2">
+      <div className="break-words"><span className="text-muted-foreground">Chi decide potrebbe essere </span><span className="font-medium">{t.nome}</span>{t.ruolo && ` · ${t.ruolo}`}</div>
+      {t.fonti.map((f) => <div key={f.url} className="break-words"><Link2 url={f.url} testo={`Guarda: ${f.cosa || "fonte"} →`} /></div>)}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={occupato} onClick={eLui}><Check className="h-4 w-4 mr-1" /> È lui</Button>
+        <Button size="sm" variant="outline" disabled={occupato} onClick={nonELui}><X className="h-4 w-4 mr-1" /> Non è lui</Button>
+      </div>
+    </div>
+  );
+}
+
 function Decisioni({ s, occupato, passo }: { s: Scheda; occupato: boolean; passo: Pas }) {
   const [scarto, setScarto] = useState(false);
   const [motivo, setMotivo] = useState<string>(s.stato.codice === "TROVATA" ? "FUORI_PROFILO" : s.stato.codice === "DA_VERIFICARE" ? "TITOLARE_SBAGLIATO" : "ALESSIO");

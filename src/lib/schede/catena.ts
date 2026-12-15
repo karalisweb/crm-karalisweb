@@ -27,14 +27,16 @@ import { caricaAssenze, caricaConfig, proponiBozza } from "@/lib/acquisizione/se
 import { mezzanotteRoma } from "@/lib/agents/bni-regole";
 import { analizzaScheda, cercaAltriDifetti, leggiSito, misuraSito, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
 import { FILTRO_LIBERE } from "./serbatoio";
-import { componiMessaggio, dominioDi, emailNelleFonti, LIMITI_CATENA, partiteIvaNelleFonti, REGISTRO, ricercheRegistro, scegliPagine, soloDelDominio, messaggioSocialValido, messaggioValido, nomeDiBattesimo, nomePerSaluto, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
+import { componiMessaggio, dominioDi, emailNelleFonti, LIMITI_CATENA, partiteIvaNelleFonti, REGISTRO, ricercheRegistro, scegliPagine, soloDelDominio, messaggioSocialValido, messaggioValido, nomeDiBattesimo, nomePerSaluto, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti, titolareGiaEscluso, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
 import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda, schedePerStato, socialDi } from "./server";
-import { canaleSocialFermi } from "./stato";
+import { canaleSocialFermi, fontiDistinte } from "./stato";
 import { problemiDi, voceDelDifetto, vociSocial, type Problema } from "./social-regole";
 import { componiMail, difettiMailDi, mailDaRifare, mailNonValida, QUANTI_DIFETTI, scegliDifetti, type DifettoMail, type PezziMail } from "./mail-regole";
 
 const AGENTE_INDAGINE = "investigatore_scheda";
 const AGENTE_MESSAGGIO = "bozza_messaggio_scheda";
+/** v3.169: il titolare cercato dopo l'analisi, sulle aziende che aspettano il sì senza un nome. */
+const AGENTE_TITOLARE_DOPO = "titolare_dopo_scheda";
 const giorni = (n: number) => n * 86_400_000;
 
 export interface EsitoGiro {
@@ -95,6 +97,21 @@ async function tentateDiRecente(agente: string, oggi: Date, soloFallite = false)
       .map((r) => (r.input as { schedaId?: string } | null)?.schedaId)
       .filter((x): x is string => !!x),
   );
+}
+
+/** v3.169: le analizzate che aspettano il sì senza il nome di chi decide, le più vecchie prima. */
+export async function senzaTitolare(escluse: Set<string>, quante: number): Promise<string[]> {
+  const righe = await db.schedaAzienda.findMany({
+    where: { titolareNome: null, personaId: null, passi: { some: { tipo: "ANALIZZATA" }, none: { tipo: { in: ["SCARTATA", "APPROVATA"] } } }, lead: { website: { not: null } } },
+    select: { id: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const out: string[] = [];
+  for (const { id } of righe) {
+    if (out.length >= quante) break;
+    if (!escluse.has(id) && (await leggiScheda(id)).stato.codice === "ANALIZZATA") out.push(id);
+  }
+  return out;
 }
 
 /** Le schede in un certo stato, le più vecchie prima. */
@@ -209,7 +226,7 @@ async function pagineTitolare(website: string): Promise<{ fonti: Fonte[]; social
 async function cercaNelRegistro(azienda: string, nome: string, sito: Fonte[]): Promise<{ fonti: Fonte[]; piva: string | null; costo: number }> {
   if (!dataForSeoConfigurato()) return { fonti: [], piva: null, costo: 0 };
   const candidata = partiteIvaNelleFonti(sito.map((f) => f.testo))[0] ?? null;
-  const ricerche = await Promise.all(ricercheRegistro(nome, candidata).map((q) => cercaSuGoogle(q).catch(() => ({ fonti: [] as Fonte[], costo: 0 }))));
+  const ricerche = await Promise.all(ricercheRegistro(nome, candidata).map((q) => cercaConRiprova(q).catch(() => ({ fonti: [] as Fonte[], costo: 0 }))));
   const costo = ricerche.reduce((n, r) => n + r.costo, 0);
   const risultati = (await indirizziVeri(ricerche.flatMap((r) => r.fonti))).filter((f) => parlaDi(`${f.titolo} ${f.testo} ${f.url.replace(/[-_/]/g, " ")}`, azienda));
   const piva = candidata && ricerche[0].fonti.some((f) => parlaDi(`${f.titolo} ${f.testo} ${f.url.replace(/[-_/]/g, " ")}`, azienda)) ? candidata : null;
@@ -226,7 +243,7 @@ async function cercaNelRegistro(azienda: string, nome: string, sito: Fonte[]): P
 async function emailDaGoogle(website: string, titolare: string | null): Promise<{ email: string | null; costo: number }> {
   const dominio = dominioDi(website);
   if (!dominio || !dataForSeoConfigurato()) return { email: null, costo: 0 };
-  const r = await cercaSuGoogle(`"@${dominio}"`).catch(() => ({ fonti: [] as Fonte[], costo: 0 }));
+  const r = await cercaConRiprova(`"@${dominio}"`).catch(() => ({ fonti: [] as Fonte[], costo: 0 }));
   const indirizzi = soloDelDominio(emailNelleFonti(r.fonti.map((f) => `${f.titolo} ${f.testo}`)), website);
   return { email: sceltaEmail(indirizzi, website, titolare), costo: r.costo };
 }
@@ -267,6 +284,16 @@ export async function completaSocial(schedaId: string): Promise<string[]> {
   return trovati.map((x) => `${x.social}: ${x.url}`);
 }
 
+/** v3.169: DataForSEO ogni tanto risponde "Internal SE Server Error": si riprova una volta, poi l'errore passa. */
+async function cercaConRiprova(q: string): ReturnType<typeof cercaSuGoogle> {
+  try {
+    return await cercaSuGoogle(q);
+  } catch {
+    await new Promise((r) => setTimeout(r, 2000));
+    return cercaSuGoogle(q);
+  }
+}
+
 /** I link di Google ("google.com/goto?…") si seguono fino alla pagina vera: due link allo stesso profilo sono una fonte. */
 async function indirizziVeri(fonti: Fonte[]): Promise<Fonte[]> {
   const out = await Promise.all(fonti.map(async (f) => (linkDiGoogle(f.url) ? { ...f, url: (await linkVero(f.url)) ?? "" } : f)));
@@ -284,6 +311,118 @@ const SCHEMA_TITOLARE: Schema = {
   properties: { persone: { type: "array", items: { type: "object", required: ["nome", "ruolo"], properties: { nome: { type: "string" }, ruolo: { type: "string" } } } } },
 };
 
+type SchedaLetta = Awaited<ReturnType<typeof leggiScheda>>;
+
+/** Chi decide: sito (anche privacy), social dell'azienda, Google, LinkedIn, registro delle imprese; poi l'AI e le regole. */
+async function cercaChiDecide(s: SchedaLetta) {
+  let costo = 0;
+  const nome = nomePulito(s.lead.name);
+  const zona = (s.lead.address ?? "").split(",").slice(-2).join(" ").replace(/\d{5}/g, " ").replace(/\s+/g, " ").trim();
+  const { fonti: sito, social: socialDalSito } = await pagineTitolare(s.lead.website!);
+  const extra = await cercaSocialMancanti(s.lead.name, socialDalSito);
+  costo += extra.costo;
+  const socialAzienda = [...socialDalSito, ...extra.trovati];
+  let google: Fonte[] = [];
+  if (dataForSeoConfigurato()) {
+    // v3.150: più fonti. Oltre a Google e LinkedIn, i siti che riportano i dati della Camera di Commercio
+    // (amministratore, legale rappresentante) e la pagina "chi siamo" del sito.
+    const ricerche = await Promise.all([
+      cercaConRiprova(`"${nome}" ${zona} titolare OR amministratore OR fondatore`),
+      cercaConRiprova(`site:linkedin.com/in "${nome}"`),
+      cercaConRiprova(`"${nome}" "legale rappresentante" OR "amministratore unico" OR "socio"`),
+    ]);
+    google = await indirizziVeri(ricerche.flatMap((r) => r.fonti));
+    costo += ricerche.reduce((n, r) => n + r.costo, 0);
+  }
+  // v3.168: la partita IVA del sito e i siti della Camera di Commercio.
+  const registro = await cercaNelRegistro(s.lead.name, nome, sito);
+  costo += registro.costo;
+  if (registro.piva && !s.partitaIva) {
+    // Una P.IVA già in un'altra scheda è un doppione: lo dice la scheda, qui non si ferma la ricerca.
+    await aggiornaScheda(s.id, "azienda", { partita_iva: registro.piva }, "investigatore").catch(() => null);
+  }
+  const fonti = [...sito, ...google, ...registro.fonti];
+  const ai = await chiediJSON<{ persone: { nome: string; ruolo: string }[] }>({
+    sistema: SISTEMA_TITOLARE,
+    testo: `AZIENDA: ${s.lead.name}\nINDIRIZZO: ${s.lead.address ?? "non noto"}\n\nFONTI:\n${fonti.map((f, i) => `[${i + 1}] ${f.url}\n${f.titolo}\n${f.testo}`).join("\n\n")}`,
+    schema: SCHEMA_TITOLARE,
+  });
+  costo += ai.costCents;
+  let t = titolareDaFonti(ai.dati.persone ?? [], fonti, s.lead.name);
+  // Una fonte sola: una ricerca sul nome della persona può portare la seconda (il suo LinkedIn), che serve anche per
+  // scaldarlo.
+  if (t && (t.fonti.length < 2 || !t.linkedin) && dataForSeoConfigurato()) {
+    const c = await cercaConRiprova(`"${t.nome}" ${nome} site:linkedin.com/in`);
+    costo += c.costo;
+    t = titolareDaFonti([{ nome: t.nome, ruolo: t.ruolo }], [...fonti, ...(await indirizziVeri(c.fonti))], s.lead.name) ?? t;
+  }
+  return { t, sito, socialAzienda, registro, costo };
+}
+
+/** L'indirizzo email per il primo contatto: dal sito, se no (v3.168) dal registro o da Google, solo col dominio dell'azienda. */
+async function trovaEmail(s: SchedaLetta, sito: Fonte[], registro: { fonti: Fonte[] }, titolare: string | null): Promise<{ email: string | null; emailDiPrima: string | null; costo: number }> {
+  let costo = 0;
+  const website = s.lead.website!;
+  let email = sceltaEmail(emailNelleFonti(sito.map((f) => f.testo)), website, titolare);
+  const emailDiPrima = (await db.lead.findUnique({ where: { id: s.leadId }, select: { email: true } }))?.email?.trim() || null;
+  if (!email && !emailDiPrima) {
+    email = sceltaEmail(soloDelDominio(emailNelleFonti(registro.fonti.map((f) => `${f.titolo} ${f.testo}`)), website), website, titolare);
+    if (!email) {
+      const g = await emailDaGoogle(website, titolare);
+      costo += g.costo;
+      email = g.email;
+    }
+  }
+  if (email && !emailDiPrima) await db.lead.update({ where: { id: s.leadId }, data: { email } });
+  return { email, emailDiPrima, costo };
+}
+
+/**
+ * v3.169 (Alessio, 15/12: "Sì, cercalo"): le aziende analizzate senza il nome di chi decide, che aspettano il suo sì o
+ * no, si cercano con la ricerca allargata. Lo stato non cambia: la scheda resta «Problema trovato», ma adesso con il
+ * titolare (e il suo LinkedIn), così dopo il sì si scrive a lui. Il nome si scrive solo se è sicuro: due pagine diverse,
+ * o il sito o il registro che lo dicono con il ruolo. Con una fonte sola altrove va in `profilo.titolare_possibile` e lo
+ * conferma Alessio nella scheda («È lui» / «Non è lui»). Il LinkedIn si aggiunge ai social che ci sono (quello che ha segnato Alessio resta).
+ */
+export async function completaTitolare(schedaId: string, oggi = new Date()): Promise<string> {
+  const s = await leggiScheda(schedaId, oggi);
+  if (s.stato.codice !== "ANALIZZATA" || s.titolareNome) throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»${s.titolareNome ? ` e ha già il titolare (${s.titolareNome})` : ""}.`);
+  if (!s.lead.website) throw new ErroreSchede(400, "Senza sito.");
+  const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_TITOLARE_DOPO, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId } } });
+  let costo = 0;
+  try {
+    const r = await cercaChiDecide(s);
+    costo += r.costo;
+    const { t } = r;
+    const em = await trovaEmail(s, r.sito, r.registro, t?.nome ?? null);
+    costo += em.costo;
+    const sicuro = !!t && (fontiDistinte(t.fonti) >= 2 || t.dalSito);
+    let esito: string;
+    if (t && titolareGiaEscluso(t.nome, s.profilo)) {
+      esito = `${t.nome}: Alessio ha detto che non è lui`;
+    } else if (t && sicuro) {
+      const letto = oggi.toISOString();
+      const fonti = (t.fonti.length ? t.fonti : [{ url: r.sito[0].url, cosa: "nome dell'azienda" }]).map((f) => ({ url: f.url, cosa: f.cosa, letto_il: letto }));
+      await aggiornaScheda(schedaId, "titolare", { nome: t.nome, ruolo: t.ruolo, fonti }, "investigatore");
+      if (t.linkedin) await aggiornaScheda(schedaId, "social", { social: [{ social: "linkedin", url: t.linkedin, di: "titolare", letto_il: letto }] }, "investigatore");
+      esito = `${t.nome} (${t.ruolo})${t.linkedin ? ", con LinkedIn" : ", senza LinkedIn"}`;
+    } else if (t) {
+      const letto = oggi.toISOString();
+      await aggiornaScheda(schedaId, "azienda", { profilo: { titolare_possibile: { nome: t.nome, ruolo: t.ruolo, linkedin: t.linkedin, fonti: t.fonti.map((f) => ({ ...f, letto_il: letto })) } } }, "investigatore");
+      esito = `${t.nome} (${t.ruolo}): una fonte sola, lo conferma Alessio`;
+    } else {
+      esito = "titolare non trovato";
+    }
+    if (em.email && !em.emailDiPrima) esito += ` · email ${em.email}`;
+    await db.agentRun.update({ where: { id: run.id }, data: { status: "FATTO", finishedAt: new Date(), costCents: costo, error: t && sicuro ? null : esito } });
+    return esito;
+  } catch (err) {
+    const e = err instanceof Error ? err.message : String(err);
+    await db.agentRun.update({ where: { id: run.id }, data: { status: "FALLITO", finishedAt: new Date(), costCents: costo, error: e.slice(0, 500) } });
+    throw err;
+  }
+}
+
 export async function investigatore(schedaId: string, oggi = new Date()): Promise<string> {
   const s = await leggiScheda(schedaId, oggi);
   if (s.stato.codice !== "TROVATA") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: il titolare si cerca sulle «Trovate».`);
@@ -291,60 +430,11 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
   const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_INDAGINE, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId } } });
   let costo = 0;
   try {
-    const nome = nomePulito(s.lead.name);
-    const zona = (s.lead.address ?? "").split(",").slice(-2).join(" ").replace(/\d{5}/g, " ").replace(/\s+/g, " ").trim();
-    const { fonti: sito, social: socialDalSito } = await pagineTitolare(s.lead.website);
-    const extra = await cercaSocialMancanti(s.lead.name, socialDalSito);
-    costo += extra.costo;
-    const socialAzienda = [...socialDalSito, ...extra.trovati];
-    let google: Fonte[] = [];
-    if (dataForSeoConfigurato()) {
-      // v3.150: più fonti. Oltre a Google e LinkedIn, i siti che riportano i dati della Camera di Commercio
-      // (amministratore, legale rappresentante) e la pagina "chi siamo" del sito.
-      const ricerche = await Promise.all([
-        cercaSuGoogle(`"${nome}" ${zona} titolare OR amministratore OR fondatore`),
-        cercaSuGoogle(`site:linkedin.com/in "${nome}"`),
-        cercaSuGoogle(`"${nome}" "legale rappresentante" OR "amministratore unico" OR "socio"`),
-      ]);
-      google = await indirizziVeri(ricerche.flatMap((r) => r.fonti));
-      costo += ricerche.reduce((n, r) => n + r.costo, 0);
-    }
-    // v3.168: la partita IVA del sito e i siti della Camera di Commercio.
-    const registro = await cercaNelRegistro(s.lead.name, nome, sito);
-    costo += registro.costo;
-    if (registro.piva && !s.partitaIva) {
-      // Una P.IVA già in un'altra scheda è un doppione: lo dice la scheda, qui non si ferma la ricerca.
-      await aggiornaScheda(schedaId, "azienda", { partita_iva: registro.piva }, "investigatore").catch(() => null);
-    }
-    const fonti = [...sito, ...google, ...registro.fonti];
-    const ai = await chiediJSON<{ persone: { nome: string; ruolo: string }[] }>({
-      sistema: SISTEMA_TITOLARE,
-      testo: `AZIENDA: ${s.lead.name}\nINDIRIZZO: ${s.lead.address ?? "non noto"}\n\nFONTI:\n${fonti.map((f, i) => `[${i + 1}] ${f.url}\n${f.titolo}\n${f.testo}`).join("\n\n")}`,
-      schema: SCHEMA_TITOLARE,
-    });
-    costo += ai.costCents;
-    let t = titolareDaFonti(ai.dati.persone ?? [], fonti, s.lead.name);
-    // Una fonte sola: una ricerca sul nome della persona può portare la seconda (il suo LinkedIn), che serve anche per
-    // scaldarlo.
-    if (t && (t.fonti.length < 2 || !t.linkedin) && dataForSeoConfigurato()) {
-      const c = await cercaSuGoogle(`"${t.nome}" site:linkedin.com/in`);
-      costo += c.costo;
-      t = titolareDaFonti([{ nome: t.nome, ruolo: t.ruolo }], [...fonti, ...(await indirizziVeri(c.fonti))], s.lead.name) ?? t;
-    }
-
-    // L'indirizzo email dal sito: serve al primo contatto.
-    let email = sceltaEmail(emailNelleFonti(sito.map((f) => f.testo)), s.lead.website, t?.nome ?? null);
-    const emailDiPrima = (await db.lead.findUnique({ where: { id: s.leadId }, select: { email: true } }))?.email?.trim() || null;
-    // v3.168: il sito non ce l'ha → le pagine del registro e Google, solo indirizzi del dominio dell'azienda.
-    if (!email && !emailDiPrima) {
-      email = sceltaEmail(soloDelDominio(emailNelleFonti(registro.fonti.map((f) => `${f.titolo} ${f.testo}`)), s.lead.website), s.lead.website, t?.nome ?? null);
-      if (!email) {
-        const g = await emailDaGoogle(s.lead.website, t?.nome ?? null);
-        costo += g.costo;
-        email = g.email;
-      }
-    }
-    if (email && !emailDiPrima) await db.lead.update({ where: { id: s.leadId }, data: { email } });
+    const r = await cercaChiDecide(s);
+    costo += r.costo;
+    const { t, sito, socialAzienda, registro } = r;
+    const { email, emailDiPrima, costo: costoEmail } = await trovaEmail(s, sito, registro, t?.nome ?? null);
+    costo += costoEmail;
     const haEmail = !!(emailDiPrima ?? email);
 
     let esito: string;
@@ -790,6 +880,13 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
     const r = await passo("investigatore", id, () => investigatore(id, oggi));
     if (r) g.titolari.push({ scheda: id, azienda: (await leggiScheda(id, oggi)).lead.name, esito: r });
     else await scartaSeSitoMorto(id);
+  }
+
+  // 2b. v3.169: chi decide anche per le aziende già analizzate senza un nome, che aspettano il sì o no di Alessio.
+  const giaCercate = await tentateDiRecente(AGENTE_TITOLARE_DOPO, oggi);
+  for (const id of await senzaTitolare(giaCercate, LIMITI_CATENA.titolariDopoPerGiro)) {
+    const r = await passo("titolare delle analizzate", id, () => completaTitolare(id, oggi));
+    if (r) g.titolari.push({ scheda: id, azienda: (await leggiScheda(id, oggi)).lead.name, esito: r });
   }
 
   // 3. Il problema (non scarta più: se nessun caso studio combacia si prende il problema più concreto del sito)

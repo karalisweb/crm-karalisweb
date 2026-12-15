@@ -12,6 +12,8 @@ export const LIMITI_CATENA = {
   analisiPerGiro: 10,
   /** v3.167.1: le scartate senza titolare o senza social che hanno una mail rientrano poche per volta. */
   ripresePerGiro: 3,
+  /** v3.169: il titolare cercato sulle analizzate che aspettano il sì senza un nome. */
+  titolariDopoPerGiro: 5,
   indaginiPerGiro: 10,
   /** Dopo un tentativo fallito (sito illeggibile, titolare non trovato) la scheda si riprova dopo questi giorni. */
   giorniPrimaDiRiprovare: 30,
@@ -52,6 +54,32 @@ export function fontiDellaPersona(nome: string, fonti: Fonte[], azienda: string)
 }
 
 /**
+ * v3.169: il ruolo di chi decide letto nelle fonti che parlano dell'azienda, quando l'AI ne ha scritto uno generico:
+ *  - la ragione sociale di una snc o sas («Sys Informatica di Marco Cannas & C. snc»): il nome è quello di un socio;
+ *  - il titolo del profilo LinkedIn con accanto il ruolo («Marco Cannas - Proprietario, Sys Informatica»).
+ * Niente di tutto questo: null (un manager o un responsabile non è chi decide).
+ */
+export function ruoloDalleFonti(nome: string, fonti: Fonte[], azienda: string): string | null {
+  const t = norma(nome).split(" ").filter(Boolean);
+  if (t.length < 2) return null;
+  const nomi = [t.join(" "), [...t.slice(1), t[0]].join(" ")];
+  for (const f of fonti) {
+    const testo = `${f.titolo} ${f.testo}`;
+    if (!parlaDi(testo, azienda)) continue;
+    const n = ` ${norma(testo)} `;
+    if (nomi.some((x) => new RegExp(` di ${x} (?:e |ed )?c ?(?:s ?n ?c|s ?a ?s)? `).test(n))) return "Socio";
+    if (/linkedin\.com\/in\//i.test(f.url)) {
+      const dopo = f.titolo.split(/\s[-–|]\s/);
+      if (dopo.length > 1 && nomi.includes(norma(dopo[0])) && !/\bex\b/i.test(dopo[1])) {
+        const r = dopo[1].match(RUOLI);
+        if (r) return dopo[1].split(/,| presso | at | @ /i)[0].trim().slice(0, 60);
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Il titolare secondo le regole: il primo candidato con un ruolo che decide, nominato in almeno una fonte su questa
  * azienda. Due pagine diverse → trovato; una sola dal sito con il ruolo, o il nome nel nome dell'azienda → confermato
  * dal sito; una sola altrove → da verificare (resta lì).
@@ -61,14 +89,16 @@ export function titolareDaFonti(candidati: { nome: string; ruolo: string }[], fo
     const nome = c.nome.trim();
     if (nome.split(/\s+/).length < 2) continue;
     const dalNome = nelNomeAzienda(nome, azienda);
-    if (!dalNome && !RUOLI.test(c.ruolo)) continue;
+    // v3.169: l'AI a volte riporta il ruolo del sito ("Manager"): chi decide lo dicono le fonti, non la parola scelta.
+    const ruolo = dalNome || RUOLI.test(c.ruolo) ? c.ruolo : ruoloDalleFonti(nome, fonti, azienda);
+    if (!ruolo && !dalNome) continue;
     const sue = fontiDellaPersona(nome, fonti, azienda);
     if (!sue.length && !dalNome) continue;
     const sito = sue.find((f) => (f.delSito || REGISTRO.test(f.url)) && RUOLI.test(`${f.titolo} ${f.testo}`));
     const linkedin = sue.find((f) => /linkedin\.com\/in\//i.test(f.url))?.url.split("?")[0] ?? null;
     return {
       nome,
-      ruolo: dalNome && !RUOLI.test(c.ruolo) ? "Titolare" : c.ruolo.trim(),
+      ruolo: dalNome && !RUOLI.test(c.ruolo) ? "Titolare" : (ruolo ?? "").trim(),
       fonti: sue.map((f) => ({ url: f.url, cosa: f.delSito ? "sito dell'azienda" : /linkedin/i.test(f.url) ? "profilo LinkedIn" : REGISTRO.test(f.url) ? "registro delle imprese" : f.titolo.slice(0, 80) || "risultato di Google" })),
       dalSito: !!sito || dalNome,
       linkedin,
@@ -307,3 +337,29 @@ export function ricercheRegistro(nome: string, piva: string | null): string[] {
   const perNome = `"${nome}" ${SITI_REGISTRO.map((s) => `site:${s}`).join(" OR ")}`;
   return piva ? [`"${piva}"`, perNome] : [perNome];
 }
+
+// ─── v3.169: il titolare con una fonte sola, sulle aziende già analizzate ────
+
+/** Un nome trovato con una fonte sola: lo guarda Alessio («È lui» / «Non è lui»). Sta in `profilo.titolare_possibile`. */
+export interface TitolarePossibile {
+  nome: string;
+  ruolo: string;
+  linkedin: string | null;
+  fonti: { url: string; cosa: string; letto_il: string }[];
+}
+
+const oggetto = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+export function titolarePossibileDi(profilo: unknown): TitolarePossibile | null {
+  const t = oggetto(oggetto(profilo).titolare_possibile);
+  if (typeof t.nome !== "string" || !t.nome.trim() || !Array.isArray(t.fonti) || !t.fonti.length) return null;
+  return { nome: t.nome, ruolo: typeof t.ruolo === "string" ? t.ruolo : "", linkedin: typeof t.linkedin === "string" ? t.linkedin : null, fonti: t.fonti as TitolarePossibile["fonti"] };
+}
+
+/** I nomi a cui Alessio ha detto «Non è lui» (`profilo.titolare_no`): non si ripropongono. */
+export function titolariNoDi(profilo: unknown): string[] {
+  const n = oggetto(profilo).titolare_no;
+  return Array.isArray(n) ? n.filter((x): x is string => typeof x === "string") : [];
+}
+
+export const titolareGiaEscluso = (nome: string, profilo: unknown) => titolariNoDi(profilo).some((x) => norma(x) === norma(nome));

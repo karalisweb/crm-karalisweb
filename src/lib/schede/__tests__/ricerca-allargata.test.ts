@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dominioDi, partiteIvaNelleFonti, pivaValida, ricercheRegistro, scegliPagine, socialAziendaDaLink, soloDelDominio } from "../catena-regole";
+import { dominioDi, partiteIvaNelleFonti, pivaValida, ricercheRegistro, ruoloDalleFonti, scegliPagine, socialAziendaDaLink, soloDelDominio, titolareDaFonti, titolareGiaEscluso, titolarePossibileDi } from "../catena-regole";
 import { vale } from "../social-regole";
 
 describe("v3.168 ricerca allargata", () => {
@@ -74,5 +74,46 @@ describe("v3.168 le pagine monche già salvate non contano", () => {
     expect(vale({ social: "facebook", di: "azienda", url: "https://www.facebook.com/p" })).toBe(false);
     expect(vale({ social: "facebook", di: "azienda", url: "https://www.facebook.com/100083393076512" })).toBe(true);
     expect(vale({ social: "linkedin", di: "titolare", url: "https://it.linkedin.com/in/marco-cannas-b6271044" })).toBe(true);
+  });
+});
+
+describe("v3.169 il ruolo letto nelle fonti", () => {
+  const AZ = "Sys Informatica s.n.c.";
+  const f = (url: string, titolo: string, testo = "", delSito = false) => ({ url, titolo, testo, delSito });
+  const sito = f("https://www.sysinformatica.org/contatti.php", "Sito", "Management Marco Cannas Manager · Sales Adriana Leandri Responsabile Commerciale Sys Informatica", true);
+  const registro = f("https://www.ufficiocamerale.it/5038/sys", "dati della società - sys - informatica di marco cannas & c. s.n.c.");
+  const linkedin = f("https://it.linkedin.com/in/marco-cannas-b62", "Marco Cannas - Proprietario, Sys Informatica sas", "Località: Cagliari");
+
+  it("la ragione sociale di una snc o sas dice chi è socio", () => {
+    expect(ruoloDalleFonti("Marco Cannas", [registro], AZ)).toBe("Socio");
+    expect(ruoloDalleFonti("Marco Cannas", [f("https://x.it", "Sys Informatica Di Cannas Marco E C. Sas")], AZ)).toBe("Socio");
+    expect(ruoloDalleFonti("Adriana Leandri", [registro, sito], AZ)).toBeNull();
+    expect(ruoloDalleFonti("Marco Cannas", [f("https://x.it", "Altra Ditta di Marco Cannas & C. snc")], AZ)).toBeNull();
+  });
+  it("il ruolo nel titolo del profilo LinkedIn, non se è un ex", () => {
+    expect(ruoloDalleFonti("Marco Cannas", [linkedin], AZ)).toBe("Proprietario");
+    expect(ruoloDalleFonti("Marco Cannas", [f("https://it.linkedin.com/in/x", "Marco Cannas - Responsabile di Agenzia", "Sys Informatica")], AZ)).toBeNull();
+    expect(ruoloDalleFonti("Marco Cannas", [f("https://it.linkedin.com/in/x", "Marco Cannas - Ex titolare Sys Informatica")], AZ)).toBeNull();
+  });
+  it("l'AI scrive «Manager»: vale il registro; il responsabile commerciale resta fuori", () => {
+    const t = titolareDaFonti([{ nome: "Marco Cannas", ruolo: "Manager" }, { nome: "Adriana Leandri", ruolo: "Responsabile Commerciale" }], [sito, registro, linkedin], AZ);
+    expect(t).toMatchObject({ nome: "Marco Cannas", ruolo: "Socio", linkedin: "https://it.linkedin.com/in/marco-cannas-b62" });
+    expect(t!.fonti.length).toBeGreaterThanOrEqual(2);
+    expect(titolareDaFonti([{ nome: "Adriana Leandri", ruolo: "Responsabile Commerciale" }], [sito, registro], AZ)).toBeNull();
+  });
+});
+
+describe("v3.169 chi decide con una fonte sola", () => {
+  const t = { nome: "Marco Ruggeri", ruolo: "Fondatore", linkedin: "https://it.linkedin.com/in/x", fonti: [{ url: "https://it.linkedin.com/in/x", cosa: "profilo LinkedIn", letto_il: "2026-12-15T06:00:00.000Z" }] };
+  it("si legge dal profilo, e sparisce quando Alessio risponde", () => {
+    expect(titolarePossibileDi({ da: "ricercatore", titolare_possibile: t })).toEqual(t);
+    expect(titolarePossibileDi({ titolare_possibile: null })).toBeNull();
+    expect(titolarePossibileDi({ titolare_possibile: { ...t, fonti: [] } })).toBeNull();
+    expect(titolarePossibileDi(null)).toBeNull();
+  });
+  it("«Non è lui» vale per sempre", () => {
+    expect(titolareGiaEscluso("MARCO RUGGERI", { titolare_no: ["Marco Ruggeri"] })).toBe(true);
+    expect(titolareGiaEscluso("Luca Ruggeri", { titolare_no: ["Marco Ruggeri"] })).toBe(false);
+    expect(titolareGiaEscluso("Marco Ruggeri", {})).toBe(false);
   });
 });

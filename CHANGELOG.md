@@ -14,6 +14,20 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.169.0] - 2026-12-15
+
+### Added
+- **Chi decide anche per le aziende già analizzate** (Alessio, 15/12: "Sì, cercalo"): quelle che aspettano il sì o no senza
+  un nome si cercano con la ricerca allargata, 5 per giro. Se il nome è sicuro (due fonti, o lo dice il sito o il registro)
+  si scrive nella scheda con il suo LinkedIn, così dopo il sì si scrive a lui e non alla pagina dell'azienda.
+- **«È lui» / «Non è lui»**: se il nome ha una fonte sola, la scheda lo mostra con il collegamento al profilo e decide
+  Alessio. Un nome a cui ha detto di no non si ripropone.
+
+### Fixed
+- Il titolare trovato si perdeva quando l'AI scriveva un ruolo generico come «Manager»: ora il ruolo si legge nelle fonti
+  (ragione sociale «… di Marco Cannas & C. snc», titolo del profilo LinkedIn «Proprietario»).
+- Se Google risponde con un errore, la ricerca si riprova una volta invece di fermarsi.
+
 ## [3.168.0] - 2026-12-15
 
 ### Added
