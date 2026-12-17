@@ -16,6 +16,11 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
   exit 1
 fi
 
+# v3.170: i tipi si controllano qui. Sul server la stessa verifica esauriva la memoria e lasciava il CRM senza grafica.
+# (.next contiene copie di iCloud che danno errori finti: si guardano solo gli altri file.)
+tipi="$(npx tsc --noEmit -p . 2>&1 | grep 'error TS' | grep -v '^\.next' || true)"
+if [ -n "$tipi" ]; then echo "ERRORE nei tipi, non pubblico:" >&2; echo "$tipi" | head -20 >&2; exit 1; fi
+
 # shellcheck disable=SC2086
 ssh $SSH_OPTS "$VPS_HOST" "bash -s" <<REMOTE
 set -e
@@ -33,7 +38,7 @@ elif git diff --name-only "\$prima" HEAD | grep -q '^prisma/schema.prisma$'; the
   echo "schema cambiato: prisma generate"
   npx prisma generate > /tmp/prisma-gen-crm.log 2>&1 || { echo "PRISMA GENERATE FALLITO"; tail -20 /tmp/prisma-gen-crm.log; exit 1; }
 fi
-if ! NODE_OPTIONS="--max-old-space-size=4096" npm run build > /tmp/build-crm.log 2>&1; then
+if ! TIPI_GIA_CONTROLLATI=1 NODE_OPTIONS="--max-old-space-size=4096" npm run build > /tmp/build-crm.log 2>&1; then
   echo "BUILD FALLITA"; tail -20 /tmp/build-crm.log; exit 1
 fi
 rm -rf .next/standalone/.next/static .next/standalone/public

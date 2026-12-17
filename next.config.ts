@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import pkg from "./package.json";
 
 const nextConfig: NextConfig = {
+  // v3.170: il controllo dei tipi lo fa deploy-rapido.sh sul Mac prima di pubblicare: sul server finiva la memoria (17/12).
+  typescript: { ignoreBuildErrors: process.env.TIPI_GIA_CONTROLLATI === "1" },
   // Una sola fonte per la versione mostrata nell'app: package.json.
   env: { NEXT_PUBLIC_APP_VERSION: pkg.version },
   // node:sqlite e un modulo interno di Node: non va impacchettato.
