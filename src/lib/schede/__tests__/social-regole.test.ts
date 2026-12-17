@@ -131,3 +131,9 @@ it("v3.170: il messaggio a chi pubblica non ha le 3 idee di post", () => {
   expect(componiMessaggio(p)).not.toContain("3 post");
   expect(messaggioSocialValido(componiMessaggio(p), "instagram", false)).toBeNull();
 });
+
+it("v3.170: neanche in privato si scrive che mancano le foto", () => {
+  const p = { saluto: "Ciao.", scena: "Un cliente apre il sito.", problema_sito: "Nella sezione allestimenti mancano foto reali.", soluzione: "Voi mandate le foto, noi i testi.", idee: ["a", "b", "c"], proposta: "Ci sentiamo?" };
+  expect(messaggioSocialValido(componiMessaggio(p), "instagram")).toMatch(/foto/);
+  expect(messaggioSocialValido(componiMessaggio({ ...p, problema_sito: "" }), "instagram")).toBeNull();
+});

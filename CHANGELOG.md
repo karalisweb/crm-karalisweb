@@ -30,7 +30,8 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 - **Pagine social di altri**: prima di usare una pagina trovata su Google il CRM controlla di chi è (SELAS Srl, segnaletica:
   aveva un'azienda americana su LinkedIn e un'associazione su Facebook).
 - **Difetti falsi nelle mail**: «mancano telefono e mail» di una pagina contatti mai aperta (ora si legge sempre), «mancano le
-  foto» (il CRM legge solo testi), elenchi «interrotti» dal taglio del CRM, il tu al posto del voi.
+  foto» (il CRM legge solo testi), elenchi «interrotti» dal taglio del CRM, pagine di sole
+  foto date per vuote, siti che oggi non si aprono, il tu al posto del voi.
 - **Indirizzo sbagliato** (Deltasegnaletica: «Cagliari», ma è a Falconara Marittima): per le aziende trovate su Google si
   salvava la zona cercata. Ora si legge dal sito; quelle già in gioco si correggono da sole.
 - **Email non trovate**: sito in .com e mail in .it con lo stesso nome, e mail in fondo alle privacy lunghe.

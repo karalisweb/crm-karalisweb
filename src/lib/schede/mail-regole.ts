@@ -2,7 +2,7 @@
  * v3.167 (Alessio, 14/12: "se non trovo nulla né social (inesistenti o fermi) né LinkedIn, mando mail con 3 difetti e
  * 3 soluzioni"): le regole pure della mail. I difetti sono quelli provati; il CRM prepara, la manda Alessio.
  */
-import { PAROLE_VIETATE } from "./catena-regole";
+import { PARLA_DI_FOTO, PAROLE_VIETATE } from "./catena-regole";
 import type { Voce } from "./stato";
 
 export const QUANTI_DIFETTI = 3;
@@ -124,8 +124,6 @@ const TERZA_PERSONA = /\bloro (mandano|fanno|hanno)\b|\b(che|se) fanno (già|il 
 
 /** Una bozza con un errore che non deve partire (scritta prima del v3.167.2): il giro la riscrive. */
 export const mailDaRifare = (bozza: string) => TERZA_PERSONA.test(bozza) || /^Buongiorno [A-Z]\./m.test(bozza);
-
-const PARLA_DI_FOTO = /\b(non|senza|nessun[ao]?|né|manca(?:no)?)\b[^.]{0,40}\b(foto\w*|immagin\w+|volt[io]|video)\b/i;
 
 /**
  * La mail va bene? Il motivo se no. `attesi` = quanti difetti provati ha ricevuto chi scrive, `fatti` = i difetti.

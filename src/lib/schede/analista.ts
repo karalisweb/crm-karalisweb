@@ -40,7 +40,9 @@ function testoDi(html: string): string {
 /** Le pagine del sito che servono: la home e fino a 6 pagine interne su chi sono, cosa fanno, cosa hanno fatto. */
 export async function leggiSito(website: string): Promise<PaginaLetta[]> {
   const home = await scaricaPagina(website);
-  const taglia = (url: string, t: string, html: string): PaginaLetta => ({ url, testo: t.slice(0, MAX_TESTO_PAGINA), troncata: t.length > MAX_TESTO_PAGINA, recapiti: haRecapiti(t) || /href=["'](?:tel|mailto):/i.test(html) });
+  // v3.170: una pagina di sole foto (i lavori di Wap Style: 50 immagini e due righe) non si può dire vuota leggendo i testi.
+  const soloFoto = (t: string, html: string) => t.length < 1000 && (html.match(/<img\b/gi)?.length ?? 0) >= 10;
+  const taglia = (url: string, t: string, html: string): PaginaLetta => ({ url, testo: t.slice(0, MAX_TESTO_PAGINA), troncata: t.length > MAX_TESTO_PAGINA || soloFoto(t, html), recapiti: haRecapiti(t) || /href=["'](?:tel|mailto):/i.test(html) });
   let htmlHome = home.html;
   let testoHome = testoDi(htmlHome);
   // v3.146: un sito fatto col JavaScript (Wix, React…) dà quasi niente all'HTML: si apre col browser del server.

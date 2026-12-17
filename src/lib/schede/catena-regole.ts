@@ -199,6 +199,9 @@ export const soloZona = (l: { source?: string | null; placeId?: string | null; a
 /** Vincolo 7 della specifica: niente di gratuito in cambio della call. */
 export const PAROLE_VIETATE = /gratu|gratis|regal|omaggi|senza impegno|analisi (gratuita|del vostro|del tuo)/i;
 
+/** v3.170: «mancano le foto» non si può dire: il CRM legge solo i testi del sito. */
+export const PARLA_DI_FOTO = /\b(non|senza|nessun[ao]?|né|manca(?:no)?)\b[^.]{0,40}\b(foto\w*|immagin\w+|volt[io]|video)\b/i;
+
 /** Il primo messaggio va bene? Restituisce il motivo se no. */
 export function messaggioValido(testo: string, link: string): string | null {
   if (PAROLE_VIETATE.test(testo)) return "offre qualcosa di gratuito";
@@ -223,6 +226,7 @@ export function messaggioSocialValido(testo: string, canale: "linkedin" | "insta
   // v3.166: in privato su Instagram non si possono mandare più di 1000 caratteri.
   if (canale === "instagram" && testo.length > MAX_INSTAGRAM) return `troppo lungo per Instagram: ${testo.length} caratteri, il massimo è ${MAX_INSTAGRAM}`;
   if (MINIMIZZA.test(testo)) return "minimizza il problema (capita a molti, situazione comune)";
+  if (PARLA_DI_FOTO.test(testo)) return "dice che mancano foto, immagini o volti: dai testi del sito non si vede, toglilo";
   if (conIdee && ![1, 2, 3].every((n) => new RegExp(`^\\s*${n}[.)]\\s`, "m").test(testo))) return "mancano le 3 idee di post numerate";
   if (/https?:\/\/|www\./i.test(testo)) return "contiene un link";
   return null;

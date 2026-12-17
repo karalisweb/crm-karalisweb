@@ -710,8 +710,11 @@ export async function preparaMessaggioSocial(schedaId: string, oggi = new Date()
       ? `A CHI: ${s.titolareNome} (saluto: ${nomeDiBattesimo(s.titolareNome)}), su LinkedIn. Dai del tu.`
       : `A CHI: la pagina Instagram di ${nomePulito(s.lead.name)}, in privato. Saluto "Ciao" e dai del voi${s.titolareNome ? ` (il titolare è ${s.titolareNome})` : ""}.`;
 
-  const problemi = problemiDi({ social: vociSocial(s.titolareSocial), difetto: s.difetto, soluzione: s.soluzione ?? s.difettoRisolto?.soluzione ?? null, osservazioni: s.osservazioni }, oggi);
-  const socialFermi = !!problemi[0] && problemi[0].fatto !== s.difetto;
+  // v3.170: se il sito oggi non si apre (NEROASSOLUTO) non si commenta una sua pagina: chi legge non la ritroverebbe.
+  const conSiti = problemiDi({ social: vociSocial(s.titolareSocial), difetto: s.difetto, soluzione: s.soluzione ?? s.difettoRisolto?.soluzione ?? null, osservazioni: s.osservazioni }, oggi);
+  const socialFermi = !!conSiti[0] && conSiti[0].fatto !== s.difetto;
+  const senzaSito = !pagine.length && socialFermi;
+  const problemi = senzaSito ? conSiti.filter((p) => p.fatto !== s.difetto) : conSiti;
 
   const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_MESSAGGIO, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId, tipo: socialFermi ? "social_fermi" : "privato" } } });
   let costo = 0;
@@ -726,7 +729,7 @@ export async function preparaMessaggioSocial(schedaId: string, oggi = new Date()
           aChi,
           commentoFatto(s),
           `I PROBLEMI (il primo è il più importante):\n${righeProblemi(problemi)}`,
-          sito ? `IL LORO SITO (testo letto oggi):\n${sito}` : "Il sito non si legge: resta su quello che dice la categoria, senza inventare lavori precisi.",
+          sito ? `IL LORO SITO (testo letto oggi):\n${sito}` : "Il sito oggi non si apre: non parlarne, lascia vuoto problema_sito e resta su quello che dice la categoria, senza inventare lavori precisi.",
           altro && s.bozzaMessaggio ? `ATTENZIONE: Alessio vuole un messaggio diverso da questo, con un'altra scena (un altro cliente, un altro lavoro)${socialFermi ? " e 3 idee diverse" : ""}:\n${s.bozzaMessaggio}` : null,
           motivo ? `ATTENZIONE: la versione di prima era sbagliata (${motivo}). Correggi.` : null,
         ]
@@ -738,7 +741,7 @@ export async function preparaMessaggioSocial(schedaId: string, oggi = new Date()
       costo += ai.costCents;
       const pezzi = socialFermi ? ai.dati : { ...ai.dati, idee: [] };
       testo = componiMessaggio(pezzi);
-      const no = pezziMancanti(pezzi, !!s.difetto, socialFermi) ?? messaggioSocialValido(testo, canale, socialFermi);
+      const no = pezziMancanti(pezzi, !!s.difetto && !senzaSito, socialFermi) ?? messaggioSocialValido(testo, canale, socialFermi);
       if (!no) break;
       motivo = no;
       testo = "";
