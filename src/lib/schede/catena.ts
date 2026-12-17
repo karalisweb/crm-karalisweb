@@ -12,6 +12,7 @@
  * Il CRM non approva e non manda niente da solo.
  */
 import * as cheerio from "cheerio";
+import type { Prisma } from "@prisma/client";
 import { simpleParser } from "mailparser";
 import { db } from "@/lib/db";
 import { casellaImap, sendInternalEmail } from "@/lib/email";
@@ -27,8 +28,10 @@ import { caricaAssenze, caricaConfig, proponiBozza } from "@/lib/acquisizione/se
 import { mezzanotteRoma } from "@/lib/agents/bni-regole";
 import { analizzaScheda, cercaAltriDifetti, leggiSito, misuraSito, SITO_ILLEGGIBILE, SITO_MORTO } from "./analista";
 import { FILTRO_LIBERE } from "./serbatoio";
-import { componiMessaggio, dominioDi, emailNelleFonti, LIMITI_CATENA, partiteIvaNelleFonti, pocheAllaVolta, REGISTRO, ricercheRegistro, scegliPagine, soloDelDominio, messaggioSocialValido, messaggioValido, nomeDiBattesimo, nomePerSaluto, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, tentativoVale, titolareDaFonti, titolareGiaEscluso, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
+import { componiMessaggio, dominioDi, emailNelleFonti, indirizzoNelleFonti, LIMITI_CATENA, partiteIvaNelleFonti, pocheAllaVolta, REGISTRO, ricercheRegistro, scegliPagine, soloDelDominio, messaggioSocialValido, messaggioValido, nomeDiBattesimo, nomePerSaluto, pezziMancanti, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, soloZona, tentativoVale, titolareDaFonti, titolareGiaEscluso, TRE_SOCIAL, type PezziMessaggio, type Social } from "./catena-regole";
 import { aggiornaScheda, aggiungiPasso, ErroreSchede, leggiScheda, schedePerStato, socialDi } from "./server";
+import { negaRecapiti } from "./analista-regole";
+import { leggiPostDi } from "./post-server";
 import { canaleSocialFermi, fontiDistinte } from "./stato";
 import { problemiDi, voceDelDifetto, vociSocial, type Problema } from "./social-regole";
 import { componiMail, difettiMailDi, mailDaRifare, mailNonValida, QUANTI_DIFETTI, scegliDifetti, type DifettoMail, type PezziMail } from "./mail-regole";
@@ -43,6 +46,9 @@ export interface EsitoGiro {
   nuoveSchede: number;
   /** Le scartate rientrate per la strada della mail (v3.167.1). */
   riprese: string[];
+  /** v3.170: le aziende da scaldare di cui il CRM ha letto i post, e gli indirizzi corretti. */
+  lette: string[];
+  indirizzi: string[];
   analizzate: { scheda: string; azienda: string; esito: string }[];
   titolari: { scheda: string; azienda: string; esito: string }[];
   bozze: { scheda: string; azienda: string; titolare: string | null; perche: string; caso: string | null; soluzione: string | null }[];
@@ -194,7 +200,9 @@ const testoDi = (html: string) => {
   const $ = cheerio.load(html);
   const mailto = $("a[href^='mailto:']").map((_, a) => ($(a).attr("href") ?? "").replace(/^mailto:/i, "").split("?")[0]).get().join(" ");
   $("script,style,noscript,svg").remove();
-  return `${$("body").text().replace(/\s+/g, " ").trim().slice(0, 6000)} ${mailto}`;
+  const testo = $("body").text().replace(/\s+/g, " ").trim();
+  // v3.170: nelle privacy lunghe la mail sta in fondo, oltre il taglio (Deltasegnaletica): gli indirizzi si tengono tutti.
+  return `${testo.slice(0, 6000)} ${emailNelleFonti([testo.slice(6000)]).join(" ")} ${mailto}`;
 };
 
 /**
@@ -313,12 +321,61 @@ const SCHEMA_TITOLARE: Schema = {
 
 type SchedaLetta = Awaited<ReturnType<typeof leggiScheda>>;
 
+/**
+ * v3.170 (Alessio, 17/12: "mi segnava Cagliari invece è Falconara"): delle aziende trovate su Google si salvava la zona
+ * cercata al posto dell'indirizzo. Si legge dal sito; se non c'è, meglio «mancante» che sbagliato.
+ */
+async function sistemaIndirizzo(s: SchedaLetta, sito: Fonte[]): Promise<string | null> {
+  const l = await db.lead.findUnique({ where: { id: s.leadId }, select: { address: true, source: true, placeId: true } });
+  if (!l || (l.address && !soloZona(l))) return l?.address ?? null;
+  const address = indirizzoNelleFonti(sito.map((f) => f.testo));
+  if (address !== l.address) await db.lead.update({ where: { id: s.leadId }, data: { address } });
+  return address;
+}
+
+/**
+ * Le schede ancora in gioco con la zona al posto dell'indirizzo, o senza una mail mai cercata con le regole del v3.170: si
+ * riguardano una volta sola (`profilo.recapiti_visti`).
+ */
+export async function sistemaIndirizzi(quante = 20): Promise<string[]> {
+  const righe = await db.schedaAzienda.findMany({
+    where: { passi: { none: { tipo: "SCARTATA" }, some: { tipo: "ANALIZZATA" } }, lead: { website: { not: null } } },
+    select: { id: true, profilo: true, lead: { select: { source: true, placeId: true, address: true, email: true } } },
+  });
+  const daVedere = righe.filter((r) => soloZona(r.lead) || (!r.lead.email?.trim() && !(r.profilo as { recapiti_visti?: string } | null)?.recapiti_visti));
+  const out: string[] = [];
+  await pocheAllaVolta(daVedere.slice(0, quante).map((r) => r.id), LIMITI_CATENA.ricercheInsieme, async (id) => {
+    const s = await leggiScheda(id);
+    const pagine = await pagineTitolare(s.lead.website!).catch(() => null);
+    if (!pagine) return; // il sito adesso non risponde: si riprova al giro dopo
+    const indirizzo = await sistemaIndirizzo(s, pagine.fonti);
+    const email = s.lead.email?.trim() ? null : sceltaEmail(emailNelleFonti(pagine.fonti.map((f) => f.testo)), s.lead.website, s.titolareNome);
+    if (email) await db.lead.update({ where: { id: s.leadId }, data: { email } });
+    await db.schedaAzienda.update({ where: { id }, data: { profilo: { ...((s.profilo ?? {}) as Record<string, unknown>), recapiti_visti: new Date().toISOString() } as Prisma.InputJsonValue } });
+    if (email || indirizzo !== s.lead.address) out.push(`${s.lead.name}: ${indirizzo ?? "indirizzo non trovato"}${email ? ` · ${email}` : ""}`);
+  });
+  return out;
+}
+
+/**
+ * v3.170: il commento di Alessio che l'azienda ha già visto, con il post di cui parlava. Si ricorda in mezza frase: è la
+ * differenza tra chi si è fatto vedere e un messaggio a freddo. null se non ha commentato.
+ */
+function commentoFatto(s: SchedaLetta): string | null {
+  const c = s.persona?.interazioni.filter((i) => i.tipo === "COMMENTO").at(-1);
+  if (!c) return null;
+  const b = s.persona?.bozze.find((x) => x.postUrl === c.postUrl);
+  const dove = b ? ({ linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook" } as Record<string, string>)[b.piattaforma] ?? b.piattaforma : null;
+  return `ALESSIO HA GIÀ COMMENTATO un loro post${dove ? ` su ${dove}` : ""} pochi giorni fa${b?.estratto ? ` (il post: «${b.estratto.replace(/\s+/g, " ").slice(0, 200)}»)` : ""}. Ricordalo in mezza frase dove dici chi è Alessio (di' che ha commentato il post, non che ha scritto), senza far pesare che non hanno risposto.`;
+}
+
 /** Chi decide: sito (anche privacy), social dell'azienda, Google, LinkedIn, registro delle imprese; poi l'AI e le regole. */
 async function cercaChiDecide(s: SchedaLetta) {
   let costo = 0;
   const nome = nomePulito(s.lead.name);
-  const zona = (s.lead.address ?? "").split(",").slice(-2).join(" ").replace(/\d{5}/g, " ").replace(/\s+/g, " ").trim();
   const { fonti: sito, social: socialDalSito } = await pagineTitolare(s.lead.website!);
+  const indirizzo = await sistemaIndirizzo(s, sito);
+  const zona = (indirizzo ?? "").split(",").slice(-2).join(" ").replace(/\d{5}/g, " ").replace(/\s+/g, " ").trim();
   // v3.169.1: social, Google e registro partono insieme. Una ricerca può durare 45 secondi: una dopo l'altra erano minuti.
   const cercaPersone = async (): Promise<{ fonti: Fonte[]; costo: number }> => {
     if (!dataForSeoConfigurato()) return { fonti: [], costo: 0 };
@@ -347,7 +404,7 @@ async function cercaChiDecide(s: SchedaLetta) {
   const fonti = [...sito, ...google, ...registro.fonti];
   const ai = await chiediJSON<{ persone: { nome: string; ruolo: string }[] }>({
     sistema: SISTEMA_TITOLARE,
-    testo: `AZIENDA: ${s.lead.name}\nINDIRIZZO: ${s.lead.address ?? "non noto"}\n\nFONTI:\n${fonti.map((f, i) => `[${i + 1}] ${f.url}\n${f.titolo}\n${f.testo}`).join("\n\n")}`,
+    testo: `AZIENDA: ${s.lead.name}\nINDIRIZZO: ${indirizzo ?? "non noto"}\n\nFONTI:\n${fonti.map((f, i) => `[${i + 1}] ${f.url}\n${f.titolo}\n${f.testo}`).join("\n\n")}`,
     schema: SCHEMA_TITOLARE,
   });
   costo += ai.costCents;
@@ -508,7 +565,7 @@ export async function investigatore(schedaId: string, oggi = new Date()): Promis
 
 /** v3.166 (Alessio, 14/12: "vanno accentuati i problemi, resi vividi, e anche come li possiamo risolvere"). */
 const PROBLEMA_VIVIDO = `Il problema si deve VEDERE: racconta la scena del cliente che li cerca, cosa trova, cosa pensa, cosa fa dopo (chiude, chiama un altro). Una persona precisa con un bisogno preciso, al presente, in 3 o 4 frasi di poche parole l'una, mai un periodo unico con le virgole. Sempre in terza persona ("Una famiglia…", "Un geometra…"), mai rivolta a chi legge. Esempio per un idraulico (il tono, non le parole): "Sabato sera, una perdita in cucina. Cerca il vostro nome, apre la pagina: l'ultimo intervento è di primavera. Pensa che abbiate chiuso. Chiama il secondo della lista." COSA SUCCEDE AL CLIENTE nei materiali è solo lo spunto: non ricopiarlo, costruisci la scena su un lavoro che fa proprio quest'azienda (chi è il cliente, di cosa ha bisogno, cosa vede). Non sgonfiarlo mai ("capita a molti", "è una situazione comune") e non offendere: il problema è cosa vede il cliente, non quanto sono bravi.
-La scena è un esempio, non un dato: niente percentuali, numeri di clienti persi o cifre che non sono nei materiali, e niente fatti sull'azienda che non hai.`;
+La scena è un esempio, non un dato: niente percentuali, numeri di clienti persi o cifre che non sono nei materiali, e niente fatti sull'azienda che non hai. Il CRM legge solo i testi del sito: non dire mai che mancano foto, immagini, volti o video, se il FATTO non lo dice.`;
 
 const righeProblemi = (p: Problema[]) => p.map((x, i) => `${i + 1}. FATTO: ${x.fatto}\n   COSA SUCCEDE AL CLIENTE: ${x.succede}${x.soluzione ? `\n   COME SI RISOLVE: ${x.soluzione}` : ""}`).join("\n");
 
@@ -593,16 +650,33 @@ export async function preparaMessaggio(schedaId: string, oggi = new Date()): Pro
 
 const SISTEMA_SOCIAL = `${REGOLE_COMUNI}
 
-Scrivi il PRIMO messaggio privato di Alessio Loi a un'azienda che non si conoscono ancora. I loro social sono fermi: nessun post negli ultimi 3 mesi. Il messaggio lo manda Alessio, a mano. Scopo: una call di 20 minuti.
+Scrivi il PRIMO messaggio privato di Alessio Loi a un'azienda che non si conoscono ancora. I loro social sono fermi. Il messaggio lo manda Alessio, a mano. Scopo: una call di 20 minuti.
 Il gancio: far vedere cosa costa avere i social fermi, come si risolve, e 3 idee di post sul LORO lavoro, che possono fare con le foto del telefono.
 Lo scrivi a pezzi, il CRM li mette in fila. In tutto massimo 130 parole e 850 CARATTERI:
 - saluto: "Ciao" e il nome di battesimo (o il nome dell'azienda, se scrivi alla pagina), poi chi è Alessio, in mezza riga.
-- scena: il problema dei social fermi, cioè la scena, a frasi corte, del cliente che ha bisogno di un lavoro che fanno loro (preso dal sito) e apre la loro pagina. Non inventare niente che non sia nel sito; dell'ultimo post sai solo che ha più di 3 mesi: di' "fermo da mesi", mai una data.
+- scena: il problema dei social fermi, cioè la scena, a frasi corte, del cliente che ha bisogno di un lavoro che fanno loro (preso dal sito) e apre la loro pagina. Non inventare niente che non sia nel sito; dell'ultimo post sai solo quello che dice I PROBLEMI: se c'è la data usala, se dice "più di 3 mesi" di' "fermo da mesi". Mai una data inventata.
 - problema_sito: se tra i problemi ce n'è uno del sito, il dettaglio che lo dimostra e cosa ne pensa quel cliente, in una o due frasi corte. Se non c'è, vuoto.
 - soluzione: come si risolve, in una o due frasi concrete: cosa facciamo noi e cosa resta da fare a loro, per i social e per il sito. Presa da COME SI RISOLVE ma detta con parole tue.
 - idee: 3 idee di post, massimo 10 parole ciascuna, concrete e legate a quello che fanno davvero. Senza numero davanti.
 - proposta: una domanda sola e naturale (es. "Ci sentiamo venti minuti questa settimana?"). Niente link, niente firma (la mette il CRM).
 ${PROBLEMA_VIVIDO}
+Forma: paragrafi brevi separati da una riga vuota. Al titolare dai del tu; alla pagina dell'azienda dai del voi.
+Vietato: offrire qualcosa di gratuito o "in regalo", "senza impegno", parole interne come "Documento Strategico" o "Metodo", toni da venditore, punti esclamativi, segnaposto tra parentesi, link.`;
+
+/** v3.170: chi pubblica (o non si sa) ma non ha risposto ai commenti. Il messaggio parla solo del sito: dire che ha i social fermi sarebbe falso. */
+const SISTEMA_PRIVATO = `${REGOLE_COMUNI}
+
+Scrivi il PRIMO messaggio privato di Alessio Loi a un'azienda che non si conoscono ancora. Il messaggio lo manda Alessio, a mano. Scopo: una call di 20 minuti.
+Il gancio: un problema preciso del loro sito, cosa fa il cliente che lo trova, e come si risolve.
+Lo scrivi a pezzi, il CRM li mette in fila. In tutto massimo 110 parole e 800 CARATTERI:
+- saluto: "Ciao" e il nome di battesimo (o il nome dell'azienda, se scrivi alla pagina), poi chi è Alessio, in mezza riga.
+- scena: a frasi corte, il cliente che ha bisogno di un lavoro che fanno loro (preso dal sito) e apre il loro sito.
+- problema_sito: il problema, con il dettaglio che lo dimostra (le parole tra «» copiate alla lettera), e cosa fa quel cliente. Due frasi corte.
+- soluzione: come si risolve, in una o due frasi concrete, presa da COME SI RISOLVE ma detta con parole tue.
+- idee: elenco vuoto.
+- proposta: una domanda sola e naturale (es. "Ci sentiamo venti minuti questa settimana?"). Niente link, niente firma (la mette il CRM).
+${PROBLEMA_VIVIDO}
+Non dire niente sui loro social, se non il commento di Alessio quando c'è: i social non sono il problema.
 Forma: paragrafi brevi separati da una riga vuota. Al titolare dai del tu; alla pagina dell'azienda dai del voi.
 Vietato: offrire qualcosa di gratuito o "in regalo", "senza impegno", parole interne come "Documento Strategico" o "Metodo", toni da venditore, punti esclamativi, segnaposto tra parentesi, link.`;
 
@@ -615,18 +689,18 @@ const SCHEMA_SOCIAL: Schema = {
     scena: testoBreve("La scena del cliente che trova i social fermi, a frasi corte"),
     problema_sito: testoBreve("Il problema del sito in una frase; vuoto solo se nei materiali non c'è"),
     soluzione: testoBreve("Come si risolve: cosa facciamo noi, cosa fanno loro"),
-    idee: { type: "array", items: { type: "string" }, description: "Esattamente 3 idee di post" },
+    idee: { type: "array", items: { type: "string" }, description: "Esattamente 3 idee di post (vuoto se le istruzioni dicono così)" },
     proposta: testoBreve("La domanda per sentirsi venti minuti"),
   },
 };
 
 /**
- * Scrive la bozza del messaggio di una scheda «Social fermi»: il loro lavoro dal sito e 3 idee di post. Non manda
- * niente. Con `altro` ne scrive uno diverso da quello che c'è («Un altro» nella scheda).
+ * Scrive la bozza del messaggio di una scheda «Da scrivere in privato»: con i social fermi, il loro lavoro dal sito e 3
+ * idee di post; se no (v3.170) il problema del sito. Non manda niente. Con `altro` ne scrive uno diverso da quello che c'è («Un altro» nella scheda).
  */
 export async function preparaMessaggioSocial(schedaId: string, oggi = new Date(), altro = false): Promise<string> {
   const s = await leggiScheda(schedaId, oggi);
-  if (s.stato.codice !== "SOCIAL_FERMI") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: questo messaggio è per chi ha i social fermi.`);
+  if (s.stato.codice !== "SOCIAL_FERMI") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: questo messaggio è per chi si contatta in privato.`);
   const canale = canaleSocialFermi(socialDi(s.titolareSocial));
   if (!canale) throw new ErroreSchede(409, "Né LinkedIn del titolare né Instagram: la scheda va via BNI.");
   const pagine = s.lead.website ? await leggiSito(s.lead.website).catch(() => []) : [];
@@ -636,22 +710,24 @@ export async function preparaMessaggioSocial(schedaId: string, oggi = new Date()
       ? `A CHI: ${s.titolareNome} (saluto: ${nomeDiBattesimo(s.titolareNome)}), su LinkedIn. Dai del tu.`
       : `A CHI: la pagina Instagram di ${nomePulito(s.lead.name)}, in privato. Saluto "Ciao" e dai del voi${s.titolareNome ? ` (il titolare è ${s.titolareNome})` : ""}.`;
 
-  const problemi = problemiDi({ social: vociSocial(s.titolareSocial), difetto: s.difetto, soluzione: s.soluzione ?? s.difettoRisolto?.soluzione ?? null, osservazioni: s.osservazioni });
+  const problemi = problemiDi({ social: vociSocial(s.titolareSocial), difetto: s.difetto, soluzione: s.soluzione ?? s.difettoRisolto?.soluzione ?? null, osservazioni: s.osservazioni }, oggi);
+  const socialFermi = !!problemi[0] && problemi[0].fatto !== s.difetto;
 
-  const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_MESSAGGIO, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId, tipo: "social_fermi" } } });
+  const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_MESSAGGIO, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId, tipo: socialFermi ? "social_fermi" : "privato" } } });
   let costo = 0;
   try {
     let motivo = "";
     let testo = "";
     for (let tentativo = 0; tentativo < 2; tentativo++) {
       const ai = await chiediJSON<PezziMessaggio>({
-        sistema: SISTEMA_SOCIAL,
+        sistema: socialFermi ? SISTEMA_SOCIAL : SISTEMA_PRIVATO,
         testo: [
           `AZIENDA: ${nomePulito(s.lead.name)}${s.lead.category ? ` (${s.lead.category})` : ""}${s.lead.address ? `, ${s.lead.address}` : ""}`,
           aChi,
+          commentoFatto(s),
           `I PROBLEMI (il primo è il più importante):\n${righeProblemi(problemi)}`,
           sito ? `IL LORO SITO (testo letto oggi):\n${sito}` : "Il sito non si legge: resta su quello che dice la categoria, senza inventare lavori precisi.",
-          altro && s.bozzaMessaggio ? `ATTENZIONE: Alessio vuole un messaggio diverso da questo, con un'altra scena (un altro cliente, un altro lavoro) e 3 idee diverse:\n${s.bozzaMessaggio}` : null,
+          altro && s.bozzaMessaggio ? `ATTENZIONE: Alessio vuole un messaggio diverso da questo, con un'altra scena (un altro cliente, un altro lavoro)${socialFermi ? " e 3 idee diverse" : ""}:\n${s.bozzaMessaggio}` : null,
           motivo ? `ATTENZIONE: la versione di prima era sbagliata (${motivo}). Correggi.` : null,
         ]
           .filter(Boolean)
@@ -660,8 +736,9 @@ export async function preparaMessaggioSocial(schedaId: string, oggi = new Date()
         maxTokens: 1200,
       });
       costo += ai.costCents;
-      testo = componiMessaggio(ai.dati);
-      const no = pezziMancanti(ai.dati, !!s.difetto) ?? messaggioSocialValido(testo, canale);
+      const pezzi = socialFermi ? ai.dati : { ...ai.dati, idee: [] };
+      testo = componiMessaggio(pezzi);
+      const no = pezziMancanti(pezzi, !!s.difetto, socialFermi) ?? messaggioSocialValido(testo, canale, socialFermi);
       if (!no) break;
       motivo = no;
       testo = "";
@@ -681,14 +758,14 @@ export async function preparaMessaggioSocial(schedaId: string, oggi = new Date()
 
 const SISTEMA_MAIL = `${REGOLE_COMUNI}
 
-Scrivi la PRIMA mail di Alessio Loi a un'azienda che non lo conosce. Non ha social attivi né un titolare su LinkedIn: la mail è l'unica strada. La manda Alessio, a mano. Scopo: sentirsi venti minuti.
+Scrivi la PRIMA mail di Alessio Loi a un'azienda che non lo conosce. La manda Alessio, a mano. Scopo: sentirsi venti minuti.
 La mail mostra i difetti che fanno scappare i clienti e, per ognuno, come si risolve. La scrivi a pezzi, il CRM li mette in fila e aggiunge saluto e firma. Dai del voi. In tutto massimo 230 parole.
 - oggetto: massimo 60 caratteri, concreto, legato a quello che fanno e a quello che il cliente non trova. Niente promesse, niente toni da pubblicità.
 - apertura: chi è Alessio e cosa ha fatto: ha guardato il loro sito (e i social, se tra i fatti ci sono) come farebbe un cliente che ha bisogno di un loro lavoro preciso, nominato (es. "chi deve rifare il tetto"). Due frasi corte al massimo.
 - difetti: uno per ogni FATTO ricevuto, nello stesso ordine, nessuno in più e nessuno in meno.
   - titolo: il difetto in 3-8 parole.
   - problema: il fatto, con il dettaglio che lo dimostra (le parole tra «» copiate alla lettera), e subito cosa fa il cliente. Due o tre frasi corte.
-  - soluzione: cosa si cambia, in una frase concreta, presa da COME SI RISOLVE.
+  - soluzione: cosa si cambia, in una frase concreta, presa da COME SI RISOLVE ma sempre con il voi ("togliete", non "togli").
 - proposta: una domanda sola e naturale per sentirsi venti minuti, sempre con il voi ("Ci sentiamo venti minuti?").
 ${PROBLEMA_VIVIDO}
 Vietato: offrire qualcosa di gratuito, "senza impegno", "in regalo", link, parole interne come "Documento Strategico" o "Metodo", toni da venditore, punti esclamativi, segnaposto tra parentesi, dire che Karalisweb ha già risolto questi problemi per altri.`;
@@ -706,7 +783,9 @@ const SCHEMA_MAIL: Schema = {
 
 /** I difetti in più del sito, misurati e letti, salvati nella scheda (profilo.difetti_mail): si cercano una volta sola. */
 async function trovaDifettiMail(s: Awaited<ReturnType<typeof leggiScheda>>): Promise<{ difetti: DifettoMail[]; costo: number }> {
-  const gia = difettiMailDi(s.profilo);
+  const salvati = difettiMailDi(s.profilo);
+  // v3.170: quelli salvati prima del controllo sui recapiti si ricercano (dicevano che mancavano telefono e mail).
+  const gia = salvati.some((d) => negaRecapiti(d.fatto)) ? [] : salvati;
   if (gia.length || !s.lead.website) return { difetti: gia, costo: 0 };
   const pagine = await leggiSito(s.lead.website);
   const misurati = await misuraSito({ ...s.lead, website: s.lead.website }, pagine);
@@ -739,13 +818,13 @@ async function trovaDifettiMail(s: Awaited<ReturnType<typeof leggiScheda>>): Pro
  */
 export async function preparaMail(schedaId: string, oggi = new Date(), altro = false): Promise<string> {
   const s = await leggiScheda(schedaId, oggi);
-  if (s.stato.codice !== "DA_SCRIVERE") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: la mail è per chi non ha né LinkedIn né social attivi.`);
+  if (s.stato.codice !== "DA_SCRIVERE") throw new ErroreSchede(409, `La scheda è «${s.stato.nome}»: la mail si scrive alle «Da scrivere per mail».`);
   const run = await db.agentRun.create({ data: { leadId: s.leadId, agent: AGENTE_MESSAGGIO, status: "IN_CORSO", attempts: 1, startedAt: new Date(), input: { schedaId, tipo: "mail" } } });
   let costo = 0;
   try {
     const trovati = await trovaDifettiMail(s);
     costo += trovati.costo;
-    const problemi = problemiDi({ social: vociSocial(s.titolareSocial), difetto: s.difetto, soluzione: s.soluzione ?? s.difettoRisolto?.soluzione ?? null, osservazioni: s.osservazioni, altri: trovati.difetti }).slice(0, QUANTI_DIFETTI);
+    const problemi = problemiDi({ social: vociSocial(s.titolareSocial), difetto: s.difetto, soluzione: s.soluzione ?? s.difettoRisolto?.soluzione ?? null, osservazioni: s.osservazioni, altri: trovati.difetti }, oggi).slice(0, QUANTI_DIFETTI);
     if (!problemi.length) throw new ErroreSchede(422, "Nessun difetto provato: la mail non si scrive.");
     let motivo = "";
     let testo = "";
@@ -754,6 +833,7 @@ export async function preparaMail(schedaId: string, oggi = new Date(), altro = f
         sistema: SISTEMA_MAIL,
         testo: [
           `AZIENDA: ${nomePulito(s.lead.name)}${s.lead.category ? ` (${s.lead.category})` : ""}${s.lead.address ? `, ${s.lead.address}` : ""}`,
+          commentoFatto(s),
           `I FATTI (${problemi.length}):\n${righeProblemi(problemi)}`,
           altro && s.bozzaMessaggio && s.messaggioSocial === "email" ? `ATTENZIONE: Alessio vuole una mail diversa da questa: stessi fatti, altre scene e altre parole:\n${s.bozzaMessaggio}` : null,
           motivo ? `ATTENZIONE: la versione di prima era sbagliata (${motivo}). Correggi.` : null,
@@ -762,7 +842,7 @@ export async function preparaMail(schedaId: string, oggi = new Date(), altro = f
         maxTokens: 2000,
       });
       costo += ai.costCents;
-      const no = mailNonValida(ai.dati, problemi.length);
+      const no = mailNonValida(ai.dati, problemi.length, problemi.map((p) => p.fatto));
       if (!no) {
         testo = componiMail(ai.dati, nomePerSaluto(s.titolareNome));
         break;
@@ -847,7 +927,7 @@ const inCorso = globalThis as unknown as { giroSchedeDa?: number };
 export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolean } = {}): Promise<EsitoGiro> {
   if (inCorso.giroSchedeDa && Date.now() - inCorso.giroSchedeDa < 3 * 3_600_000) {
     const minuti = Math.round((Date.now() - inCorso.giroSchedeDa) / 60_000);
-    return { nuoveSchede: 0, riprese: [], analizzate: [], titolari: [], bozze: [], risposte: 0, saltati: [`il giro di prima è ancora in corso da ${minuti} minuti`], errori: [] };
+    return { nuoveSchede: 0, riprese: [], analizzate: [], titolari: [], bozze: [], risposte: 0, lette: [], indirizzi: [], saltati: [`il giro di prima è ancora in corso da ${minuti} minuti`], errori: [] };
   }
   const mio = (inCorso.giroSchedeDa = Date.now());
   try {
@@ -858,7 +938,7 @@ export async function giroSchede(oggi = new Date(), opz: { senzaRicerca?: boolea
 }
 
 async function faiGiro(oggi: Date, opz: { senzaRicerca?: boolean }): Promise<EsitoGiro> {
-  const g: EsitoGiro = { nuoveSchede: 0, riprese: [], analizzate: [], titolari: [], bozze: [], risposte: 0, saltati: [], errori: [] };
+  const g: EsitoGiro = { nuoveSchede: 0, riprese: [], analizzate: [], titolari: [], bozze: [], risposte: 0, lette: [], indirizzi: [], saltati: [], errori: [] };
   const passo = async <T>(nome: string, scheda: string | undefined, f: () => Promise<T>): Promise<T | null> => {
     try {
       return await f();
@@ -871,6 +951,15 @@ async function faiGiro(oggi: Date, opz: { senzaRicerca?: boolean }): Promise<Esi
     g.saltati.push("tetto di spesa del mese raggiunto");
     return g;
   }
+
+  // 5. v3.170: i post delle aziende da scaldare li legge il CRM, una volta al giorno al primo giro. Chi pubblica riceve i
+  // commenti pronti; chi è fermo passa da solo al messaggio, che si scrive in fondo a questo stesso giro.
+  const daLeggere = await schedeIn("IN_RISCALDAMENTO", oggi, new Set(), 40);
+  await pocheAllaVolta(daLeggere, LIMITI_CATENA.ricercheInsieme, async (id) => {
+    const r = await passo("lettura dei post", id, () => leggiPostDi(id));
+    if (r?.length) g.lette.push((await leggiScheda(id, oggi)).lead.name);
+  });
+  g.indirizzi = (await passo("indirizzi", undefined, () => sistemaIndirizzi())) ?? [];
 
   // 1. Trovare aziende simili
   // v3.162: mentre Alessio è via non si accumulano aziende da decidere oltre una lista che si legge in pochi minuti.
@@ -932,12 +1021,12 @@ async function faiGiro(oggi: Date, opz: { senzaRicerca?: boolean }): Promise<Esi
     const r = await passo("bozza del messaggio", id, () => preparaMessaggio(id, oggi));
     if (r) g.bozze.push(r);
   }
-  // v3.160: chi ha i social fermi riceve subito il messaggio con 3 idee di post.
+  // v3.160: chi ha i social fermi riceve subito il messaggio con 3 idee di post (v3.170: anche chi non ha risposto ai commenti).
   for (const id of await schedeIn("SOCIAL_FERMI", oggi, giaPreparate, 10)) {
     const s = await leggiScheda(id, oggi);
     if (s.bozzaMessaggio) continue;
     const r = await passo("messaggio social fermi", id, () => preparaMessaggioSocial(id, oggi));
-    if (r) g.bozze.push({ scheda: id, azienda: s.lead.name, titolare: s.titolareNome, perche: "social fermi: 3 idee di post", caso: null, soluzione: null });
+    if (r) g.bozze.push({ scheda: id, azienda: s.lead.name, titolare: s.titolareNome, perche: "messaggio in privato", caso: null, soluzione: null });
   }
 
   // v3.167: né LinkedIn né social vivi → la mail con 3 difetti e 3 soluzioni. Un messaggio scritto per Instagram non vale.
@@ -947,7 +1036,7 @@ async function faiGiro(oggi: Date, opz: { senzaRicerca?: boolean }): Promise<Esi
     const r = await passo("mail con i difetti", id, () => preparaMail(id, oggi));
     if (r) {
       const s = await leggiScheda(id, oggi);
-      g.bozze.push({ scheda: id, azienda: s.lead.name, titolare: s.titolareNome, perche: "né LinkedIn né social: mail con i difetti", caso: null, soluzione: null });
+      g.bozze.push({ scheda: id, azienda: s.lead.name, titolare: s.titolareNome, perche: "mail con i difetti", caso: null, soluzione: null });
     }
   }
 
@@ -955,7 +1044,7 @@ async function faiGiro(oggi: Date, opz: { senzaRicerca?: boolean }): Promise<Esi
   g.risposte = (await passo("risposte", undefined, () => risposteSchede(oggi))) ?? 0;
 
   await db.agentRun.create({
-    data: { agent: "giro_schede", status: g.errori.length ? "FALLITO" : "FATTO", attempts: 1, startedAt: oggi, finishedAt: new Date(), error: g.errori.length ? JSON.stringify(g.errori).slice(0, 500) : null, input: { nuove: g.nuoveSchede, riprese: g.riprese, analizzate: g.analizzate.length, titolari: g.titolari.length, bozze: g.bozze.length } },
+    data: { agent: "giro_schede", status: g.errori.length ? "FALLITO" : "FATTO", attempts: 1, startedAt: oggi, finishedAt: new Date(), error: g.errori.length ? JSON.stringify(g.errori).slice(0, 500) : null, input: { nuove: g.nuoveSchede, riprese: g.riprese, lette: g.lette, indirizzi: g.indirizzi, analizzate: g.analizzate.length, titolari: g.titolari.length, bozze: g.bozze.length } },
   });
   return g;
 }

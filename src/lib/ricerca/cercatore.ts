@@ -88,7 +88,9 @@ export async function salvaAzienda(a: AziendaTrovata, chiaveId: string | null, c
         name: nome,
         website: sito,
         phone: a.telefono?.slice(0, 50) ?? null,
-        address: a.indirizzo?.slice(0, 300) ?? null,
+        // v3.170: Google dà solo la zona cercata, non l'indirizzo (Deltasegnaletica: «Cagliari», ed è in provincia di Ancona).
+        // Qui la zona serve a riconoscere i doppioni e basta; l'indirizzo vero lo legge dal sito l'Investigatore.
+        address: fonte === "google_search" ? null : a.indirizzo?.slice(0, 300) ?? null,
         category: a.categoria?.slice(0, 100) ?? null,
         segment: detectSegment(a.categoria ?? null),
         placeId: a.placeId ?? null,

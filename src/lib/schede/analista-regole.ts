@@ -42,6 +42,8 @@ export interface PaginaLetta {
   testo: string;
   /** Il testo è stato tagliato: su questa pagina non si può dire che una cosa manca. */
   troncata?: boolean;
+  /** v3.170: nella pagina intera (anche nei link, che il testo non ha) c'è un telefono o una mail, o non si può escludere. */
+  recapiti?: boolean;
 }
 
 function normalizza(s: string): string {
@@ -77,6 +79,11 @@ export function verificaControllo(c: Controllo, pagine: PaginaLetta[], chi: ChiC
     const nome = nomeDelTitolareNelSito(chi, pagine);
     if (nome) return { ok: false, motivo: `dice che mancano i nomi, ma nel sito c'è «${nome}»` };
   }
+  // v3.170: «nella pagina contatti non c'è telefono né mail» era falso per SELAS e Wap Style, che ce li hanno. Se sul sito
+  // c'è un recapito, da qualunque parte, questo difetto non vale.
+  if (negaRecapiti(c.frase) && pagine.some((p) => p.recapiti || haRecapiti(p.testo))) return { ok: false, motivo: "dice che mancano i recapiti, ma nel sito ci sono" };
+  // Un elenco «interrotto» su una pagina che ha tagliato il CRM: l'ha interrotto lui (Di.Co. Edilizia, «fino alla lettera C»).
+  if (/interromp|interrott|incomplet|a metà|si ferma/i.test(c.frase) && pagine.some((p) => p.troncata)) return { ok: false, motivo: "dice che un testo si interrompe, ma la pagina l'ha letta solo in parte il CRM" };
   const letta = (u: string) => pagine.find((p) => p.url.replace(/\/+$/, "") === u.trim().replace(/\/+$/, ""));
   // Una frase che dice che qualcosa manca ("non compare", "nessun", "manca") è una mancanza anche se l'AI ha messo una
   // citazione: la citazione mostra cosa c'è, non che il resto manca. Si controlla come una mancanza.
@@ -131,6 +138,16 @@ export function nomeDelTitolareNelSito(chi: ChiCercare, pagine: PaginaLetta[]): 
 
 const DICE_CHE_MANCA = /\bnon (compare|c'è|ci sono|nomina|indica|mostra|dice|spiega|trova)|\bnessun[oa]?\b|\bmanca(no)?\b|\bsenza\b/i;
 const PAROLE_IMMAGINI = /\bfoto|fotograf|immagin|\bvolt[io]\b|\bvideo\b/i;
+
+const RECAPITO = /\brecapit|\bpec\b|posta elettronica|\btelefon(o|ic)|\be-?mail\b|\bnumer[oi] (di telefono|da chiamare|diretto)|\bcontatt[oi] dirett/i;
+const NEGA_RECAPITO = /\b(non|nessun[oa]?|senza|manca(no)?|alcun[oa]?|solo|né)\b/i;
+/** La frase dice che telefono, mail o recapiti mancano (o che c'è «solo» qualcosa). */
+export const negaRecapiti = (frase: string) => {
+  const f = frase.replace(/«[^»]*»/g, " ");
+  return RECAPITO.test(f) && NEGA_RECAPITO.test(f) && !/si adatta al telefono|dal telefono/i.test(f);
+};
+/** Un telefono italiano o un indirizzo email, nel testo o nell'HTML di una pagina. */
+export const haRecapiti = (t: string) => /\btel:\+?\d|mailto:[^"'\s]+@|[\w.+-]+@[\w-]+\.[a-z]{2,}|(?:\+39[ .]?)?\b(?:0[1-9](?:[ ./-]?\d){6,8}|3\d{2}[ ./-]?\d{3}[ ./-]?\d{3,4})\b/i.test(t);
 
 /** Un sito bucato: pagine di casinò, scommesse o farmaci che con l'azienda non c'entrano. */
 export function sitoCompromesso(pagine: PaginaLetta[]): string | null {

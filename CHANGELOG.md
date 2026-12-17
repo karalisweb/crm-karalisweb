@@ -14,6 +14,28 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.170.0] - 2026-12-17
+
+### Changed
+- **Le aziende non restano più incastrate in «Da scaldare»** (Alessio, 17/12: "queste aziende sono incastrate in un flusso
+  ingestibile", "Sì, sbloccale"). In lista ci sono solo quelle con un commento pronto da pubblicare. Chi non pubblica da un
+  mese, o non risponde entro 7 giorni dal commento, passa da solo al messaggio: LinkedIn di chi decide, se no mail, se no
+  Instagram. Prima restava in lista 28 giorni e poi si chiudeva senza che gli fosse arrivato niente.
+- I post li legge il CRM ogni mattina, due profili per volta; «Pubblica» non serve più premerlo.
+- «Social fermi» si chiama **Da scrivere in privato**: ci arriva anche chi pubblica ma non ha risposto. A lui il messaggio
+  parla del sito, non dei social, e ricorda il commento fatto.
+
+### Fixed
+- Contava il giorno in cui si premeva «Pubblica», non la data del post: Wap Style risultava attiva con l'ultimo post del 10 ottobre.
+- **Pagine social di altri**: prima di usare una pagina trovata su Google il CRM controlla di chi è (SELAS Srl, segnaletica:
+  aveva un'azienda americana su LinkedIn e un'associazione su Facebook).
+- **Difetti falsi nelle mail**: «mancano telefono e mail» di una pagina contatti mai aperta (ora si legge sempre), «mancano le
+  foto» (il CRM legge solo testi), elenchi «interrotti» dal taglio del CRM, il tu al posto del voi.
+- **Indirizzo sbagliato** (Deltasegnaletica: «Cagliari», ma è a Falconara Marittima): per le aziende trovate su Google si
+  salvava la zona cercata. Ora si legge dal sito; quelle già in gioco si correggono da sole.
+- **Email non trovate**: sito in .com e mail in .it con lo stesso nome, e mail in fondo alle privacy lunghe.
+- Due profili della stessa azienda letti insieme si cancellavano i dati a vicenda.
+
 ## [3.169.1] - 2026-12-15
 
 ### Fixed

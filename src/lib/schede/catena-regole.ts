@@ -157,6 +157,13 @@ export function sceltaEmail(indirizzi: string[], sito: string | null, titolare: 
   const dominio = sito ? sito.replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0].toLowerCase() : null;
   const delDominio = indirizzi.filter((e) => dominio && e.endsWith(`@${dominio}`));
   const parti = titolare ? norma(titolare).split(" ").filter((p) => p.length >= 3) : [];
+  // v3.170: sito in .com e mail in .it (o il contrario) con lo stesso nome: è la stessa azienda (Deltasegnaletica).
+  if (!delDominio.length && dominio) {
+    const radice = dominio.split(".").at(-2) ?? "";
+    // Anche un nome dentro l'altro: dicoedilizia.com per il sito dicoediliziasrl.com.
+    const stessa = (a: string) => a.length >= 5 && radice.length >= 5 && (a === radice || (Math.min(a.length, radice.length) >= 8 && (a.startsWith(radice) || radice.startsWith(a))));
+    delDominio.push(...indirizzi.filter((e) => stessa(e.split("@")[1]?.split(".").slice(0, -1).join(".") ?? "")));
+  }
   const suo = delDominio.find((e) => parti.some((p) => e.split("@")[0].includes(p)));
   if (suo) return suo;
   const preferiti = ["info@", "commerciale@", "contatti@", "ufficio@", "segreteria@"];
@@ -165,6 +172,29 @@ export function sceltaEmail(indirizzi: string[], sito: string | null, titolare: 
   if (delDominio.length) return delDominio[0];
   return indirizzi.find((e) => /@(gmail|libero|hotmail|outlook|yahoo|tiscali|virgilio|alice|icloud)\./.test(e)) ?? null;
 }
+
+const VIA = String.raw`\b(?:via|viale|v\.le|piazza|piazzale|p\.zza|corso|c\.so|strada|vico|largo|localit[àa]|loc\.|zona industriale|z\.i\.|s\.s\.)\s`;
+const CITTA = String.raw`(\d{5})\s*[-–,]?\s*([A-ZÀ-Ý][A-Za-zÀ-ÿ'’. ]{2,40}?)\s*[,(–-]+\s*([A-Z]{2})\b`;
+
+/**
+ * v3.170: l'indirizzo scritto nelle pagine del sito («Via Marconi 69 60015 Falconara Marittima (AN)»). Serve alle aziende
+ * trovate su Google, che non dà l'indirizzo. null se non c'è CAP, città e provincia: non si indovina.
+ */
+export function indirizzoNelleFonti(testi: string[]): string | null {
+  for (const t of testi) {
+    const m = t.match(new RegExp(CITTA));
+    if (!m) continue;
+    const citta = `${m[1]} ${m[2].trim()} (${m[3]})`;
+    const prima = t.slice(Math.max(0, m.index! - 90), m.index!);
+    const via = [...prima.matchAll(new RegExp(VIA, "gi"))].at(-1);
+    const strada = via ? prima.slice(via.index!).replace(/[\s,–-]+$/, "").trim() : "";
+    return strada && strada.length <= 70 ? `${strada}, ${citta}` : citta;
+  }
+  return null;
+}
+
+/** L'indirizzo salvato è la zona cercata («Cagliari») e non quello dell'azienda: manca il CAP. */
+export const soloZona = (l: { source?: string | null; placeId?: string | null; address?: string | null }) => l.source === "google_search" && !l.placeId && !!l.address && !/\b\d{5}\b/.test(l.address);
 
 /** Vincolo 7 della specifica: niente di gratuito in cambio della call. */
 export const PAROLE_VIETATE = /gratu|gratis|regal|omaggi|senza impegno|analisi (gratuita|del vostro|del tuo)/i;
@@ -187,13 +217,13 @@ const MINIMIZZA = /capita (a|anche a) (molt|tant|tutt)|situazione (molto )?comun
  * v3.160: il messaggio a chi ha i social fermi. Le regole di sempre (niente gratis, niente segnaposto) più: dentro le
  * 3 idee di post numerate, e nessun link (il calendario arriva quando risponde).
  */
-export function messaggioSocialValido(testo: string, canale: "linkedin" | "instagram" = "linkedin"): string | null {
+export function messaggioSocialValido(testo: string, canale: "linkedin" | "instagram" = "linkedin", conIdee = true): string | null {
   const no = messaggioValido(testo, "");
   if (no) return no;
   // v3.166: in privato su Instagram non si possono mandare più di 1000 caratteri.
   if (canale === "instagram" && testo.length > MAX_INSTAGRAM) return `troppo lungo per Instagram: ${testo.length} caratteri, il massimo è ${MAX_INSTAGRAM}`;
   if (MINIMIZZA.test(testo)) return "minimizza il problema (capita a molti, situazione comune)";
-  if (![1, 2, 3].every((n) => new RegExp(`^\\s*${n}[.)]\\s`, "m").test(testo))) return "mancano le 3 idee di post numerate";
+  if (conIdee && ![1, 2, 3].every((n) => new RegExp(`^\\s*${n}[.)]\\s`, "m").test(testo))) return "mancano le 3 idee di post numerate";
   if (/https?:\/\/|www\./i.test(testo)) return "contiene un link";
   return null;
 }
@@ -210,18 +240,19 @@ export interface PezziMessaggio {
 
 const senzaNumero = (t: string) => t.trim().replace(/^\d+\s*[.)]\s*/, "");
 
-export function pezziMancanti(p: PezziMessaggio, conProblemaSito: boolean): string | null {
+/** v3.170: `conIdee` falso = i suoi social non sono fermi: il messaggio parla solo del sito, senza idee di post. */
+export function pezziMancanti(p: PezziMessaggio, conProblemaSito: boolean, conIdee = true): string | null {
   if (!p.saluto?.trim() || !p.proposta?.trim()) return "mancano il saluto o la proposta";
   if (!p.scena?.trim()) return "manca la scena del problema";
   if (conProblemaSito && !p.problema_sito?.trim()) return "manca il problema del sito";
   if (!p.soluzione?.trim()) return "manca come si risolve";
-  if ((p.idee ?? []).filter((x) => x.trim()).length !== 3) return "le idee di post devono essere 3";
+  if (conIdee && (p.idee ?? []).filter((x) => x.trim()).length !== 3) return "le idee di post devono essere 3";
   return null;
 }
 
 export function componiMessaggio(p: PezziMessaggio): string {
   const idee = (p.idee ?? []).map(senzaNumero).filter(Boolean).map((x, i) => `${i + 1}. ${x}`);
-  return [p.saluto, p.scena, p.problema_sito, p.soluzione, ["3 post con cui ripartire:", ...idee].join("\n"), (p.proposta ?? "").replace(/Alessio Loi\s*[—–-]\s*Karalisweb\.?\s*/gi, ""), "Alessio"]
+  return [p.saluto, p.scena, p.problema_sito, p.soluzione, idee.length ? ["3 post con cui ripartire:", ...idee].join("\n") : "", (p.proposta ?? "").replace(/Alessio Loi\s*[—–-]\s*Karalisweb\.?\s*/gi, ""), "Alessio"]
     .map((x) => (x ?? "").trim())
     .filter(Boolean)
     .join("\n\n");

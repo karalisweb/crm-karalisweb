@@ -17,6 +17,10 @@ describe("Lista del mattino delle schede", () => {
     expect(l.minuti).toBe(15);
     expect(l.rimandate).toBe(3);
   });
+  it("v3.170: da scaldare senza niente da commentare oggi non entra in lista", () => {
+    expect(listaDelMattino([{ ...s("r", "IN_RISCALDAMENTO"), daScaldare: false }]).voci).toHaveLength(0);
+    expect(listaDelMattino([{ ...s("r", "IN_RISCALDAMENTO"), daScaldare: true }]).voci).toHaveLength(1);
+  });
   it("a parità di tipo, la più vecchia prima", () => expect(listaDelMattino([s("b", "ANALIZZATA", 5), s("a", "ANALIZZATA", 2)]).voci[0].schedaId).toBe("a"));
   it("messaggio senza bozza: non entra, si conta a parte", () => {
     const l = listaDelMattino([s("m", "PRONTA_CONTATTO", 1, false)]);

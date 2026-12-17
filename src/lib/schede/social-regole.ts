@@ -8,7 +8,7 @@
  * Le voci con un no non contano per lo stato, per il messaggio e per la lettura dei post.
  */
 import { socialAziendaDaLink } from "./catena-regole";
-import { VOCI, type Voce } from "./stato";
+import { GIORNI_SOCIAL_ATTIVO, VOCI, type Voce } from "./stato";
 
 export type VoceSocial = Record<string, unknown> & { social: string; url: string };
 
@@ -63,6 +63,39 @@ export function unisciSocial(vecchie: VoceSocial[], nuove: VoceSocial[], opz: { 
   return [...restano, ...buone.filter((n) => n.assente !== false)];
 }
 
+// ─── Quando hanno pubblicato l'ultima volta (v3.170) ─────────────────────────
+
+const dataDi = (v: unknown): Date | null => {
+  if (typeof v !== "string" || !v.trim()) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/**
+ * L'ultimo post di un profilo. Vince quello letto dal CRM (`post_ultimo`): `ultimo_post` è il giorno in cui Alessio ha
+ * premuto «Pubblica», non la data del post, e teneva in lista pagine ferme da mesi. `letto` = la data è del post.
+ */
+export function ultimoPostDi(x: Record<string, unknown>): { ultimo: Date | null; guardato: boolean; letto: boolean } {
+  const vero = dataDi(x.post_ultimo);
+  if (dataDi(x.post_letti_il) && (!x.post_errore || vero)) return { ultimo: vero, guardato: true, letto: true };
+  return { ultimo: dataDi(x.ultimo_post), guardato: x.controllato === true || !!x.ultimo_post, letto: false };
+}
+
+/** Alessio ha guardato la pagina e ha detto «Nessun post da 3 mesi»: il CRM non la rilegge. */
+export const dettoFermo = (x: Record<string, unknown>) => x.controllato === true && !x.ultimo_post;
+
+/**
+ * v3.170: un'azienda «Da scaldare» sta nella lista di Alessio solo se c'è da fare qualcosa: un commento pronto da
+ * pubblicare, o una pagina mai guardata che il CRM non è riuscito a leggere (la guarda lui). Se no aspetta, fuori lista.
+ */
+export function daScaldareOggi(voci: VoceSocial[], bozze: { stato: string; createdAt: Date }[], oggi: Date): boolean {
+  const limite = oggi.getTime() - GIORNI_BOZZA_VALIDA * 86_400_000;
+  if (bozze.some((b) => b.stato === "DA_PUBBLICARE" && b.createdAt.getTime() > limite)) return true;
+  return voci.some((v) => vale(v) && !!v.post_errore && !ultimoPostDi(v).guardato);
+}
+/** Un commento scritto da più di un mese è su un post vecchio: non si propone più. */
+export const GIORNI_BOZZA_VALIDA = 31;
+
 // ─── I problemi, detti in modo che si vedano ────────────────────────────────
 
 /**
@@ -94,7 +127,7 @@ export interface Problema {
 const elenco = (x: string[]) => (x.length < 2 ? x.join("") : `${x.slice(0, -1).join(", ")} e ${x.at(-1)}`);
 
 export interface DatiProblemi {
-  social: { social: string; url?: string; di?: string; ultimo_post?: unknown; controllato?: unknown; sbagliato?: unknown; assente?: unknown }[];
+  social: { social: string; url?: string; di?: string; ultimo_post?: unknown; controllato?: unknown; sbagliato?: unknown; assente?: unknown; post_letti_il?: unknown; post_ultimo?: unknown; post_errore?: unknown }[];
   difetto: string | null;
   soluzione: string | null;
   osservazioni: { voce: string; esito: string; fonteUrl: string | null }[];
@@ -109,13 +142,26 @@ export function voceDelDifetto(osservazioni: DatiProblemi["osservazioni"]): Voce
 }
 
 /** I problemi di un'azienda in ordine: i social fermi, il difetto trovato sul sito, gli altri del sito, i social dove non c'è. */
-export function problemiDi(d: DatiProblemi): Problema[] {
+export function problemiDi(d: DatiProblemi, oggi = new Date()): Problema[] {
   const out: Problema[] = [];
   const buoni = d.social.filter((x) => vale(x) && x.di === "azienda");
   // «Fermi» e «non c'è» solo se lo ha detto chi ha guardato: un profilo non trovato non è un problema dimostrato.
-  const fermi = buoni.filter((x) => x.controllato === true && !x.ultimo_post);
-  const pubblica = buoni.some((x) => !!x.ultimo_post);
-  if (fermi.length && !pubblica) {
+  const fermi = buoni.filter((x) => dettoFermo(x) && !ultimoPostDi(x).letto);
+  const pagine = buoni.map((x) => ({ x, ...ultimoPostDi(x) }));
+  // Non si sa (mai guardata, o Alessio ha detto che pubblica e il CRM non ha letto i post): niente affermazioni.
+  const nonSiSa = pagine.some((p) => !p.letto && !dettoFermo(p.x));
+  const ultima = pagine.filter((p) => p.letto && p.ultimo).sort((a, b) => b.ultimo!.getTime() - a.ultimo!.getTime())[0] ?? null;
+  const pubblica = !!ultima && oggi.getTime() - ultima.ultimo!.getTime() <= GIORNI_SOCIAL_ATTIVO * 86_400_000;
+  if (ultima && !pubblica && !nonSiSa) {
+    // v3.170: si dice la data vera, letta dal CRM: «fermi da 3 mesi» di un post di 2 mesi fa sarebbe falso.
+    const quando = ultima.ultimo!.toLocaleDateString("it-IT", { day: "numeric", month: "long", ...(ultima.ultimo!.getFullYear() !== oggi.getFullYear() && { year: "numeric" }), timeZone: "Europe/Rome" });
+    out.push({
+      fatto: `${NOMI_SOCIAL[ultima.x.social] ?? ultima.x.social}: l'ultimo post è ${/^(8|11)\b/.test(quando) ? "dell'" : "del "}${quando}.`,
+      succede: "Chi sente il vostro nome apre la pagina per vedere i lavori, trova tutto fermo a quel giorno e si chiede se siete ancora aperti. Poi chiama quello che i lavori li mostra.",
+      soluzione: "Si ripubblica partendo dai lavori che fate già: voi mandate le foto dal telefono, noi scegliamo cosa pubblicare, scriviamo i testi e pubblichiamo.",
+      prova: ultima.x.url ?? null,
+    });
+  } else if (fermi.length && !ultima && !nonSiSa && !pagine.some((p) => p.letto)) {
     const nomi = [...new Set(fermi.map((x) => NOMI_SOCIAL[x.social] ?? x.social))];
     out.push({
       fatto: `${elenco(nomi)}: nessun post da più di 3 mesi.`,

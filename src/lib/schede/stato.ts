@@ -82,7 +82,8 @@ export const STATI_SCHEDA = [
   { codice: "ANALIZZATA", nome: "Problema trovato" },
   { codice: "IN_RISCALDAMENTO", nome: "Da scaldare" },
   // v3.160 (Alessio, 9/12: "sono pochi quelli che postano"): chi non pubblica si contatta subito, con 3 idee di post.
-  { codice: "SOCIAL_FERMI", nome: "Social fermi" },
+  // v3.170: ci arriva anche chi pubblica ma non ha risposto ai commenti, se la strada è LinkedIn o Instagram.
+  { codice: "SOCIAL_FERMI", nome: "Da scrivere in privato" },
   // v3.167 (Alessio, 14/12): niente LinkedIn di chi decide e social inesistenti o fermi → mail con 3 difetti e 3 soluzioni.
   { codice: "DA_SCRIVERE", nome: "Da scrivere per mail" },
   { codice: "PRONTA_CONTATTO", nome: "Ha risposto" },
@@ -92,14 +93,22 @@ export const STATI_SCHEDA = [
   { codice: "SCARTATA", nome: "Scartata" },
   { codice: "CHIUSA", nome: "Chiusa" },
 ] as const;
-/** "Approvata" non è uno stato in cui si resta: con il sì la scheda passa subito a Da scaldare, Social fermi, Da scrivere per mail o Via BNI. */
+/** "Approvata" non è uno stato in cui si resta: con il sì la scheda passa subito a Da scaldare, Da scrivere (in privato o per mail) o Via BNI. */
 export type CodiceScheda = (typeof STATI_SCHEDA)[number]["codice"];
 
-export const GIORNI_SILENZIO_SCHEDA = 28;
-/** Assunzione da confermare con Alessio: "attivo su un social" = un post negli ultimi 90 giorni. */
-export const GIORNI_SOCIAL_ATTIVO = 90;
+/**
+ * v3.170 (Alessio, 17/12: "queste aziende sono incastrate", "Sì, sbloccale"): dopo il primo commento si aspetta una
+ * settimana; senza un suo segno si smette di scaldare e gli si scrive. Prima restava in lista 28 giorni e poi si chiudeva
+ * senza che gli fosse arrivato niente.
+ */
+export const GIORNI_ATTESA_RISPOSTA = 7;
+/**
+ * v3.170: pubblica = un post nell'ultimo mese, lo stesso limite dei post da commentare. Con 90 giorni chi aveva
+ * l'ultimo post di 2 mesi fa restava «Da scaldare» senza niente da commentare.
+ */
+export const GIORNI_SOCIAL_ATTIVO = 30;
 
-/** Le interazioni di Alessio sui post del titolare: dalla prima contano le 4 settimane di silenzio. */
+/** Le interazioni di Alessio sui post del titolare: dalla prima conta la settimana di attesa. */
 const MOSSE_DI_ALESSIO = ["COMMENTO", "MI_PIACE", "SEGUITO", "COLLEGAMENTO_CHIESTO"];
 /** Un segno di ritorno del titolare: basta il primo (specifica; regola diversa da statoPersona, conflitto C3). */
 export const SEGNI_DEL_TITOLARE = ["RISPOSTA_A_COMMENTO", "COLLEGAMENTO_ACCETTATO", "MI_PIACE_RICEVUTO", "RISPOSTA_INVITO", "ISCRIZIONE"];
@@ -133,12 +142,12 @@ export interface StatoScheda {
   /** Per SCARTATA e CHIUSA. */
   motivo: MotivoScarto | MotivoChiusura | null;
   nota: string | null;
-  /** Il titolare ha pubblicato negli ultimi 90 giorni su almeno un social. */
+  /** Ha pubblicato nell'ultimo mese su almeno un social (o c'è una pagina che nessuno ha ancora guardato). */
   titolareAttivo: boolean;
-  /** Da quando contano le 4 settimane (solo in riscaldamento). */
+  /** La prima mossa di Alessio: da qui conta la settimana di attesa (solo in riscaldamento). */
   silenzioDal: Date | null;
-  /** Il giorno in cui esce senza un suo segno (solo in riscaldamento); le assenze di Alessio non contano (v3.162). */
-  esceIl: Date | null;
+  /** Il giorno in cui, senza un suo segno, si passa al messaggio (solo in riscaldamento); le assenze di Alessio non contano. */
+  siScriveIl: Date | null;
 }
 
 const fai = (codice: CodiceScheda, extra: Partial<Omit<StatoScheda, "codice" | "nome">> = {}): StatoScheda => ({
@@ -148,13 +157,12 @@ const fai = (codice: CodiceScheda, extra: Partial<Omit<StatoScheda, "codice" | "
   nota: extra.nota ?? null,
   titolareAttivo: extra.titolareAttivo ?? false,
   silenzioDal: extra.silenzioDal ?? null,
-  esceIl: extra.esceIl ?? null,
+  siScriveIl: extra.siScriveIl ?? null,
 });
 
 /**
- * Il titolare si può scaldare: lui o la sua azienda hanno un post negli ultimi 90 giorni su almeno un social, oppure
- * c'è un profilo che nessuno ha ancora guardato (lo guarda il giro dei commenti e lo segna: se è fermo o vuoto, la
- * scheda va «via BNI»).
+ * Il titolare si può scaldare: lui o la sua azienda hanno un post nell'ultimo mese su almeno un social, oppure c'è un
+ * profilo che nessuno ha ancora guardato (dal v3.170 lo legge il CRM al giro dopo).
  */
 export function titolareAttivo(social: SocialTitolare[], oggi: Date): boolean {
   return social.some((s) => {
@@ -164,7 +172,7 @@ export function titolareAttivo(social: SocialTitolare[], oggi: Date): boolean {
 }
 
 /**
- * v3.167: la strada di un'azienda approvata dove non c'è niente da scaldare. LinkedIn di chi decide → messaggio lì; se no
+ * v3.167: la strada di un'azienda approvata dove non c'è niente da scaldare (dal v3.170 anche di chi non ha risposto ai commenti). LinkedIn di chi decide → messaggio lì; se no
  * la mail; senza un indirizzo, in privato su Instagram; senza niente, via BNI.
  */
 export function stradaSenzaPost(social: SocialTitolare[], haEmail: boolean): "SOCIAL_FERMI" | "DA_SCRIVERE" | "VIA_BNI" {
@@ -220,9 +228,9 @@ export function statoScheda(passi: PassoScheda[], social: SocialTitolare[], inte
 
   const prima = ordinate.find((i) => MOSSE_DI_ALESSIO.includes(i.tipo)) ?? null;
   if (prima) {
-    const esceIl = scadenza(prima.quando, GIORNI_SILENZIO_SCHEDA, assenze);
-    if (oggi.getTime() >= esceIl.getTime()) return fai("CHIUSA", { ...extra, motivo: "SILENZIO" });
-    return fai("IN_RISCALDAMENTO", { ...extra, silenzioDal: prima.quando, esceIl });
+    const siScriveIl = scadenza(prima.quando, GIORNI_ATTESA_RISPOSTA, assenze);
+    if (oggi.getTime() < siScriveIl.getTime()) return fai("IN_RISCALDAMENTO", { ...extra, silenzioDal: prima.quando, siScriveIl });
+    return fai(stradaSenzaPost(social, haEmail), extra);
   }
   // Approvata, niente ancora fatto: attivo → si scalda; se no LinkedIn, mail, Instagram o via BNI (stradaSenzaPost).
   if (attivo) return fai("IN_RISCALDAMENTO", extra);

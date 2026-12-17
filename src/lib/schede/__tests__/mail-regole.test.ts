@@ -125,3 +125,9 @@ describe("la mail", () => {
     expect(emailValida("info@x")).toBe(false);
   });
 });
+
+it("v3.170: non si scrive che mancano le foto, se il fatto non lo dice (Cedim)", () => {
+  const p = { oggetto: "Il sito di Cedim", apertura: "Sono Alessio Loi.", difetti: [{ titolo: "Cantieri in elenco", problema: "Legge i luoghi, ma non trova foto né dettagli.", soluzione: "Una pagina per cantiere." }], proposta: "Ci sentiamo venti minuti?" };
+  expect(mailNonValida(p, 1, ["I cantieri sono un elenco di luoghi."])).toMatch(/foto/);
+  expect(mailNonValida({ ...p, difetti: [{ ...p.difetti[0], problema: "Legge i luoghi e basta: non sa cosa avete fatto." }] }, 1, ["I cantieri sono un elenco di luoghi."])).toBeNull();
+});

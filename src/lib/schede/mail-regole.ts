@@ -125,15 +125,23 @@ const TERZA_PERSONA = /\bloro (mandano|fanno|hanno)\b|\b(che|se) fanno (già|il 
 /** Una bozza con un errore che non deve partire (scritta prima del v3.167.2): il giro la riscrive. */
 export const mailDaRifare = (bozza: string) => TERZA_PERSONA.test(bozza) || /^Buongiorno [A-Z]\./m.test(bozza);
 
-/** La mail va bene? Il motivo se no. `attesi` = quanti difetti provati ha ricevuto chi scrive. */
-export function mailNonValida(p: PezziMail, attesi: number): string | null {
+const PARLA_DI_FOTO = /\b(non|senza|nessun[ao]?|né|manca(?:no)?)\b[^.]{0,40}\b(foto\w*|immagin\w+|volt[io]|video)\b/i;
+
+/**
+ * La mail va bene? Il motivo se no. `attesi` = quanti difetti provati ha ricevuto chi scrive, `fatti` = i difetti.
+ * v3.170: «non trova foto» (Cedim) non si può dire: il CRM legge solo i testi.
+ */
+export function mailNonValida(p: PezziMail, attesi: number, fatti: string[] = []): string | null {
   if (!pulito(p.oggetto) || !pulito(p.apertura) || !pulito(p.proposta)) return "mancano oggetto, apertura o proposta";
   if (pulito(p.oggetto).length > 80) return "l'oggetto è troppo lungo (massimo 80 caratteri)";
   if (p.difetti?.length !== attesi) return `i difetti devono essere ${attesi}, uno per ogni FATTO ricevuto`;
   if (p.difetti.some((d) => !pulito(d.titolo) || !pulito(d.problema) || !pulito(d.soluzione))) return "ogni difetto vuole titolo, problema e soluzione";
+  const foto = p.difetti.findIndex((d, i) => PARLA_DI_FOTO.test(`${d.titolo}. ${d.problema}`) && !PARLA_DI_FOTO.test(fatti[i] ?? ""));
+  if (foto >= 0) return `il difetto ${foto + 1} dice che mancano foto, immagini o volti: dai testi non si vede, toglilo`;
   const tutto = componiMail(p, null);
   if (PAROLE_VIETATE.test(tutto)) return "offre qualcosa di gratuito";
   if (/https?:\/\/|www\./i.test(tutto)) return "contiene un link";
+  if (p.difetti.some((d) => /\b(togli|puoi|metti|scrivi|tuo|tua|tuoi|tue)\b/i.test(`${d.problema} ${d.soluzione}`.replace(/«[^»]*»/g, "")))) return "dà del tu: in tutta la mail si dà del voi, anche nelle soluzioni";
   if (TERZA_PERSONA.test(tutto)) return "parla dell'azienda in terza persona: scrivi a loro, sempre con il voi";
   if (tutto.length > 2200) return "troppo lunga";
   if (/\{[a-z_]+\}|\[[A-Z ]+\]/.test(tutto)) return "ci sono segnaposto non sostituiti";

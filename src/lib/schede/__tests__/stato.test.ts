@@ -81,12 +81,24 @@ describe("Stato della scheda — dopo l'approvazione", () => {
     expect(statoScheda(APPROVATA, ATTIVO, [i("COMMENTO", 5), i("MI_PIACE_RICEVUTO", 3)], OGGI).codice).toBe("PRONTA_CONTATTO");
     expect(statoScheda(APPROVATA, ATTIVO, [i("COMMENTO", 5), i("COLLEGAMENTO_ACCETTATO", 3)], OGGI).codice).toBe("PRONTA_CONTATTO");
   });
-  it("28 giorni dalla prima mossa di Alessio senza segni: chiusa per silenzio", () => {
-    const s = statoScheda(APPROVATA, ATTIVO, [i("MI_PIACE", 28), i("COMMENTO", 10)], OGGI);
-    expect(s.codice).toBe("CHIUSA");
-    expect(s.motivo).toBe("SILENZIO");
+  it("v3.170: 7 giorni dal primo commento senza un segno → gli si scrive, dove si può", () => {
+    const fb: SocialTitolare[] = [{ social: "facebook", url: "https://facebook.com/galm", di: "azienda", ultimoPost: giorniFa(3) }];
+    const ig: SocialTitolare[] = [{ social: "instagram", url: "https://instagram.com/dico", di: "azienda", ultimoPost: giorniFa(3) }];
+    const li: SocialTitolare[] = [{ social: "linkedin", url: "https://it.linkedin.com/in/matteo", ultimoPost: null, controllato: true }];
+    expect(statoScheda(APPROVATA, fb, [i("COMMENTO", 7)], OGGI, [], true).codice).toBe("DA_SCRIVERE");
+    expect(statoScheda(APPROVATA, ig, [i("COMMENTO", 7)], OGGI, [], false).codice).toBe("SOCIAL_FERMI");
+    expect(statoScheda(APPROVATA, [...fb, ...li], [i("COMMENTO", 7)], OGGI, [], true).codice).toBe("SOCIAL_FERMI");
+    expect(statoScheda(APPROVATA, fb, [i("COMMENTO", 7)], OGGI, [], false).codice).toBe("VIA_BNI");
   });
-  it("27 giorni: ancora in riscaldamento", () => expect(statoScheda(APPROVATA, ATTIVO, [i("MI_PIACE", 27)], OGGI).codice).toBe("IN_RISCALDAMENTO"));
+  it("6 giorni: si aspetta ancora, e si sa da quando si scrive", () => {
+    const s = statoScheda(APPROVATA, ATTIVO, [i("COMMENTO", 6)], OGGI, [], true);
+    expect(s.codice).toBe("IN_RISCALDAMENTO");
+    expect(s.siScriveIl).toEqual(giorniFa(-1));
+  });
+  it("v3.170: l'ultimo post di 2 mesi fa non è da scaldare: si scrive subito", () =>
+    expect(statoScheda(APPROVATA, [{ social: "facebook", url: "https://facebook.com/wap", di: "azienda", ultimoPost: giorniFa(60) }], [], OGGI, [], true).codice).toBe("DA_SCRIVERE"));
+  it("un segno dopo l'attesa riporta avanti la scheda", () =>
+    expect(statoScheda(APPROVATA, ATTIVO, [i("COMMENTO", 12), i("RISPOSTA_A_COMMENTO", 1)], OGGI, [], true).codice).toBe("PRONTA_CONTATTO"));
   it("un segno dopo 30 giorni salva la scheda (il silenzio conta solo senza segni)", () =>
     expect(statoScheda(APPROVATA, ATTIVO, [i("COMMENTO", 40), i("RISPOSTA_A_COMMENTO", 5)], OGGI).codice).toBe("PRONTA_CONTATTO"));
   it("messaggio mandato: contattata", () =>

@@ -62,11 +62,14 @@ describe("postDaCommentare", () => {
 
 describe("daRileggere", () => {
   const ig = { social: "instagram", url: "https://www.instagram.com/x/" };
-  it("solo se pubblica", () => expect(daRileggere({ ...ig, ultimo_post: null }, OGGI)).toBe(false));
+  it("v3.170: anche le pagine mai guardate; non quelle dove Alessio ha detto «Nessun post da 3 mesi»", () => {
+    expect(daRileggere({ ...ig, ultimo_post: null, controllato: false }, OGGI)).toBe(true);
+    expect(daRileggere({ ...ig, ultimo_post: null, controllato: true }, OGGI)).toBe(false);
+  });
   it("mai letto: sì", () => expect(daRileggere({ ...ig, ultimo_post: "2026-12-09" }, OGGI)).toBe(true));
-  it("letto ieri: no; 3 giorni fa: sì", () => {
-    expect(daRileggere({ ...ig, ultimo_post: "2026-12-09", post_letti_il: giorni(1).toISOString() }, OGGI)).toBe(false);
-    expect(daRileggere({ ...ig, ultimo_post: "2026-12-09", post_letti_il: giorni(3).toISOString() }, OGGI)).toBe(true);
+  it("letto oggi: no; ieri: sì", () => {
+    expect(daRileggere({ ...ig, ultimo_post: "2026-12-09", post_letti_il: OGGI.toISOString() }, OGGI)).toBe(false);
+    expect(daRileggere({ ...ig, ultimo_post: "2026-12-09", post_letti_il: giorni(1).toISOString() }, OGGI)).toBe(true);
   });
 });
 

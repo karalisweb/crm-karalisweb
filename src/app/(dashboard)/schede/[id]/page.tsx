@@ -12,9 +12,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sezione } from "@/components/ui/sezione";
 import { chiama, coloreStato, ErroreBox, giorno, oggiIso, type Errore } from "@/components/schede/comuni";
-import { canaleSocialFermi, ESITI, MOTIVI_SCARTO, NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib/schede/stato";
+import { canaleSocialFermi, ESITI, GIORNI_SOCIAL_ATTIVO, MOTIVI_SCARTO, NOMI_MOTIVO_SCHEDA, NOMI_VOCE, VOCI } from "@/lib/schede/stato";
 import { dividiMail, difettiMailDi, linkMail, QUANTI_DIFETTI, unisciMail } from "@/lib/schede/mail-regole";
-import { diChiE, NOMI_SOCIAL, problemiDi, vale } from "@/lib/schede/social-regole";
+import { daScaldareOggi, diChiE, GIORNI_BOZZA_VALIDA, NOMI_SOCIAL, problemiDi, ultimoPostDi, vale, vociSocial } from "@/lib/schede/social-regole";
 import { titolarePossibileDi, titolariNoDi } from "@/lib/schede/catena-regole";
 
 /**
@@ -31,6 +31,9 @@ interface Social {
   controllato?: boolean;
   /** v3.166: i due no di Alessio: la pagina non è la loro; su questo social non ci sono. */
   sbagliato?: boolean;
+  /** v3.170: l'ha detto il CRM leggendo i post (SELAS: un'associazione), non Alessio. */
+  sbagliato_da?: string;
+  sbagliato_perche?: string;
   assente?: boolean;
   letto_il?: string | null;
   /** v3.158: la lettura dei post fatta dal CRM. */
@@ -69,7 +72,7 @@ interface Scheda {
   letture?: string[];
   osservazioni: { id: string; voce: string; esito: string; dettaglio: string | null; fonteUrl: string; lettoIl: string; agente: string }[];
   passi: { id: string; tipo: string; motivo: string | null; nota: string | null; chi: string; quando: string }[];
-  stato: { codice: string; nome: string; motivo: string | null; nota: string | null; titolareAttivo: boolean; silenzioDal: string | null; esceIl: string | null };
+  stato: { codice: string; nome: string; motivo: string | null; nota: string | null; titolareAttivo: boolean; silenzioDal: string | null; siScriveIl: string | null };
 }
 interface Caso { id: string; titolo: string; difettiRisolti: { id: string; voce: string; difetto: string; risultato: string; attivo: boolean }[] }
 
@@ -77,7 +80,7 @@ interface Caso { id: string; titolo: string; difettiRisolti: { id: string; voce:
 const TOCCA_A_TE: Record<string, string> = {
   DA_VERIFICARE: "Tocca a te: conferma il titolare",
   ANALIZZATA: "Tocca a te: sì o no",
-  IN_RISCALDAMENTO: "Tocca a te: scaldalo",
+  IN_RISCALDAMENTO: "Tocca a te: commenta",
   SOCIAL_FERMI: "Tocca a te: mandagli il messaggio",
   DA_SCRIVERE: "Tocca a te: manda la mail",
   PRONTA_CONTATTO: "Tocca a te: manda il messaggio",
@@ -132,6 +135,11 @@ function PercheContattarla({ s }: { s: Scheda }) {
   );
 }
 
+const postRecente = (d: Date | null) => !!d && Date.now() - d.getTime() <= GIORNI_SOCIAL_ATTIVO * 86_400_000;
+
+/** v3.170: «Da scaldare» tocca ad Alessio solo se c'è un commento pronto o una pagina che il CRM non riesce a leggere. */
+const tocca = (s: Scheda) => s.stato.codice !== "IN_RISCALDAMENTO" || daScaldareOggi(vociSocial(s.titolareSocial), (s.persona?.bozze ?? []).map((b) => ({ stato: b.stato, createdAt: new Date(b.createdAt) })), new Date());
+
 /** Cosa manca per il passo dopo: lo dice la scheda, non la memoria di Alessio. */
 function prossimo(s: Scheda): string {
   switch (s.stato.codice) {
@@ -144,13 +152,15 @@ function prossimo(s: Scheda): string {
     case "ANALIZZATA":
       return "Tocca a te: sì o no. Con il sì il titolare va nella lista delle persone da commentare.";
     case "IN_RISCALDAMENTO":
-      return "Commenta i suoi post (o quelli dell'azienda) con i commenti che ti prepara il CRM, finché dà un segno.";
+      return tocca(s)
+        ? "Pubblica i commenti che ti ha preparato il CRM. Se una pagina è «Da guardare», il CRM non riesce a leggerla: guardala tu."
+        : "Non devi fare niente: i post li legge il CRM ogni mattina. Se c'è da commentare la ritrovi nella lista di oggi.";
     case "SOCIAL_FERMI":
-      return "Non pubblica: niente da scaldare. Il messaggio gli fa vedere cosa perde con i social fermi, come si risolve, e gli lascia 3 idee di post. Puoi correggerlo.";
+      return "Non c'è niente da scaldare, o non ha risposto ai tuoi commenti: gli scrivi in privato. Il messaggio lo prepara il CRM, puoi correggerlo.";
     case "DA_SCRIVERE":
-      return "Chi decide non è su LinkedIn e i social non ci sono o sono fermi: gli scrivi una mail con i difetti e come si risolvono. La manda la tua posta, non il CRM.";
+      return "Non c'è niente da scaldare, o non ha risposto ai tuoi commenti, e chi decide non è su LinkedIn: gli scrivi una mail con i difetti e come si risolvono. La manda la tua posta, non il CRM.";
     case "VIA_BNI":
-      return "Né lui né l'azienda pubblicano: porta la scheda nei 121 con la domanda «conosci qualcuno in questa azienda?». Se una pagina era sbagliata, incolla quella giusta e riparte. Se trovi un indirizzo email, scrivilo qui sotto: il CRM ti prepara la mail.";
+      return "Non c'è modo di scrivergli (né LinkedIn, né mail, né Instagram): porta la scheda nei 121 con la domanda «conosci qualcuno in questa azienda?». Se una pagina era sbagliata, incolla quella giusta e riparte. Se trovi un indirizzo email, scrivilo qui sotto: il CRM ti prepara la mail.";
     case "PRONTA_CONTATTO":
       return "Ha risposto: il CRM ti prepara il messaggio. Mandalo tu e premi «Messaggio mandato».";
     case "CONTATTATA":
@@ -268,7 +278,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
           {s.stato.codice === "SOCIAL_FERMI" && <GancioSocial s={s} />}
           {["IN_RISCALDAMENTO", "SOCIAL_FERMI", "DA_SCRIVERE", "VIA_BNI"].includes(s.stato.codice) && (
             <Card className="py-0"><CardContent className="p-3 space-y-2 text-sm">
-              <div className="font-medium">{s.stato.codice === "IN_RISCALDAMENTO" ? "Prima guarda se pubblica (ultimi 3 mesi)" : "Dove pubblica (ultimi 3 mesi)"}</div>
+              <div className="font-medium">Dove pubblica</div>
               <ProfiliSocial s={s} occupato={occupato} sezione={sezione} leggiPost={leggiPost} />
             </CardContent></Card>
           )}
@@ -276,7 +286,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
         </div>
         {prossimo(s) && (
           <Card className="py-0 border-primary/40 md:sticky md:top-4"><CardContent className="p-3 space-y-3 text-sm">
-            <div className="font-semibold">{TOCCA_A_TE[s.stato.codice] ?? "Prossimo passo"}</div>
+            <div className="font-semibold">{tocca(s) ? TOCCA_A_TE[s.stato.codice] ?? "Prossimo passo" : "Non tocca a te"}</div>
             <p className="text-muted-foreground">{prossimo(s)}</p>
             {s.stato.codice === "ANALIZZATA" && !s.titolareNome && <ChiDecidePossibile s={s} occupato={occupato} sezione={sezione} />}
             <Decisioni s={s} occupato={occupato} passo={passo} />
@@ -409,14 +419,17 @@ function ProfiliSocial({ s, occupato, sezione, leggiPost }: { s: Scheda; occupat
           <span key={t.social} className="block space-y-1">
             <span className="block font-medium">{t.nome}</span>
             {profili.map((x) => {
-              const segnato = !!x.ultimo_post || !!x.controllato;
+              const post = ultimoPostDi(x as unknown as Record<string, unknown>);
+              const segnato = post.guardato;
               const spenti = segnato && !cambia[x.url];
               const legge = s.letture?.includes(x.url);
               return (
                 <span key={x.url} className="block">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <Link2 url={x.url} testo={x.di === "azienda" ? "pagina dell'azienda" : "profilo del titolare"} />
-                    {x.ultimo_post ? (
+                    {post.letto ? (
+                      <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${postRecente(post.ultimo) ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground"}`}>{post.ultimo ? `Ultimo post: ${giorno(post.ultimo)}` : "Nessun post visibile"}</span>
+                    ) : x.ultimo_post ? (
                       <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"><Check className="h-3 w-3" /> Pubblica · segnato il {giorno(x.ultimo_post)}</span>
                     ) : x.controllato ? (
                       <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground"><X className="h-3 w-3" /> Nessun post da 3 mesi{x.letto_il ? ` · segnato il ${giorno(x.letto_il)}` : ""}</span>
@@ -427,12 +440,12 @@ function ProfiliSocial({ s, occupato, sezione, leggiPost }: { s: Scheda; occupat
                   {aperta && (
                     <span className="mt-1 flex flex-wrap items-center gap-1">
                       <Button size="sm" variant="outline" disabled={occupato || spenti} className={spenti && x.ultimo_post ? "disabled:opacity-100 border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : ""} onClick={() => segna(x, true)}>Pubblica</Button>
-                      <Button size="sm" variant="outline" disabled={occupato || spenti} className={spenti && !x.ultimo_post ? "disabled:opacity-100 border-foreground/40 bg-muted font-semibold" : ""} onClick={() => segna(x, false)}>Nessun post da 3 mesi</Button>
+                      <Button size="sm" variant="outline" disabled={occupato || spenti} className={spenti && x.controllato && !x.ultimo_post ? "disabled:opacity-100 border-foreground/40 bg-muted font-semibold" : ""} onClick={() => segna(x, false)}>Nessun post da 3 mesi</Button>
                       {spenti && <button type="button" className="text-xs text-muted-foreground underline px-1" onClick={() => setCambia((c) => ({ ...c, [x.url]: true }))}>cambia</button>}
                       <Button size="sm" variant="ghost" disabled={occupato} className="text-red-600 dark:text-red-400" onClick={() => sbagliata(x, true)}>Pagina sbagliata</Button>
                     </span>
                   )}
-                  {x.ultimo_post && (
+                  {(x.ultimo_post || x.post_letti_il || legge) && (
                     <span className="mt-1 block text-xs text-muted-foreground">
                       {legge ? (
                         <span className="text-amber-600 dark:text-amber-400">Sto leggendo gli ultimi post…</span>
@@ -448,7 +461,7 @@ function ProfiliSocial({ s, occupato, sezione, leggiPost }: { s: Scheda; occupat
             })}
             {tolte.map((x) => (
               <span key={x.url} className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                <a href={x.url} target="_blank" rel="noreferrer" className="line-through break-all">{x.url.replace(/^https?:\/\/(www\.)?/, "")}</a> pagina sbagliata
+                <a href={x.url} target="_blank" rel="noreferrer" className="line-through break-all">{x.url.replace(/^https?:\/\/(www\.)?/, "")}</a> pagina sbagliata{x.sbagliato_da === "crm" && ` (l'ha tolta il CRM${x.sbagliato_perche ? `: ${x.sbagliato_perche}` : ""})`}
                 {aperta && <button type="button" className="underline" disabled={occupato} onClick={() => sbagliata(x, false)}>era giusta</button>}
               </span>
             ))}
@@ -670,11 +683,11 @@ function AzioniTitolare({ s, occupato, fai }: { s: Scheda; occupato: boolean; fa
   if (c !== "IN_RISCALDAMENTO") return null;
   return (
     <div className="space-y-2">
-      <p className="rounded-md bg-muted/50 p-2 text-xs text-muted-foreground">Seguilo e metti mi piace ai suoi post: lo fai sempre, non serve segnarlo.</p>
+      {tocca(s) && <p className="rounded-md bg-muted/50 p-2 text-xs text-muted-foreground">Seguilo e metti mi piace ai suoi post: lo fai sempre, non serve segnarlo.</p>}
       <CommentiPronti s={s} occupato={occupato} fai={fai} />
       <div className="border-t pt-2 text-xs text-muted-foreground">Un suo segno (basta il primo)</div>
       <div className="flex flex-wrap gap-2">{SEGNI.map((m) => pulsante(m))}</div>
-      {s.stato.esceIl && <p className="text-xs text-muted-foreground">Senza un suo segno esce il {giorno(new Date(s.stato.esceIl))}.</p>}
+      {s.stato.siScriveIl && <p className="text-xs text-muted-foreground">Se non risponde, dal {giorno(s.stato.siScriveIl)} il CRM ti prepara il messaggio.</p>}
     </div>
   );
 }
@@ -690,9 +703,8 @@ function CommentiPronti({ s, occupato, fai }: { s: Scheda; occupato: boolean; fa
   // L'ora di quando si apre la pagina (non a ogni disegno).
   const [ora] = useState(() => Date.now());
   const oggi = ROMA(new Date(ora));
-  const limite = ora - 31 * 86_400_000;
+  const limite = ora - GIORNI_BOZZA_VALIDA * 86_400_000;
   const bozze = (s.persona?.bozze ?? []).filter((b) => (b.stato === "DA_PUBBLICARE" && new Date(b.createdAt).getTime() > limite) || (b.stato === "PUBBLICATA" && b.decisaAt && ROMA(b.decisaAt) === oggi));
-  const pubblica = s.titolareSocial.some((x) => x.ultimo_post);
   const copia = async (b: BozzaPost) => {
     try {
       await navigator.clipboard.writeText(b.testo);
@@ -707,7 +719,7 @@ function CommentiPronti({ s, occupato, fai }: { s: Scheda; occupato: boolean; fa
       <div className="text-xs text-muted-foreground">I suoi ultimi post, con il commento pronto</div>
       {!!s.letture?.length && <p className="text-xs text-amber-600 dark:text-amber-400">Sto leggendo gli ultimi post…</p>}
       {!bozze.length && !s.letture?.length && (
-        <p className="text-xs">{pubblica ? "Nessun post nuovo da commentare: il CRM ricontrolla fra qualche giorno." : "Segna dove pubblica: il CRM legge i suoi post e ti scrive i commenti."}</p>
+        <p className="text-xs">Nessun post nuovo da commentare: il CRM ricontrolla domani mattina.</p>
       )}
       {bozze.map((b) =>
         b.stato === "PUBBLICATA" ? (

@@ -2344,6 +2344,14 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - **Soluzione**: colonna `soluzione` (TEXT) su `difetti_risolti` (cosa cambiare nel sito, dal caso studio) e su
   `schede_azienda` (su misura per l'azienda). Migrazione `20261208200000_soluzioni` (additiva, idempotente). Passa da
   `POST /api/schede/difetti`, dalla sezione `analisi` di `aggiorna_scheda` e da `leggi_scheda`/`difetti_risolti` nel connettore.
+- **Da scaldare senza vicoli ciechi (v3.170)**: `GIORNI_SOCIAL_ATTIVO` = 30 (come `GIORNI_POST_RECENTI`) e
+  `GIORNI_ATTESA_RISPOSTA` = 7 in `stato.ts`: dopo la settimana (assenze escluse) `stradaSenzaPost`, niente più CHIUSA per
+  silenzio calcolata; `siScriveIl` al posto di `esceIl`. La data del post è `ultimoPostDi()` (`social-regole.ts`): vince
+  `post_ultimo` letto dal CRM su `ultimo_post` (giorno del clic). In lista solo con `daScaldareOggi()`. Lettura: `leggiPostDi`
+  (`post-server.ts`) all'inizio del giro, una volta al giorno, coda di 2 (Apify: max 5 corse e 16 GB), scritture in fila;
+  `nonESua()` segna `sbagliato_da: "crm"` sulle pagine di altri (non quelle guardate da Alessio, `giusta` = «era giusta»).
+  `sistemaIndirizzi()`: indirizzo e mail dal sito per le schede in gioco, una volta (`profilo.recapiti_visti`).
+  `SISTEMA_PRIVATO` = messaggio senza le 3 idee quando i social non sono fermi; `negaRecapiti`/`haRecapiti` in `analista-regole.ts`.
 - **Social fermi (v3.160)**: stato `SOCIAL_FERMI` in `stato.ts` (approvata, nessuna mossa, `titolareAttivo` falso e
   `canaleSocialFermi()` = profilo LinkedIn `/in/` del titolare, se no Instagram; senza: `VIA_BNI`). La bozza la scrive
   `preparaMessaggioSocial()` (`catena.ts`, `SISTEMA_SOCIAL`: sito letto con `leggiSito`, 3 idee numerate, niente link,

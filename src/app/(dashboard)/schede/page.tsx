@@ -165,8 +165,8 @@ const FILA = ["TROVATA", "DA_VERIFICARE", "TITOLARE_TROVATO", "ANALIZZATA", "IN_
 const TOCCA_A_TE: Record<string, string> = {
   DA_VERIFICARE: "verifica il titolare",
   ANALIZZATA: "sì o no",
-  IN_RISCALDAMENTO: "scaldalo",
-  SOCIAL_FERMI: "manda il messaggio con 3 idee",
+  IN_RISCALDAMENTO: "commenta, se c'è un commento pronto",
+  SOCIAL_FERMI: "manda il messaggio",
   DA_SCRIVERE: "manda la mail",
   PRONTA_CONTATTO: "manda il messaggio",
   CONTATTATA: "segna la call",
@@ -175,9 +175,9 @@ const USCITE = ["VIA_BNI", "SCARTATA", "CHIUSA"];
 /** Le cose di oggi, nell'ordine della lista del mattino, con il verbo di quello che fai. */
 const TIPI_OGGI = [
   { tipo: "MESSAGGIO", titolo: "Ti hanno risposto: manda il messaggio" },
-  { tipo: "SOCIALE", titolo: "Social fermi: manda il messaggio con 3 idee di post" },
-  { tipo: "MAIL", titolo: "Né LinkedIn né social: manda la mail con 3 difetti e 3 soluzioni" },
-  { tipo: "SCALDARE", titolo: "Da scaldare: commenta e segna" },
+  { tipo: "SOCIALE", titolo: "Scrivi in privato, su LinkedIn o Instagram" },
+  { tipo: "MAIL", titolo: "Manda la mail con i difetti e come si risolvono" },
+  { tipo: "SCALDARE", titolo: "Commenti pronti: pubblicali" },
   { tipo: "APPROVARE", titolo: "Problema trovato: dici sì o no" },
   { tipo: "VERIFICARE", titolo: "Titolare da verificare: guarda il profilo" },
 ];

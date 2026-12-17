@@ -7,11 +7,20 @@
  * post_errore); quella in corso solo in memoria (un processo solo).
  */
 import { ApifyClient } from "apify-client";
+import PQueue from "p-queue";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { chiediJSON, type Schema } from "@/lib/agents/ai";
 import { caricaIstruzioni, proponiBozza } from "@/lib/acquisizione/server";
 import { daRileggere, GIORNI_POST_RECENTI, lettoreDi, postDaApify, postDaCommentare, type PostLetto } from "./post-social";
+import { allineaPersona } from "./server";
+import { vale, vociSocial } from "./social-regole";
+
+/**
+ * v3.170: il piano di Apify regge 5 letture insieme e 16 GB in tutto (una pagina Facebook ne usa 4): oltre, rifiuta. Si
+ * leggono 2 profili per volta, di qualunque scheda; gli altri aspettano in fila.
+ */
+const fila = new PQueue({ concurrency: 2 });
 
 const inCorso = new Map<string, Set<string>>();
 const chiaveUrl = (u: string) => u.replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/^https?:\/\/(www\.|it\.)?/, "").toLowerCase();
@@ -28,7 +37,11 @@ function vociDi(v: unknown): Voce[] {
 }
 
 /** Aggiorna i campi di lettura di un profilo, rileggendo la scheda (altri possono averla cambiata nel frattempo). */
-async function segnaVoce(schedaId: string, url: string, campi: Record<string, unknown>) {
+const scritture = new PQueue({ concurrency: 1 });
+/** Una per volta: due profili della stessa scheda letti insieme si cancellavano i dati a vicenda (v3.170). */
+const segnaVoce = (schedaId: string, url: string, campi: Record<string, unknown>) => scritture.add(() => scriviVoce(schedaId, url, campi));
+
+async function scriviVoce(schedaId: string, url: string, campi: Record<string, unknown>) {
   const s = await db.schedaAzienda.findUnique({ where: { id: schedaId }, select: { titolareSocial: true } });
   if (!s) return;
   const voci = vociDi(s.titolareSocial).map((v) => (chiaveUrl(v.url) === chiaveUrl(url) ? { ...v, ...campi } : v));
@@ -36,31 +49,42 @@ async function segnaVoce(schedaId: string, url: string, campi: Record<string, un
 }
 
 /**
- * Avvia la lettura dei post: del profilo indicato (appena segnato «Pubblica», o «Riprova»), oppure di quelli che
- * pubblicano e non sono stati letti da qualche giorno. Non aspetta: la pagina chiede a che punto è.
+ * Avvia la lettura dei post: del profilo indicato (appena segnato «Pubblica», o «Riprova»), oppure di quelli non ancora
+ * letti oggi. Non aspetta: la pagina chiede a che punto è.
  */
 export async function avviaLetture(schedaId: string, url?: string | null): Promise<string[]> {
+  return (await avvia(schedaId, url)).map((x) => x.url);
+}
+
+/** v3.170: come `avviaLetture`, ma aspetta la fine (il giro del mattino: dopo si sa se scaldare o scrivere). */
+export async function leggiPostDi(schedaId: string): Promise<string[]> {
+  const avviate = await avvia(schedaId);
+  await Promise.all(avviate.map((x) => x.fatta));
+  return avviate.map((x) => x.url);
+}
+
+async function avvia(schedaId: string, url?: string | null): Promise<{ url: string; fatta: Promise<void> }[]> {
   const s = await db.schedaAzienda.findUnique({
     where: { id: schedaId },
-    select: { id: true, titolareSocial: true, personaId: true, titolareNome: true, lead: { select: { name: true, category: true } } },
+    select: { id: true, titolareSocial: true, personaId: true, titolareNome: true, lead: { select: { name: true, category: true, address: true, website: true } } },
   });
   if (!s?.personaId) return [];
-  const voci = vociDi(s.titolareSocial).filter((v) => (url ? chiaveUrl(v.url) === chiaveUrl(url) && !!v.ultimo_post && !!lettoreDi(v.social, v.url) : daRileggere(v)));
+  const voci = vociDi(s.titolareSocial).filter((v) => vale(v) && (url ? chiaveUrl(v.url) === chiaveUrl(url) && !!lettoreDi(v.social, v.url) : daRileggere(v)));
   const attive = inCorso.get(schedaId) ?? new Set<string>();
   inCorso.set(schedaId, attive);
-  const avviate: string[] = [];
+  const avviate: { url: string; fatta: Promise<void> }[] = [];
   for (const v of voci) {
     if (attive.has(v.url)) continue;
     attive.add(v.url);
-    avviate.push(v.url);
-    const azienda = { nome: s.lead.name, settore: s.lead.category, titolare: s.titolareNome };
-    void leggiProfilo(schedaId, s.personaId, v, azienda)
+    const azienda = { nome: s.lead.name, settore: s.lead.category, titolare: s.titolareNome, indirizzo: s.lead.address, sito: s.lead.website };
+    const fatta = leggiProfilo(schedaId, s.personaId, v, azienda)
       .catch(async (err) => {
         const msg = err instanceof Error ? err.message : String(err);
         console.error(`[post-social] scheda ${schedaId} ${v.url}: ${msg}`);
         await segnaVoce(schedaId, v.url, { post_letti_il: new Date().toISOString(), post_errore: msg.slice(0, 300) }).catch(() => {});
       })
-      .finally(() => attive.delete(v.url));
+      .finally(() => void attive.delete(v.url));
+    avviate.push({ url: v.url, fatta });
   }
   return avviate;
 }
@@ -69,6 +93,8 @@ interface Azienda {
   nome: string;
   settore: string | null;
   titolare: string | null;
+  indirizzo: string | null;
+  sito: string | null;
 }
 
 async function leggiProfilo(schedaId: string, personaId: string, v: Voce, azienda: Azienda): Promise<void> {
@@ -77,13 +103,26 @@ async function leggiProfilo(schedaId: string, personaId: string, v: Voce, aziend
   const token = process.env.APIFY_TOKEN;
   if (!token) throw new Error("Manca APIFY_TOKEN: senza, il CRM non può leggere i post.");
   const client = new ApifyClient({ token });
-  const run = await client.actor(lettore.attore).call(lettore.input, { waitSecs: 240, log: null });
+  const run = await fila.add(() => client.actor(lettore.attore).call(lettore.input, { waitSecs: 240, log: null }), { throwOnTimeout: true });
   // v3.166: mentre il CRM leggeva, Alessio può aver segnato la pagina come sbagliata: niente commenti.
   const adesso = await db.schedaAzienda.findUnique({ where: { id: schedaId }, select: { titolareSocial: true } });
   if (!vociDi(adesso?.titolareSocial).some((x) => chiaveUrl(x.url) === chiaveUrl(v.url) && x.sbagliato !== true)) return;
   if (run.status !== "SUCCEEDED") throw new Error(`La lettura dei post non è riuscita (${run.status}). Riprova più tardi.`);
   const { items } = await client.dataset(run.defaultDatasetId).listItems({ limit: 20 });
   const letti = postDaApify(v.social, items);
+
+  // v3.170: una pagina trovata dal CRM e mai guardata da Alessio può essere di un altro (SELAS Srl, segnaletica: un'azienda
+  // americana su LinkedIn e un'associazione su Facebook). Prima di scriverci un commento si controlla di chi è.
+  if (letti.length && v.controllato !== true && !v.ultimo_post && v.giusta !== true && v.sua !== true) {
+    const perche = await nonESua(azienda, v, letti);
+    if (perche) {
+      await segnaVoce(schedaId, v.url, { sbagliato: true, sbagliato_da: "crm", sbagliato_perche: perche.slice(0, 200), post_letti_il: new Date().toISOString(), post_errore: null });
+      const dopo = await db.schedaAzienda.findUnique({ where: { id: schedaId }, select: { titolareSocial: true } });
+      await allineaPersona(personaId, vociSocial(dopo?.titolareSocial));
+      return;
+    }
+    await segnaVoce(schedaId, v.url, { sua: true });
+  }
 
   const [bozze, commentati] = await Promise.all([
     db.bozzaCommento.findMany({ where: { personaId, tipo: "COMMENTO" }, select: { postUrl: true, estratto: true } }),
@@ -109,6 +148,30 @@ async function leggiProfilo(schedaId: string, personaId: string, v: Voce, aziend
     post_ultimo: ultimo?.toISOString() ?? null,
     post_errore: null,
   });
+}
+
+const SCHEMA_DI_CHI: Schema = {
+  type: "object",
+  properties: {
+    di_un_altro: { type: "boolean", description: "true solo se la pagina è chiaramente di un'altra azienda, associazione o persona" },
+    perche: { type: "string", description: "Di chi è la pagina, in una frase; vuoto se è la loro" },
+  },
+  required: ["di_un_altro", "perche"],
+};
+
+/** La pagina è di qualcun altro? Il perché, o null se è la loro o non si può dire. */
+async function nonESua(azienda: Azienda, v: Voce, post: PostLetto[]): Promise<string | null> {
+  const ai = await chiediJSON<{ di_un_altro: boolean; perche: string }>({
+    sistema: `Controlli se una pagina social trovata su Google è davvero di un'azienda italiana. Confronta il mestiere, il nome e la zona con quello che dicono i post. Rispondi che è di un altro SOLO se è chiaro: un mestiere che non c'entra, un'associazione, un'azienda estera, un omonimo. Post generici (auguri, foto senza testo, offerte, notizie) non bastano a dire che è di un altro.`,
+    testo: [
+      `AZIENDA: ${azienda.nome}${azienda.settore ? ` (${azienda.settore})` : ""}${azienda.indirizzo ? `, ${azienda.indirizzo}` : ""}${azienda.sito ? `, sito ${azienda.sito}` : ""}${azienda.titolare ? `, titolare ${azienda.titolare}` : ""}`,
+      `PAGINA ${v.social.toUpperCase()}: ${v.url}${v.di === "azienda" ? "" : " (profilo del titolare)"}`,
+      ...post.slice(0, 3).map((p, i) => `POST ${i + 1} (${p.quando.toISOString().slice(0, 10)}): ${p.testo.slice(0, 800) || p.descrizione || "(solo foto)"}`),
+    ].join("\n\n"),
+    schema: SCHEMA_DI_CHI,
+    maxTokens: 300,
+  });
+  return ai.dati.di_un_altro ? ai.dati.perche.trim() || "I post parlano di un'altra attività." : null;
 }
 
 const SCHEMA: Schema = {

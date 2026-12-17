@@ -21,6 +21,7 @@ import {
   type Controllo,
   type DifettoDaControllare,
   type PaginaLetta,
+  haRecapiti,
   type Presenza,
 } from "./analista-regole";
 import { NOMI_VOCE, VOCI, type Voce } from "./stato";
@@ -39,7 +40,7 @@ function testoDi(html: string): string {
 /** Le pagine del sito che servono: la home e fino a 6 pagine interne su chi sono, cosa fanno, cosa hanno fatto. */
 export async function leggiSito(website: string): Promise<PaginaLetta[]> {
   const home = await scaricaPagina(website);
-  const taglia = (url: string, t: string): PaginaLetta => ({ url, testo: t.slice(0, MAX_TESTO_PAGINA), troncata: t.length > MAX_TESTO_PAGINA });
+  const taglia = (url: string, t: string, html: string): PaginaLetta => ({ url, testo: t.slice(0, MAX_TESTO_PAGINA), troncata: t.length > MAX_TESTO_PAGINA, recapiti: haRecapiti(t) || /href=["'](?:tel|mailto):/i.test(html) });
   let htmlHome = home.html;
   let testoHome = testoDi(htmlHome);
   // v3.146: un sito fatto col JavaScript (Wix, React…) dà quasi niente all'HTML: si apre col browser del server.
@@ -52,11 +53,20 @@ export async function leggiSito(website: string): Promise<PaginaLetta[]> {
       testoHome = r.testo.replace(/\s+/g, " ").trim();
     }
   }
-  const pagine: PaginaLetta[] = [taglia(home.url, testoHome)];
+  const pagine: PaginaLetta[] = [taglia(home.url, testoHome, htmlHome)];
   const $ = cheerio.load(htmlHome);
   const link = new Map<string, string>();
+  let contatti: string | null = null;
   $("a[href]").each((_, a) => {
     const h = $(a).attr("href") ?? "";
+    if (!contatti && /contatt|contact/i.test(`${h} ${$(a).text()}`)) {
+      try {
+        const u = new URL(h, home.origin);
+        if (u.origin === home.origin && u.pathname.length > 1) contatti = u.origin + u.pathname;
+      } catch {
+        /* link non valido */
+      }
+    }
     if (!PAGINE_DA_LEGGERE.test(`${h} ${$(a).text()}`)) return;
     try {
       const u = new URL(h, home.origin);
@@ -76,7 +86,15 @@ export async function leggiSito(website: string): Promise<PaginaLetta[]> {
       const r = await leggiPaginaPubblica(url, 2500).catch(() => null);
       if (r) testo = r.testo.replace(/\s+/g, " ").trim();
     }
-    if (testo.length > 150) pagine.push(taglia(url, testo));
+    if (testo.length > 150) pagine.push(taglia(url, testo, h ?? ""));
+  }
+  // v3.170: la pagina contatti si legge sempre. Senza, il CRM diceva che mancavano telefono e mail di una pagina mai
+  // aperta (SELAS, Wap Style). Se c'è ma non si legge, non si può dire che i recapiti mancano.
+  if (contatti && !pagine.some((p) => p.url === contatti)) {
+    const h = await scaricaTesto(contatti);
+    const testo = h ? testoDi(h) : "";
+    if (testo.length > 50) pagine.push(taglia(contatti, testo, h ?? ""));
+    else pagine[0].recapiti = true;
   }
   return pagine;
 }

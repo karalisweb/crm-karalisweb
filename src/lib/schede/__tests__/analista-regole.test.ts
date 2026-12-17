@@ -10,6 +10,8 @@ import {
   type Controllo,
   type DifettoDaControllare,
   type PaginaLetta,
+  haRecapiti,
+  negaRecapiti,
 } from "../analista-regole";
 
 const pagine: PaginaLetta[] = [
@@ -163,5 +165,22 @@ describe("soluzioneDi", () => {
     expect(soluzioneDi({ difetto: zeta, controllo: sì("d-zeta", { soluzione: "Nella pagina Chi siamo, i nomi di chi segue i cantieri" }) })).toBe("Nella pagina Chi siamo, i nomi di chi segue i cantieri");
     expect(soluzioneDi({ difetto: zeta, controllo: sì("d-zeta", { soluzione: " " }) })).toBe("Nome e ruolo delle persone nella pagina Chi siamo.");
     expect(soluzioneDi({ difetto: { ...zeta, soluzione: null }, controllo: sì("d-zeta") })).toBeNull();
+  });
+});
+
+describe("v3.170: recapiti che ci sono", () => {
+  const frase = "Nella pagina dei contatti non inserite alcun recapito telefonico o indirizzo email, ma indicate solo l'indirizzo fisico «Via Olbia, 3»";
+  it("riconosce la frase e i recapiti", () => {
+    expect(negaRecapiti(frase)).toBe(true);
+    expect(negaRecapiti("Il sito non si adatta al telefono: la pagina si apre rimpicciolita.")).toBe(false);
+    expect(negaRecapiti("Nella home non compare nessuna persona, ma solo «ricontattato il prima possibile».")).toBe(false);
+    for (const t of ["Geom. Rossi 347/4212512", "tel 070 721593", "info@selassrl.it", "+39 071913595"]) expect(haRecapiti(t)).toBe(true);
+    expect(haRecapiti("P. IVA 00243290921, dal 1987 in Sardegna")).toBe(false);
+  });
+  it("SELAS: il telefono c'è, il difetto non vale", () => {
+    const c = { difettoRisoltoId: "", presente: "sì" as const, frase, citazione: "", pagina: "https://selassrl.it/contacts.html", mancanza: true };
+    const testo = "Contatti Via Olbia, 3 Quartu Sant'Elena";
+    expect(verificaControllo(c, [{ url: c.pagina, testo: `${testo} 347/4212512` }]).ok).toBe(false);
+    expect(verificaControllo(c, [{ url: c.pagina, testo, recapiti: true }]).ok).toBe(false);
   });
 });

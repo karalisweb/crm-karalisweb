@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chiaveProfilo, diChiE, eDelSocial, problemiDi, unisciSocial, vale, type VoceSocial } from "../social-regole";
+import { chiaveProfilo, daScaldareOggi, diChiE, eDelSocial, problemiDi, ultimoPostDi, unisciSocial, vale, type VoceSocial } from "../social-regole";
 import { componiMessaggio, messaggioSocialValido, MAX_INSTAGRAM, pezziMancanti } from "../catena-regole";
 
 const fb: VoceSocial = { social: "facebook", url: "https://www.facebook.com/corecostruzioni", di: "azienda", controllato: true, ultimo_post: null };
@@ -89,4 +89,45 @@ describe("il messaggio a pezzi (v3.166)", () => {
     expect(pezziMancanti({ ...p, soluzione: " " }, false)).toBe("manca come si risolve");
     expect(pezziMancanti({ ...p, idee: ["uno"] }, false)).toMatch(/devono essere 3/);
   });
+});
+
+describe("v3.170: la data vera dell'ultimo post", () => {
+  const OGGI = new Date("2026-12-17T10:00:00Z");
+  const base = { difetto: null, soluzione: null, osservazioni: [] };
+  // Wap Style: Alessio ha premuto «Pubblica» l'8/12, ma l'ultimo post è del 10 ottobre.
+  const wap: VoceSocial = { ...fb, ultimo_post: "2026-12-08T11:00:00.000Z", post_letti_il: "2026-12-14T09:00:00.000Z", post_ultimo: "2026-10-10T09:00:00.000Z" };
+  it("vince quella letta dal CRM, non il giorno del clic", () => {
+    expect(ultimoPostDi(wap)).toEqual({ ultimo: new Date("2026-10-10T09:00:00.000Z"), guardato: true, letto: true });
+    expect(ultimoPostDi({ ...fb, controllato: false }).guardato).toBe(false);
+  });
+  it("una lettura fallita non vale come «guardata»; se prima era riuscita resta la data di prima", () => {
+    expect(ultimoPostDi({ ...fb, controllato: false, post_letti_il: "2026-12-17T08:00:00Z", post_errore: "x" }).guardato).toBe(false);
+    expect(ultimoPostDi({ ...wap, post_errore: "x" }).letto).toBe(true);
+  });
+  it("il problema dice la data vera, mai «più di 3 mesi» per un post di 2 mesi fa", () => {
+    const [p] = problemiDi({ ...base, social: [wap, ig] }, OGGI);
+    expect(p.fatto).toBe("Facebook: l'ultimo post è del 10 ottobre.");
+    expect(problemiDi({ ...base, social: [{ ...wap, post_ultimo: "2024-03-11T09:00:00Z" }] }, OGGI)[0].fatto).toBe("Facebook: l'ultimo post è dell'11 marzo 2024.");
+  });
+  it("se pubblica, o se non si sa, non si dice che è fermo", () => {
+    expect(problemiDi({ ...base, social: [{ ...wap, post_ultimo: "2026-12-04T09:00:00Z" }, ig] }, OGGI)).toEqual([]);
+    expect(problemiDi({ ...base, social: [wap, { ...ig, controllato: false }] }, OGGI)).toEqual([]);
+    expect(problemiDi({ ...base, social: [{ ...fb, controllato: false, post_letti_il: "2026-12-17T08:00:00Z", post_ultimo: null }] }, OGGI)).toEqual([]);
+  });
+  it("in lista solo con un commento pronto, o una pagina che il CRM non riesce a leggere", () => {
+    const pronta = { stato: "DA_PUBBLICARE", createdAt: new Date("2026-12-10") };
+    expect(daScaldareOggi([wap], [pronta], OGGI)).toBe(true);
+    expect(daScaldareOggi([wap], [{ ...pronta, stato: "PUBBLICATA" }], OGGI)).toBe(false);
+    expect(daScaldareOggi([wap], [{ ...pronta, createdAt: new Date("2026-10-10") }], OGGI)).toBe(false);
+    expect(daScaldareOggi([{ ...fb, controllato: false }], [], OGGI)).toBe(false);
+    expect(daScaldareOggi([{ ...fb, controllato: false, post_letti_il: "2026-12-17T08:00:00Z", post_errore: "x" }], [], OGGI)).toBe(true);
+  });
+});
+
+it("v3.170: il messaggio a chi pubblica non ha le 3 idee di post", () => {
+  const p = { saluto: "Ciao Matteo, sono Alessio.", scena: "Un cliente apre il sito.", problema_sito: "Non capisce cosa fate.", soluzione: "Si scrive chiaro.", idee: [], proposta: "Ci sentiamo venti minuti?" };
+  expect(pezziMancanti(p, true, false)).toBeNull();
+  expect(pezziMancanti(p, true)).toMatch(/idee/);
+  expect(componiMessaggio(p)).not.toContain("3 post");
+  expect(messaggioSocialValido(componiMessaggio(p), "instagram", false)).toBeNull();
 });

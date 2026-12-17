@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailNelleFonti, fontiDellaPersona, messaggioValido, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti } from "../catena-regole";
+import { emailNelleFonti, fontiDellaPersona, indirizzoNelleFonti, soloZona, messaggioValido, profiloDaRisultati, sceltaEmail, socialAziendaDaLink, titolareDaFonti } from "../catena-regole";
 
 const f = (url: string, testo: string, delSito = false, titolo = "") => ({ url, titolo, testo, delSito });
 const AZ = "Acqualine Piscine Srl";
@@ -96,5 +96,24 @@ describe("profiloDaRisultati (v3.156: i tre social dell'azienda)", () => {
   });
   it("un nome troppo corto non si cerca (troppi omonimi)", () => {
     expect(profiloDaRisultati("facebook", [r("https://www.facebook.com/abc", "ABC")], "ABC srl")).toBeNull();
+  });
+});
+
+describe("v3.170: Deltasegnaletica", () => {
+  it("mail in .it e sito in .com con lo stesso nome: è la loro; un altro nome no", () => {
+    expect(sceltaEmail(["info@deltasegnaletica.it"], "https://deltasegnaletica.com", null)).toBe("info@deltasegnaletica.it");
+    expect(sceltaEmail(["info@studioweb.it"], "https://deltasegnaletica.com", null)).toBeNull();
+    expect(sceltaEmail(["info@dicoedilizia.com"], "https://dicoediliziasrl.com", null)).toBe("info@dicoedilizia.com");
+    expect(sceltaEmail(["info@deltasegnaletica.com", "x@deltasegnaletica.it"], "https://deltasegnaletica.com", null)).toBe("info@deltasegnaletica.com");
+  });
+  it("l'indirizzo si legge dal sito", () => {
+    expect(indirizzoNelleFonti(["Home", "inoltrate. Delta Segnaletica s.r.l. Via Marconi 69 60015 Falconara Marittima (AN) - Telefono +39 071913595"])).toBe("Via Marconi 69, 60015 Falconara Marittima (AN)");
+    expect(indirizzoNelleFonti(["sede Via Guglielmo Marconi 69, 60015 Falconara Marittima - AN. Inviando"])).toBe("Via Guglielmo Marconi 69, 60015 Falconara Marittima (AN)");
+    expect(indirizzoNelleFonti(["Lavoriamo a Cagliari e provincia, tel 0709912345"])).toBeNull();
+  });
+  it("la zona cercata non è un indirizzo", () => {
+    expect(soloZona({ source: "google_search", address: "Cagliari" })).toBe(true);
+    expect(soloZona({ source: "google_search", address: "Via Marconi 69, 60015 Falconara Marittima (AN)" })).toBe(false);
+    expect(soloZona({ source: "google_maps", address: "Cagliari" })).toBe(false);
   });
 });

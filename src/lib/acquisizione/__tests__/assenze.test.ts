@@ -33,11 +33,12 @@ describe("Assenze (v3.162)", () => {
   it("anche il titolare di una scheda azienda", () => {
     const passi = [{ tipo: "APPROVATA", quando: d("2026-12-01T08:00:00Z") }];
     const social = [{ social: "instagram", url: "https://instagram.com/x", ultimoPost: d("2026-12-01T08:00:00Z") }];
-    const i = [{ tipo: "COMMENTO", quando: d("2026-12-01T09:00:00Z") }];
-    expect(statoScheda(passi, social, i, d("2026-12-30T09:00:00Z"), []).codice).toBe("CHIUSA");
-    const s = statoScheda(passi, social, i, d("2026-12-30T09:00:00Z"), PAUSA);
+    // v3.170: si aspetta una settimana; se cade mentre è via, il messaggio si prepara dopo il rientro.
+    const i = [{ tipo: "COMMENTO", quando: d("2026-12-18T09:00:00Z") }];
+    expect(statoScheda(passi, social, i, d("2026-12-26T09:00:00Z"), []).codice).toBe("SOCIAL_FERMI");
+    const s = statoScheda(passi, social, i, d("2026-12-26T09:00:00Z"), PAUSA);
     expect(s.codice).toBe("IN_RISCALDAMENTO");
-    expect(s.esceIl).toEqual(d("2027-01-19T09:00:00Z"));
+    expect(s.siScriveIl).toEqual(d("2027-01-15T09:00:00Z"));
   });
 
   it("situazione: prima, durante, al rientro, dopo una settimana", () => {

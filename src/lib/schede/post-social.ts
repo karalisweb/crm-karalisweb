@@ -22,8 +22,6 @@ export interface PostLetto {
 export const GIORNI_POST_RECENTI = 30;
 /** Quanti post per profilo al massimo (e quanti ne chiede la lettura). */
 export const POST_PER_PROFILO = 3;
-/** Ogni quanto si rilegge un profilo che pubblica, quando Alessio apre la scheda. */
-export const GIORNI_TRA_LE_LETTURE = 3;
 /** Un post con meno testo di così non dà niente da commentare. */
 const TESTO_MINIMO = 30;
 
@@ -132,9 +130,14 @@ export function postDaCommentare(post: PostLetto[], gia: { url: string; testo?: 
   return scelti;
 }
 
-/** Da rileggere: pubblica (segnato), si sa leggere, e non letto negli ultimi giorni. */
-export function daRileggere(p: { social: string; url: string; ultimo_post?: unknown; post_letti_il?: unknown }, oggi = new Date()): boolean {
-  if (!p.ultimo_post || !lettoreDi(p.social, p.url)) return false;
+const giornoDi = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+
+/**
+ * Da leggere oggi (v3.170: una volta al giorno, al primo giro del mattino; prima solo quando Alessio apriva la scheda e
+ * solo se aveva segnato «Pubblica»). Non si leggono le pagine dove Alessio ha detto «Nessun post da 3 mesi».
+ */
+export function daRileggere(p: { social: string; url: string; ultimo_post?: unknown; controllato?: unknown; post_letti_il?: unknown }, oggi = new Date()): boolean {
+  if ((p.controllato === true && !p.ultimo_post) || !lettoreDi(p.social, p.url)) return false;
   const letto = quando(p.post_letti_il);
-  return !letto || oggi.getTime() - letto.getTime() >= GIORNI_TRA_LE_LETTURE * 86_400_000;
+  return !letto || giornoDi(letto) !== giornoDi(oggi);
 }

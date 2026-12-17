@@ -12,9 +12,9 @@ export type TipoVoce = (typeof TIPI_VOCE)[number];
 
 export const NOMI_VOCE_LISTA: Record<TipoVoce, string> = {
   MESSAGGIO: "Messaggi di primo contatto da mandare",
-  SOCIALE: "Social fermi: messaggi con 3 idee di post",
-  MAIL: "Niente LinkedIn né social: mail con 3 difetti e 3 soluzioni",
-  SCALDARE: "Titolari da scaldare",
+  SOCIALE: "Messaggi in privato da mandare (LinkedIn o Instagram)",
+  MAIL: "Mail da mandare, con i difetti e come si risolvono",
+  SCALDARE: "Commenti pronti da pubblicare",
   APPROVARE: "Schede nuove: sì o no",
   VERIFICARE: "Titolari da verificare su LinkedIn",
 };
@@ -36,6 +36,8 @@ export interface SchedaPerLista {
   stato: CodiceScheda;
   /** Per il messaggio: senza bozza non è ancora pronto da mandare. */
   haBozza: boolean;
+  /** v3.170: per «Da scaldare»: c'è un commento pronto, o una pagina che il CRM non riesce a leggere. Se no non tocca a lui. */
+  daScaldare?: boolean;
   /** Più vecchia prima, a parità di tipo. */
   da: Date;
 }
@@ -65,6 +67,7 @@ export function listaDelMattino(schede: SchedaPerLista[], massimo = MINUTI_AL_GI
       senzaBozza++;
       continue;
     }
+    if (tipo === "SCALDARE" && s.daScaldare === false) continue;
     tutte.push({ tipo, schedaId: s.id, minuti: MINUTI_VOCE[tipo], da: s.da });
   }
   tutte.sort((a, b) => TIPI_VOCE.indexOf(a.tipo) - TIPI_VOCE.indexOf(b.tipo) || a.da.getTime() - b.da.getTime());

@@ -26,7 +26,7 @@ import {
 } from "./stato";
 import { listaDelMattino, NOMI_VOCE_LISTA } from "./lista";
 import { emailValida } from "./mail-regole";
-import { chiaveProfilo, eDelSocial, NOMI_SOCIAL, unisciSocial, vale, vociSocial, type VoceSocial } from "./social-regole";
+import { chiaveProfilo, daScaldareOggi, eDelSocial, NOMI_SOCIAL, ultimoPostDi, unisciSocial, vale, vociSocial, type VoceSocial } from "./social-regole";
 
 export class ErroreSchede extends Error {
   constructor(public status: number, messaggio: string) {
@@ -119,13 +119,13 @@ export function socialDi(v: unknown): SocialTitolare[] {
   return vociSocial(v)
     .filter(vale)
     .map((x) => {
-      const d = pulisci(x.ultimo_post) ? new Date(String(x.ultimo_post)) : null;
+      const p = ultimoPostDi(x);
       return {
         social: String(x.social ?? ""),
         url: String(x.url ?? ""),
-        ultimoPost: d && !Number.isNaN(d.getTime()) ? d : null,
+        ultimoPost: p.ultimo,
         di: x.di === "azienda" ? ("azienda" as const) : ("titolare" as const),
-        controllato: x.controllato === true,
+        controllato: p.guardato,
       };
     });
 }
@@ -263,6 +263,8 @@ function socialValido(x: Record<string, unknown> | undefined, i: number, daAless
     ultimo_post: pulisci(x?.ultimo_post) ? data(x?.ultimo_post, `social[${i}].ultimo_post`).toISOString() : null,
     controllato: x?.controllato === true || !!pulisci(x?.ultimo_post),
     letto_il,
+    // v3.170: «era giusta» di Alessio: il CRM non rimette in dubbio di chi è la pagina.
+    ...(daAlessio && x?.sbagliato === false && { giusta: true }),
   };
 }
 
@@ -270,7 +272,7 @@ function socialValido(x: Record<string, unknown> | undefined, i: number, daAless
  * v3.166: cambiate le pagine, cambiano anche i profili della persona da scaldare (solo se è nata dalla scheda): via
  * quelli sbagliati, dentro quelli giusti; i commenti pronti sui post di una pagina sbagliata si scartano.
  */
-async function allineaPersona(personaId: string, voci: VoceSocial[]): Promise<void> {
+export async function allineaPersona(personaId: string, voci: VoceSocial[]): Promise<void> {
   const p = await db.persona.findUnique({ where: { id: personaId }, select: { fonte: true, ruolo: true, linkedinUrl: true, instagramUrl: true, facebookUrl: true } });
   if (!p || p.fonte !== "scheda") return;
   const sbagliate = voci.filter((v) => v.sbagliato === true);
@@ -548,7 +550,7 @@ export async function listaDelMattinoSchede(oggi = new Date(), massimo?: number)
   const assenze = await caricaAssenze();
   const conStato = new Map(tutte.map((s) => [s.id, { s, stato: calcola(s, oggi, assenze) }]));
   const lista = listaDelMattino(
-    [...conStato.values()].map(({ s, stato }) => ({ id: s.id, stato: stato.codice, haBozza: !!s.bozzaMessaggio && (stato.codice !== "DA_SCRIVERE" || s.messaggioSocial === "email"), da: s.passi.at(-1)?.quando ?? s.createdAt })),
+    [...conStato.values()].map(({ s, stato }) => ({ id: s.id, stato: stato.codice, haBozza: !!s.bozzaMessaggio && (stato.codice !== "DA_SCRIVERE" || s.messaggioSocial === "email"), daScaldare: daScaldareOggi(vociSocial(s.titolareSocial), s.persona?.bozze ?? [], oggi), da: s.passi.at(-1)?.quando ?? s.createdAt })),
     massimo,
   );
   return {
