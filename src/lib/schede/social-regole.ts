@@ -157,7 +157,7 @@ export function problemiDi(d: DatiProblemi, oggi = new Date()): Problema[] {
     const quando = ultima.ultimo!.toLocaleDateString("it-IT", { day: "numeric", month: "long", ...(ultima.ultimo!.getFullYear() !== oggi.getFullYear() && { year: "numeric" }), timeZone: "Europe/Rome" });
     out.push({
       fatto: `${NOMI_SOCIAL[ultima.x.social] ?? ultima.x.social}: l'ultimo post è ${/^(8|11)\b/.test(quando) ? "dell'" : "del "}${quando}.`,
-      succede: "Chi sente il vostro nome apre la pagina per vedere i lavori, trova tutto fermo a quel giorno e si chiede se siete ancora aperti. Poi chiama quello che i lavori li mostra.",
+      succede: "Chi sente il vostro nome apre la pagina per vedere i lavori, trova tutto fermo e si chiede se siete ancora aperti. Poi chiama quello che i lavori li mostra.",
       soluzione: "Si ripubblica partendo dai lavori che fate già: voi mandate le foto dal telefono, noi scegliamo cosa pubblicare, scriviamo i testi e pubblichiamo.",
       prova: ultima.x.url ?? null,
     });
