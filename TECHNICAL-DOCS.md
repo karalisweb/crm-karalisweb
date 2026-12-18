@@ -2355,6 +2355,9 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
 - **Togli dalla lista (v3.172)**: `TogliDallaLista` in `schede/[id]/page.tsx`, negli stati `SI_TOGLIE` (IN_RISCALDAMENTO,
   SOCIAL_FERMI, DA_SCRIVERE, PRONTA_CONTATTO, CONTATTATA): registra `USCITA` con esito `ALTRO` e la nota via
   `POST /api/acquisizione/fatto` → `statoScheda` dà CHIUSA, motivo USCITA («tolta dalla lista» in `NOMI_MOTIVO_SCHEDA`).
+- **Citazioni corte nelle mail (v3.172.0)**: `mail-regole.ts` `PAROLE_CITAZIONE = 12`, `accorciaCitazioni` (applicata ai
+  FATTI in `preparaMail` prima di darli all'AI), `citazioneLunga` (oltre 15 parole tra «»: `mailNonValida` respinge e
+  `mailDaRifare` fa riscrivere la bozza nel giro). Test in `mail-regole.test.ts`.
 - **Mail: niente lavori negati e niente spunto ricopiato (v3.171)**: in `mail-regole.ts` `NEGA_LAVORI` (respinge un difetto
   che dice che mancano lavori/cantieri/realizzazioni/referenze se il suo FATTO non lo dice; esclusi i fatti dei social) e
   `ricopiaSpunto()` (8 parole di fila uguali alla frase `COSA_SUCCEDE`/`succede` passata come spunto). `mailNonValida()` ha il

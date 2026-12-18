@@ -23,6 +23,12 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
   se vuoi, il perché. L'azienda diventa «Chiusa · tolta dalla lista», esce da Oggi, il CRM non le prepara più niente e
   resta in «Tutto il resto». Spiegato anche nella Guida.
 
+### Fixed
+- **Citazioni corte nelle mail con i difetti** (Alessio, 18/12: "Sì, accorciale", dopo la mail di Cedim con un elenco di
+  20 luoghi copiato dal sito). Tra «» al massimo 12 parole: chi scrive la mail riceve i fatti con le citazioni già
+  accorciate, una mail con una citazione oltre le 15 parole si rifà, e una bozza così non ancora mandata il giro la
+  riscrive. Le 6 mail in attesa il 18/12 erano già sotto il limite. Il codice è uscito insieme a «Togli dalla lista».
+
 ## [3.171.0] - 2026-12-18
 
 ### Fixed
