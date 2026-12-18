@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { componiMail, difettiMailDi, difettiMisurati, difettoDaiTestiNo, dividiMail, emailValida, linkMail, mailDaRifare, mailNonValida, nega, NEGA_LAVORI, scegliDifetti, unisciMail, type DatiMisurati, type DifettoMail, type PezziMail } from "../mail-regole";
+import { accorciaCitazioni, citazioneLunga, componiMail, difettiMailDi, difettiMisurati, difettoDaiTestiNo, dividiMail, emailValida, linkMail, mailDaRifare, mailNonValida, nega, NEGA_LAVORI, scegliDifetti, unisciMail, type DatiMisurati, type DifettoMail, type PezziMail } from "../mail-regole";
 import { emailNelleFonti, nomePerSaluto } from "../catena-regole";
 import { COSA_SUCCEDE } from "../social-regole";
 import { statoScheda, stradaSenzaPost, type SocialTitolare } from "../stato";
@@ -149,5 +149,24 @@ describe("v3.171: le mail del 17/12 ricontrollate sui siti", () => {
   });
   it("la frase fissa sulle prove non dice più che i lavori mancano", () => {
     expect(NEGA_LAVORI.test(COSA_SUCCEDE.prove_visibili)).toBe(false);
+  });
+});
+
+describe("citazioni lunghe (v3.171.1, Cedim)", () => {
+  const ELENCO = "Nella home citate diversi luoghi come «All Quartucciu Via Nievo Capannone Macchiareddu Assemini 2 Largo Carlo Felice Ca Via Mameli Ca Capannone Assemini Condominio Cagliari Impianti sportivi Assemini Provincia Medio-Campidano Scuole Guspini», ma i cantieri non sono raccontati.";
+  it("riconosce la citazione lunga, non quella corta", () => {
+    expect(citazioneLunga(ELENCO)).toBe(true);
+    expect(citazioneLunga("Legge solo la frase «Siamo professionisti con esperienza nella progettazione e nella costruzione»")).toBe(false);
+  });
+  it("accorcia a 12 parole con i puntini e lascia le corte", () => {
+    const a = accorciaCitazioni(ELENCO);
+    expect(a).toContain("«All Quartucciu Via Nievo Capannone Macchiareddu Assemini 2 Largo Carlo Felice Ca…»");
+    expect(citazioneLunga(a)).toBe(false);
+    expect(accorciaCitazioni("c'è scritto «Lavora con noi»")).toBe("c'è scritto «Lavora con noi»");
+  });
+  it("la mail con l'elenco intero non passa e una bozza così si riscrive", () => {
+    const p = { oggetto: "Il sito di Cedim", apertura: "Sono Alessio Loi.", difetti: [{ titolo: "Cantieri", problema: `Una famiglia legge ${ELENCO.slice(ELENCO.indexOf("«"))} e chiude la pagina.`, soluzione: "Raccontate i cantieri." }], proposta: "Ci sentiamo venti minuti?" };
+    expect(mailNonValida(p, 1)).toMatch(/troppo lunga: tra «» al massimo 12/);
+    expect(mailDaRifare(componiMail(p, null))).toBe(true);
   });
 });

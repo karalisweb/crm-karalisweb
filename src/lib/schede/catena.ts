@@ -34,7 +34,7 @@ import { negaRecapiti } from "./analista-regole";
 import { leggiPostDi } from "./post-server";
 import { canaleSocialFermi, fontiDistinte } from "./stato";
 import { problemiDi, voceDelDifetto, vociSocial, type Problema } from "./social-regole";
-import { componiMail, difettiMailDi, mailDaRifare, mailNonValida, QUANTI_DIFETTI, scegliDifetti, type DifettoMail, type PezziMail } from "./mail-regole";
+import { accorciaCitazioni, componiMail, difettiMailDi, mailDaRifare, mailNonValida, QUANTI_DIFETTI, scegliDifetti, type DifettoMail, type PezziMail } from "./mail-regole";
 
 const AGENTE_INDAGINE = "investigatore_scheda";
 const AGENTE_MESSAGGIO = "bozza_messaggio_scheda";
@@ -767,7 +767,7 @@ La mail mostra i difetti che fanno scappare i clienti e, per ognuno, come si ris
 - apertura: chi è Alessio e cosa ha fatto: ha guardato il loro sito (e i social, se tra i fatti ci sono) come farebbe un cliente che ha bisogno di un loro lavoro preciso, nominato (es. "chi deve rifare il tetto"). Due frasi corte al massimo.
 - difetti: uno per ogni FATTO ricevuto, nello stesso ordine, nessuno in più e nessuno in meno.
   - titolo: il difetto in 3-8 parole.
-  - problema: il fatto, con il dettaglio che lo dimostra (le parole tra «» copiate alla lettera), e subito cosa fa il cliente. Due o tre frasi corte. Quello che pensa il cliente viene da QUEL fatto e deve essere vero: due nomi diversi = si chiede se è la stessa azienda; personale senza nomi = non sa con chi parlerà; testo finto = pensa a un'azienda che lascia le cose a metà. Non scrivere che il cliente non capisce cosa fanno, se il sito lo dice. Non scrivere che mancano lavori, cantieri o realizzazioni, se il FATTO non lo dice: il CRM non guarda le foto, e spesso ci sono.
+  - problema: il fatto, con il dettaglio che lo dimostra (le parole tra «» copiate alla lettera, al massimo 12: se sul sito c'è un elenco di nomi o di luoghi non ricopiarlo, di' in breve cosa contiene, es. "un elenco di luoghi e basta"), e subito cosa fa il cliente. Due o tre frasi corte. Quello che pensa il cliente viene da QUEL fatto e deve essere vero: due nomi diversi = si chiede se è la stessa azienda; personale senza nomi = non sa con chi parlerà; testo finto = pensa a un'azienda che lascia le cose a metà. Non scrivere che il cliente non capisce cosa fanno, se il sito lo dice. Non scrivere che mancano lavori, cantieri o realizzazioni, se il FATTO non lo dice: il CRM non guarda le foto, e spesso ci sono.
   - soluzione: cosa si cambia, in una frase concreta, presa da COME SI RISOLVE ma sempre con il voi ("togliete", non "togli").
 - proposta: una domanda sola e naturale per sentirsi venti minuti, sempre con il voi ("Ci sentiamo venti minuti?").
 ${PROBLEMA_VIVIDO}
@@ -837,7 +837,7 @@ export async function preparaMail(schedaId: string, oggi = new Date(), altro = f
         testo: [
           `AZIENDA: ${nomePulito(s.lead.name)}${s.lead.category ? ` (${s.lead.category})` : ""}${s.lead.address ? `, ${s.lead.address}` : ""}`,
           commentoFatto(s),
-          `I FATTI (${problemi.length}):\n${righeProblemi(problemi)}`,
+          `I FATTI (${problemi.length}):\n${righeProblemi(problemi.map((p) => ({ ...p, fatto: accorciaCitazioni(p.fatto) })))}`,
           altro && s.bozzaMessaggio && s.messaggioSocial === "email" ? `ATTENZIONE: Alessio vuole una mail diversa da questa: stessi fatti, altre scene e altre parole:\n${s.bozzaMessaggio}` : null,
           motivo ? `ATTENZIONE: la versione di prima era sbagliata (${motivo}). Correggi.` : null,
         ].filter(Boolean).join("\n\n"),

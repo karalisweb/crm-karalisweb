@@ -68,7 +68,7 @@ export const NOMI_MOTIVO_SCHEDA: Record<MotivoScarto | MotivoChiusura, string> =
   ALESSIO: "scartata da Alessio",
   SILENZIO: "4 settimane di silenzio",
   RIFIUTO: "ha rifiutato la call",
-  USCITA: "uscito dal flusso",
+  USCITA: "tolta dalla lista",
 };
 
 /**

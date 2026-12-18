@@ -293,6 +293,7 @@ export default function SchedaPage({ params }: { params: Promise<{ id: string }>
             {s.stato.codice === "VIA_BNI" && <IndirizzoMail s={s} occupato={occupato} sezione={sezione} />}
             {s.stato.codice === "DA_SCRIVERE" && s.persona && <MailDifetti key={s.bozzaMessaggio ?? ""} s={s} occupato={occupato} fai={fai} sezione={sezione} />}
             {s.persona && <AzioniTitolare s={s} occupato={occupato} fai={fai} />}
+            {s.persona && <TogliDallaLista s={s} occupato={occupato} fai={fai} />}
           </CardContent></Card>
         )}
       </div>
@@ -646,6 +647,31 @@ function Decisioni({ s, occupato, passo }: { s: Scheda; occupato: boolean; passo
           <Campo etichetta="Perché"><Select value={motivo} onChange={(e) => setMotivo(e.target.value)}>{MOTIVI_SCARTO.map((m) => <option key={m} value={m}>{NOMI_MOTIVO_SCHEDA[m]}</option>)}</Select></Campo>
           <Textarea rows={2} placeholder="Due parole (obbligatorie se la scarti tu)" value={nota} onChange={(e) => setNota(e.target.value)} />
           <Button variant="destructive" disabled={occupato} onClick={() => passo(s.stato.codice === "ANALIZZATA" ? { decisione: "no", motivo, nota } : { tipo: "SCARTATA", motivo, nota }, "Scartata (resta con il motivo)")}>Scarta</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** v3.172 (Alessio, 18/12: "c'è modo di archiviare alcune aziende?"): dopo il sì non c'era modo di toglierne una. */
+const SI_TOGLIE = ["IN_RISCALDAMENTO", "SOCIAL_FERMI", "DA_SCRIVERE", "PRONTA_CONTATTO", "CONTATTATA"];
+
+function TogliDallaLista({ s, occupato, fai }: { s: Scheda; occupato: boolean; fai: Fai }) {
+  const [apri, setApri] = useState(false);
+  const [nota, setNota] = useState("");
+  if (!s.persona || !SI_TOGLIE.includes(s.stato.codice)) return null;
+  const togli = () => fai("/api/acquisizione/fatto", "POST", { personaId: s.persona!.id, tipo: "USCITA", esito: "ALTRO", testo: nota.trim() || null }, "Tolta dalla lista");
+  return (
+    <div className="space-y-2 border-t pt-2">
+      {!apri && <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={occupato} onClick={() => setApri(true)}><X className="h-4 w-4 mr-1" /> Togli dalla lista</Button>}
+      {apri && (
+        <div className="space-y-2 rounded-md border p-2">
+          <p className="text-xs text-muted-foreground">Esce dalla lista e il CRM non ti prepara più niente. La ritrovi in «Tutto il resto», tra le chiuse.</p>
+          <Textarea rows={2} placeholder="Perché (se vuoi)" value={nota} onChange={(e) => setNota(e.target.value)} />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="destructive" disabled={occupato} onClick={togli}>Togli</Button>
+            <Button size="sm" variant="ghost" disabled={occupato} onClick={() => setApri(false)}>Lascia</Button>
+          </div>
         </div>
       )}
     </div>

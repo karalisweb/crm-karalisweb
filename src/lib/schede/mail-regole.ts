@@ -122,8 +122,18 @@ export function componiMail(p: PezziMail, nome: string | null): string {
 /** Parla di loro in terza persona, dentro una mail scritta a loro. */
 const TERZA_PERSONA = /\bloro (mandano|fanno|hanno)\b|\b(che|se) fanno (già|il lavoro)\b|\b(hanno|avevano) già fatto\b|\bse lavorano ancora\b|\bil loro (nome|sito|lavoro)\b/i;
 
-/** Una bozza con un errore che non deve partire (scritta prima del v3.167.2): il giro la riscrive. */
-export const mailDaRifare = (bozza: string) => TERZA_PERSONA.test(bozza) || /^Buongiorno [A-Z]\./m.test(bozza);
+/**
+ * v3.171.1 (Cedim, 15/12: un elenco di 20 parole copiato dal sito tra «»): una citazione nella mail sta in 12 parole.
+ * Il fatto che arriva a chi scrive ha già le citazioni accorciate; oltre le 15 la mail si rifà.
+ */
+export const PAROLE_CITAZIONE = 12;
+const contaParole = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
+export const citazioneLunga = (t: string) => [...t.matchAll(/«([^»]+)»/g)].some((m) => contaParole(m[1]) > PAROLE_CITAZIONE + 3);
+export const accorciaCitazioni = (t: string) =>
+  t.replace(/«([^»]+)»/g, (tutto, q: string) => (contaParole(q) > PAROLE_CITAZIONE ? `«${q.trim().split(/\s+/).slice(0, PAROLE_CITAZIONE).join(" ").replace(/[,.;:]$/, "")}…»` : tutto));
+
+/** Una bozza con un errore che non deve partire (scritta prima del v3.167.2 o con una citazione lunga): il giro la riscrive. */
+export const mailDaRifare = (bozza: string) => TERZA_PERSONA.test(bozza) || /^Buongiorno [A-Z]\./m.test(bozza) || citazioneLunga(bozza);
 
 /**
  * v3.171 (CO.M.IN., 17/12: «nessun cantiere documentato», ma la pagina ha 15 foto di lavori): che mancano lavori,
@@ -153,6 +163,8 @@ export function mailNonValida(p: PezziMail, attesi: number, fatti: string[] = []
   if (foto >= 0) return `il difetto ${foto + 1} dice che mancano foto, immagini o volti: dai testi non si vede, toglilo`;
   const lavori = p.difetti.findIndex((d, i) => fatti[i] !== undefined && !SOCIALE.test(fatti[i]) && NEGA_LAVORI.test(`${d.titolo}. ${d.problema}`) && !NEGA_LAVORI.test(fatti[i]));
   if (lavori >= 0) return `il difetto ${lavori + 1} dice che mancano lavori o cantieri, ma il FATTO non lo dice (spesso ci sono in foto): racconta solo il fatto`;
+  const lunga = p.difetti.findIndex((d) => citazioneLunga(`${d.titolo} ${d.problema}`));
+  if (lunga >= 0) return `il difetto ${lunga + 1} copia una frase del sito troppo lunga: tra «» al massimo ${PAROLE_CITAZIONE} parole; se è un elenco, dì in breve cosa contiene`;
   const copia = p.difetti.findIndex((d, i) => !!spunti[i] && ricopiaSpunto(d.problema, spunti[i]));
   if (copia >= 0) return `il difetto ${copia + 1} ricopia la frase di COSA SUCCEDE AL CLIENTE: scrivi la scena di quel fatto, con parole tue`;
   const tutto = componiMail(p, null);

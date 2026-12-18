@@ -14,6 +14,15 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.172.0] - 2026-12-18
+
+### Added
+- **«Togli dalla lista» sulle aziende già approvate** (Alessio, 18/12: "c'è modo di archiviare alcune aziende?", poi
+  "Sì, aggiungilo"). Prima del sì c'era già «No»; dopo il sì (Da scaldare, mail, messaggio privato, Ha risposto,
+  Messaggio mandato) non c'era modo di toglierne una. Ora in fondo a «Tocca a te» c'è il pulsante: chiede conferma e,
+  se vuoi, il perché. L'azienda diventa «Chiusa · tolta dalla lista», esce da Oggi, il CRM non le prepara più niente e
+  resta in «Tutto il resto». Spiegato anche nella Guida.
+
 ## [3.171.0] - 2026-12-18
 
 ### Fixed
