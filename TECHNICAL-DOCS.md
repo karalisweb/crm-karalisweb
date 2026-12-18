@@ -2352,6 +2352,11 @@ stati, strumenti): nessun agente gira ancora da solo; la scheda si riempie a man
   `nonESua()` segna `sbagliato_da: "crm"` sulle pagine di altri (non quelle guardate da Alessio, `giusta` = «era giusta»).
   `sistemaIndirizzi()`: indirizzo e mail dal sito per le schede in gioco, una volta (`profilo.recapiti_visti`).
   `SISTEMA_PRIVATO` = messaggio senza le 3 idee quando i social non sono fermi; `negaRecapiti`/`haRecapiti` in `analista-regole.ts`.
+- **Mail: niente lavori negati e niente spunto ricopiato (v3.171)**: in `mail-regole.ts` `NEGA_LAVORI` (respinge un difetto
+  che dice che mancano lavori/cantieri/realizzazioni/referenze se il suo FATTO non lo dice; esclusi i fatti dei social) e
+  `ricopiaSpunto()` (8 parole di fila uguali alla frase `COSA_SUCCEDE`/`succede` passata come spunto). `mailNonValida()` ha il
+  quarto parametro `spunti` (da `preparaMail`, `problemi.map(p => p.succede)`); `SISTEMA_MAIL` chiede che la reazione del
+  cliente venga da quel fatto. `COSA_SUCCEDE.prove_visibili` riscritta senza «non vede cosa avete già fatto».
 - **Social fermi (v3.160)**: stato `SOCIAL_FERMI` in `stato.ts` (approvata, nessuna mossa, `titolareAttivo` falso e
   `canaleSocialFermi()` = profilo LinkedIn `/in/` del titolare, se no Instagram; senza: `VIA_BNI`). La bozza la scrive
   `preparaMessaggioSocial()` (`catena.ts`, `SISTEMA_SOCIAL`: sito letto con `leggiSito`, 3 idee numerate, niente link,

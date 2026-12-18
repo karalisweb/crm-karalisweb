@@ -767,7 +767,7 @@ La mail mostra i difetti che fanno scappare i clienti e, per ognuno, come si ris
 - apertura: chi è Alessio e cosa ha fatto: ha guardato il loro sito (e i social, se tra i fatti ci sono) come farebbe un cliente che ha bisogno di un loro lavoro preciso, nominato (es. "chi deve rifare il tetto"). Due frasi corte al massimo.
 - difetti: uno per ogni FATTO ricevuto, nello stesso ordine, nessuno in più e nessuno in meno.
   - titolo: il difetto in 3-8 parole.
-  - problema: il fatto, con il dettaglio che lo dimostra (le parole tra «» copiate alla lettera), e subito cosa fa il cliente. Due o tre frasi corte.
+  - problema: il fatto, con il dettaglio che lo dimostra (le parole tra «» copiate alla lettera), e subito cosa fa il cliente. Due o tre frasi corte. Quello che pensa il cliente viene da QUEL fatto e deve essere vero: due nomi diversi = si chiede se è la stessa azienda; personale senza nomi = non sa con chi parlerà; testo finto = pensa a un'azienda che lascia le cose a metà. Non scrivere che il cliente non capisce cosa fanno, se il sito lo dice. Non scrivere che mancano lavori, cantieri o realizzazioni, se il FATTO non lo dice: il CRM non guarda le foto, e spesso ci sono.
   - soluzione: cosa si cambia, in una frase concreta, presa da COME SI RISOLVE ma sempre con il voi ("togliete", non "togli").
 - proposta: una domanda sola e naturale per sentirsi venti minuti, sempre con il voi ("Ci sentiamo venti minuti?").
 ${PROBLEMA_VIVIDO}
@@ -845,7 +845,7 @@ export async function preparaMail(schedaId: string, oggi = new Date(), altro = f
         maxTokens: 2000,
       });
       costo += ai.costCents;
-      const no = mailNonValida(ai.dati, problemi.length, problemi.map((p) => p.fatto));
+      const no = mailNonValida(ai.dati, problemi.length, problemi.map((p) => p.fatto), problemi.map((p) => p.succede));
       if (!no) {
         testo = componiMail(ai.dati, nomePerSaluto(s.titolareNome));
         break;

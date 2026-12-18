@@ -126,16 +126,35 @@ const TERZA_PERSONA = /\bloro (mandano|fanno|hanno)\b|\b(che|se) fanno (già|il 
 export const mailDaRifare = (bozza: string) => TERZA_PERSONA.test(bozza) || /^Buongiorno [A-Z]\./m.test(bozza);
 
 /**
+ * v3.171 (CO.M.IN., 17/12: «nessun cantiere documentato», ma la pagina ha 15 foto di lavori): che mancano lavori,
+ * cantieri o realizzazioni si scrive solo se lo dice il fatto. Le foto il CRM non le guarda.
+ */
+export const NEGA_LAVORI = /\b(non|senza|nessun[ao]?|né|manca(?:no)?|alcun[ao]?)\b[^.]{0,40}\b(cantier[ei]|lavori|realizzazion[ei]|referenz[ae]|opere)\b/i;
+const SOCIALE = /ultimo post|nessun post|l'azienda non c'è/i;
+
+/** Il problema ricopia la frase fissa data come spunto (8 parole di fila uguali): va scritta la scena di quel fatto. */
+export function ricopiaSpunto(problema: string, spunto: string): boolean {
+  const s = parole(spunto).split(" ");
+  const t = ` ${parole(problema)} `;
+  for (let i = 0; i + 8 <= s.length; i++) if (t.includes(` ${s.slice(i, i + 8).join(" ")} `)) return true;
+  return false;
+}
+
+/**
  * La mail va bene? Il motivo se no. `attesi` = quanti difetti provati ha ricevuto chi scrive, `fatti` = i difetti.
  * v3.170: «non trova foto» (Cedim) non si può dire: il CRM legge solo i testi.
  */
-export function mailNonValida(p: PezziMail, attesi: number, fatti: string[] = []): string | null {
+export function mailNonValida(p: PezziMail, attesi: number, fatti: string[] = [], spunti: string[] = []): string | null {
   if (!pulito(p.oggetto) || !pulito(p.apertura) || !pulito(p.proposta)) return "mancano oggetto, apertura o proposta";
   if (pulito(p.oggetto).length > 80) return "l'oggetto è troppo lungo (massimo 80 caratteri)";
   if (p.difetti?.length !== attesi) return `i difetti devono essere ${attesi}, uno per ogni FATTO ricevuto`;
   if (p.difetti.some((d) => !pulito(d.titolo) || !pulito(d.problema) || !pulito(d.soluzione))) return "ogni difetto vuole titolo, problema e soluzione";
   const foto = p.difetti.findIndex((d, i) => PARLA_DI_FOTO.test(`${d.titolo}. ${d.problema}`) && !PARLA_DI_FOTO.test(fatti[i] ?? ""));
   if (foto >= 0) return `il difetto ${foto + 1} dice che mancano foto, immagini o volti: dai testi non si vede, toglilo`;
+  const lavori = p.difetti.findIndex((d, i) => fatti[i] !== undefined && !SOCIALE.test(fatti[i]) && NEGA_LAVORI.test(`${d.titolo}. ${d.problema}`) && !NEGA_LAVORI.test(fatti[i]));
+  if (lavori >= 0) return `il difetto ${lavori + 1} dice che mancano lavori o cantieri, ma il FATTO non lo dice (spesso ci sono in foto): racconta solo il fatto`;
+  const copia = p.difetti.findIndex((d, i) => !!spunti[i] && ricopiaSpunto(d.problema, spunti[i]));
+  if (copia >= 0) return `il difetto ${copia + 1} ricopia la frase di COSA SUCCEDE AL CLIENTE: scrivi la scena di quel fatto, con parole tue`;
   const tutto = componiMail(p, null);
   if (PAROLE_VIETATE.test(tutto)) return "offre qualcosa di gratuito";
   if (/https?:\/\/|www\./i.test(tutto)) return "contiene un link";

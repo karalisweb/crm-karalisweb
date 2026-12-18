@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { componiMail, difettiMailDi, difettiMisurati, difettoDaiTestiNo, dividiMail, emailValida, linkMail, mailDaRifare, mailNonValida, nega, scegliDifetti, unisciMail, type DatiMisurati, type DifettoMail, type PezziMail } from "../mail-regole";
+import { componiMail, difettiMailDi, difettiMisurati, difettoDaiTestiNo, dividiMail, emailValida, linkMail, mailDaRifare, mailNonValida, nega, NEGA_LAVORI, scegliDifetti, unisciMail, type DatiMisurati, type DifettoMail, type PezziMail } from "../mail-regole";
 import { emailNelleFonti, nomePerSaluto } from "../catena-regole";
 import { COSA_SUCCEDE } from "../social-regole";
 import { statoScheda, stradaSenzaPost, type SocialTitolare } from "../stato";
@@ -130,4 +130,24 @@ it("v3.170: non si scrive che mancano le foto, se il fatto non lo dice (Cedim)",
   const p = { oggetto: "Il sito di Cedim", apertura: "Sono Alessio Loi.", difetti: [{ titolo: "Cantieri in elenco", problema: "Legge i luoghi, ma non trova foto né dettagli.", soluzione: "Una pagina per cantiere." }], proposta: "Ci sentiamo venti minuti?" };
   expect(mailNonValida(p, 1, ["I cantieri sono un elenco di luoghi."])).toMatch(/foto/);
   expect(mailNonValida({ ...p, difetti: [{ ...p.difetti[0], problema: "Legge i luoghi e basta: non sa cosa avete fatto." }] }, 1, ["I cantieri sono un elenco di luoghi."])).toBeNull();
+});
+
+describe("v3.171: le mail del 17/12 ricontrollate sui siti", () => {
+  const mail = (problema: string, titolo = "Il difetto"): PezziMail => ({ oggetto: "Il sito", apertura: "Sono Alessio Loi.", difetti: [{ titolo, problema, soluzione: "Aggiungete i nomi." }], proposta: "Ci sentiamo venti minuti?" });
+  const fatto = "Nella pagina delle ristrutturazioni non c'è una sezione con le testimonianze dei clienti.";
+  it("non si scrive che mancano i cantieri se il fatto non lo dice (CO.M.IN.)", () => {
+    expect(mailNonValida(mail("Parlate di muratura, ma non c'è nessun cantiere raccolto o documentato."), 1, [fatto])).toMatch(/cantieri/);
+    expect(mailNonValida(mail("Cerca il parere di chi vi ha già scelto e non lo trova."), 1, [fatto])).toBeNull();
+    expect(mailNonValida(mail("Non vede i cantieri fatti."), 1, ["Manca una pagina con i lavori eseguiti."])).toBeNull();
+    expect(mailNonValida(mail("Apre la pagina e non trova lavori recenti."), 1, ["Facebook: l'ultimo post è del 31 dicembre 2023."])).toBeNull();
+  });
+  it("non si ricopia la frase fissa, che non c'entra col fatto (Deltasegnaletica, SELAS, SAM)", () => {
+    const spunto = COSA_SUCCEDE.chiarezza_offerta;
+    const copiata = mail("Legge «Selas Srl» e «SE.LA.S.». Chi arriva sul sito non capisce subito se fate il lavoro che cerca, e chiama chi glielo dice chiaro.");
+    expect(mailNonValida(copiata, 1, ["Due nomi diversi."], [spunto])).toMatch(/ricopia/);
+    expect(mailNonValida(mail("Legge «Selas Srl» e poi «SE.LA.S.». Si chiede se è la stessa ditta, e chiama quella che conosce."), 1, ["Due nomi diversi."], [spunto])).toBeNull();
+  });
+  it("la frase fissa sulle prove non dice più che i lavori mancano", () => {
+    expect(NEGA_LAVORI.test(COSA_SUCCEDE.prove_visibili)).toBe(false);
+  });
 });

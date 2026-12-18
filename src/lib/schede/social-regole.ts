@@ -110,7 +110,7 @@ export const COSA_SUCCEDE: Record<Voce, string> = {
   recensioni: "Chi confronta due aziende chiama quella di cui parlano bene in tanti.",
   social: "Chi vi cerca sui social per farsi un'idea non trova niente di recente, e passa a chi mostra i lavori.",
   pubblicita: "Chi cerca adesso vede per primi i concorrenti che si fanno trovare.",
-  prove_visibili: "Chi deve affidare un lavoro e dei soldi non vede cosa avete già fatto: deve fidarsi sulla parola, e molti non lo fanno.",
+  prove_visibili: "Chi deve affidare un lavoro e dei soldi cerca una conferma prima di chiamare: se non la trova deve fidarsi sulla parola, e molti non lo fanno.",
 };
 
 export interface Problema {

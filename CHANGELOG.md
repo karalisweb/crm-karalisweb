@@ -14,6 +14,20 @@ Categorie: **Security** (sicurezza), **Added** (aggiunte), **Changed** (modifich
 ---
 
 
+## [3.171.0] - 2026-12-18
+
+### Fixed
+- **Mail con cose non vere sui lavori** (Alessio, 18/12: "controlla anche le altre 4 email di stamattina", poi "Sì, correggi").
+  La mail a CO.M.IN. diceva «nessun cantiere documentato», ma la loro pagina Ristrutturazioni ha una quindicina di foto di
+  lavori: il fatto trovato parlava solo di testimonianze. Ora la mail non può dire che mancano lavori, cantieri o
+  realizzazioni se il fatto non lo dice (il CRM legge i testi, non guarda le foto).
+- **La frase che non c'entrava**: «Chi arriva sul sito non capisce subito se fate il lavoro che cerca» finiva anche sotto
+  difetti come due nomi diversi o il personale senza nomi (Deltasegnaletica, SELAS, SAM, Co.Re., Medda), dove il lavoro si
+  capisce benissimo. Era la frase di spunto, ricopiata: ora una mail che la ricopia si riscrive, e quello che pensa il
+  cliente deve venire da quel fatto (due nomi = «è la stessa azienda?», nessun nome = «con chi parlerò?»).
+- La frase di spunto sulle prove non dice più «non vede cosa avete già fatto».
+- Riscritte le mail pronte di Deltasegnaletica, SELAS e SAM.
+
 ## [3.170.0] - 2026-12-17
 
 ### Changed
